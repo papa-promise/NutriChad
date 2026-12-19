@@ -4,7 +4,8 @@ import java.io.*
 import java.security.MessageDigest
 import java.time.*
 import java.util.zip.*
-import kotlinx.serialization.*
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Serializable data class Photo(val id: String, val size: Int, val format: String = "jpg")
