@@ -89,12 +89,12 @@ class FlowTest {
         rule.onAllNodesWithText("Тест").assertCountEquals(2)
         rule.onNodeWithText(rule.activity.getString(R.string.name)).performTextInput("тес")
         repeat(11) { tap("+ 100 "+rule.activity.unitName("г")) }
-        rule.onNodeWithText(rule.activity.getString(R.string.selected,12,rule.activity.localized("6000,0"))).assertExists()
+        rule.onNodeWithText(rule.activity.getString(R.string.selected_foods,12,rule.activity.localized("6000,0"))).assertExists()
         tap(rule.activity.getString(R.string.done))
         rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.getString(R.string.undo)).fetchSemanticsNodes().isNotEmpty() }
         tap(rule.activity.getString(R.string.undo))
         rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.getString(R.string.undo)).fetchSemanticsNodes().isEmpty() }
-        rule.onNodeWithText(rule.activity.getString(R.string.selected,12,rule.activity.localized("6000,0"))).assertExists()
+        rule.onNodeWithText(rule.activity.getString(R.string.selected_foods,12,rule.activity.localized("6000,0"))).assertExists()
         tap(rule.activity.getString(R.string.done))
         rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.getString(R.string.undo)).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText(rule.activity.localized("6000,0")).assertExists()

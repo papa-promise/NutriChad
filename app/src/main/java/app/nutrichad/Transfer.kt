@@ -9,7 +9,19 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Serializable data class Photo(val id: String, val size: Int, val format: String = "jpg")
-@Serializable data class Settings(val themes: List<String> = emptyList(), val active: String? = null)
+@Serializable data class Settings(val themes: List<String> = emptyList(), val active: String? = null,
+    val goal: Int? = null, val workouts: List<Workout> = emptyList(), val workoutPercent: Int = 0) {
+    init {
+        require(workoutPercent in 0..100)
+        require(goal == null || goal in 1..99999)
+        require(workouts.distinctBy { it.id }.size == workouts.size)
+        workouts.forEach {
+            LocalDate.parse(it.date)
+            require(it.id.isNotBlank() && it.seconds > 0 && it.extra in 0..99999)
+        }
+    }
+    fun target(day: String) = goal?.toLong()?.plus(workouts.filter { it.date == day }.sumOf { it.extra.toLong() })
+}
 @Serializable data class Archive(
     val version: Int, val scale: Long, val products: List<Product>, val batches: List<Batch>,
     val entries: List<Entry>, val photos: List<Photo>, val settings: Settings

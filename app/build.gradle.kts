@@ -12,8 +12,8 @@ android {
         applicationId = "app.nutrichad"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 4
+        versionName = "0.2.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
@@ -22,6 +22,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildTypes {
+        getByName("debug") { applicationIdSuffix = ".debug" }
         create("staging") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")

@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
 @Composable fun Add(d: Draft, catalog: List<Product>, history: List<Entry>, store: Store,
-                    change: (Draft) -> Unit, edit: (Item?,Int) -> Unit, done: () -> Unit, back: () -> Unit) {
+                    change: (Draft) -> Unit, edit: (Item?,Int) -> Unit, done: () -> Unit, back: () -> Unit, api: Providers? = null) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -48,9 +48,10 @@ import java.time.LocalDate
                     }
                 }
             }
+            if (tab == 1 && api != null) item { Column { FoodSearch(api,query) } }
         }
         if (d.items.isNotEmpty()) {
-            Label(ctx.getString(R.string.selected, d.items.size, ctx.localized(d.items.total(0))),Role.energy,14,true)
+            Label(ctx.getString(R.string.selected_foods, d.items.size, ctx.localized(d.items.total(0))),Role.energy,14,true)
             LazyColumn(Modifier.weight(0.9f)) {
                 itemsIndexed(d.items) { i,item ->
                     FoodRow(item,"","×",{ edit(item,i) }) {

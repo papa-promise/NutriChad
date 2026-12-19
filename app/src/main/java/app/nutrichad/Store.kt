@@ -84,20 +84,25 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
     }
     @Synchronized fun undo(id: String) { check(q.undo(id) == 1) }
     @Synchronized fun apply(s: Settings) = q.pref(Preference(1,Json.encodeToString(s)))
+    @Synchronized fun mergeActivities(rows: List<Workout>) = apply(settings().merge(rows))
+    @Synchronized fun allowance(id: String,extra: Int) {
+        val s = settings()
+        apply(s.copy(workouts = s.workouts.map { if (it.id == id) it.copy(extra = extra,confirmed = true) else it }))
+    }
     @Synchronized fun export(file: File) {
         val a = Archive(1,SCALE,products(),q.batches().map { Json.decodeFromString<Batch>(it) },
             q.entries().map { Json.decodeFromString<Entry>(it) }, q.photos().map { Photo(it.id,it.size) },settings())
         Transfer.write(file,a) { requireNotNull(q.image(it)) }
     }
     @Synchronized fun restore(file: File, validate: (String) -> Unit, commit: () -> Unit): Int {
-        require(!q.occupied()) { "occupied" }
+        require(!q.occupied() && settings().workouts.isEmpty()) { "occupied" }
         var missing = 0
         db.runInTransaction {
             val result = Transfer.read(file) { id,bytes -> q.media(Media(id,bytes)) }
             val a = result.data
             a.settings.themes.forEach(validate)
             val old = settings()
-            apply(Settings((old.themes+a.settings.themes).distinct(),old.active))
+            apply(a.settings.copy(themes = (old.themes+a.settings.themes).distinct(),active = old.active))
             a.products.forEach { put(it) }
             a.batches.forEach { put(it) }
             a.entries.forEach { put(it) }
@@ -119,5 +124,6 @@ class NutriApp : android.app.Application() {
             }?.forEach { it.delete() }
         }.start()
     }
+    val providers by lazy { Providers(this) }
     val store by lazy { Store(Room.databaseBuilder(this,Local::class.java,"diary.db").build(),cacheDir) }
 }

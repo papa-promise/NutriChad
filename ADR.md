@@ -17,3 +17,11 @@ ZIP v1 contains nutrichad.json and photos/<sha256>.jpg. The Archive class define
 Native Compose screens share one Activity. Saved State stores the serialized draft and image IDs. Android handles photo and document selection. The app resolves palettes from local JSON. Previews use independent state and never write to Room.
 
 Android string resources provide English and Russian translations. Android selects the language according to device or per-app preferences. Display units are localized independently of the stable unit identifiers in v1 backups.
+
+## 004 · Intervals.icu and daily goals
+
+A manual sync reads completed activities for the selected local day. The activities endpoint is separate from the planning calendar. Entries without an ID, a matching local date or a positive duration are skipped. The external ID is the merge key for this single workout provider. Each activity stores a confirmed adjustment independently of its reported expenditure. A zero adjustment can be confirmed explicitly. Goals and workouts travel with the diary archive.
+
+Nutrition uses actual item snapshots and excludes goal adjustments. A field must be known for every item to qualify for upload. Calories are rounded once to whole kcal and macros to two decimal places. A preview compares the current Wellness record against local receipts. After confirmation a second read restricts the PUT to previously approved fields whose values have stayed unchanged. The service does not provide an atomic compare-and-set in the documented endpoint. The app never clears a remote field when local data becomes incomplete or is deleted.
+
+Credentials and receipts are encrypted using Android Keystore and kept outside the diary archive. Disconnecting deletes them. See the [API schema](https://intervals.icu/api/v1/docs) and [partial update example](https://forum.intervals.icu/t/api-access-to-intervals-icu/609/34).

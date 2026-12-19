@@ -9,7 +9,7 @@
     <string name="no_results">"Ничего не найдено"</string>
     <string name="unknown">"Неизвестен"</string>
     <string name="energy_value">"%1$s ккал"</string>
-    <string name="selected">"Выбрано · %1$s     %2$s ккал"</string>
+    <string name="selected_foods">"Выбрано · %1$d     %2$s ккал"</string>
     <string name="new_food">"+ Продукт / КБЖУ"</string>
     <string name="done">"Готово"</string>
     <string name="create_food">"   Новый продукт"</string>
@@ -51,7 +51,7 @@
     <string name="import_title">"Импорт дневника"</string>
     <string name="confirm_import">"Восстановить данные из ZIP? Оформление останется прежним. Темы можно выбрать после импорта."</string>
     <string name="cancel">"Отмена"</string>
-    <string name="restored">"Импорт завершён. Пропущено фото · %1$s"</string>
+    <string name="restored">"Импорт завершён. Пропущено фото · %1$d"</string>
     <string name="restore">"Импортировать"</string>
     <string name="stop_import">"Прервать импорт?"</string>
     <string name="abort">"Прервать"</string>
@@ -85,4 +85,42 @@
         <item>уп.</item>
         <item>ст. л. (15 мл)</item>
     </string-array>
+    <string name="integrations">Интеграции</string>
+    <string name="goal">Дневная цель, ккал</string>
+    <string name="save_goal">Сохранить цель</string>
+    <string name="goal_hint">Введите целое число от 1 до 99999</string>
+    <string name="connected">Подключено</string>
+    <string name="connect">Подключить</string>
+    <string name="disconnect">Отключить</string>
+    <string name="icu_hint">Введите ключ API из intervals.icu/settings. Для пробной отправки используйте тестовый аккаунт.</string>
+    <string name="key">Ключ API</string>
+    <string name="read_workouts">Загрузить завершённые тренировки</string>
+    <string name="send_day">Проверить изменения Wellness</string>
+    <string name="send_details">Отправить итоги за %1$s? Неполные и конфликтующие поля будут пропущены. Данные запишутся в подключённый аккаунт.</string>
+    <string name="no_totals">Нет полных итогов за эту дату</string>
+    <string name="sent">Обновлено полей: %1$d · Пропущено конфликтов: %2$d</string>
+    <string name="loaded">Завершённых тренировок: %1$d</string>
+    <string name="allowance">Прибавить к цели, ккал</string>
+    <string name="confirm_extra">Подтвердить</string>
+    <string name="workout_summary">Тренировок: %1$d · К цели: +%2$d ккал</string>
+    <string name="activity_detail">%1$s · %2$d мин · %3$s ккал</string>
+    <string name="food_hint">Независимый клиент. Нужен личный HTTPS-прокси с доступом FatSecret Platform. Не вводите здесь пароль FatSecret или секрет приложения.</string>
+    <string name="proxy_url">Адрес прокси (https://…)</string>
+    <string name="proxy_token">Ключ доступа к прокси</string>
+    <string name="provider_error">Ошибка подключения. Проверьте сеть и данные входа.</string>
+    <string name="provider_search">Искать в FatSecret</string>
+    <string name="food_source">Данные FatSecret · Только просмотр</string>
+    <string name="goal_value">Цель %1$d ккал</string>
+    <string name="send_confirm">Отправить</string>
+    <string name="saved_goal">Дневная цель сохранена</string>
+    <string name="share_workout">Доля расхода тренировки, %</string>
+    <string name="share_hint">Предложение для каждой тренировки. Подтвердите надбавку в интеграциях.</string>
+    <string name="share_invalid">Введите процент от 0 до 100</string>
+    <string name="applied_extra">Уже добавлено к цели: +%1$d ккал</string>
+    <string name="left_goal">Осталось %1$s ккал</string>
+    <string name="over_goal">Сверх цели %1$s ккал</string>
+    <string name="no_updates">Нечего отправлять. Изменений не будет.</string>
+    <string name="changed_elsewhere">Конфликт, пропущено</string>
+    <string name="incomplete">Неполные данные</string>
+    <string name="unchanged">Уже совпадает</string>
 </resources>

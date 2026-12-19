@@ -38,6 +38,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
 
 @Composable fun App(store: Store, files: Files, themes: Themes) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val api = (ctx.applicationContext as NutriApp).providers
     val diary = store.diary
     var s by rememberSaveable(stateSaver = sessionSaver) { mutableStateOf(Session(diary.today().toString())) }
     val day = LocalDate.parse(s.date)
@@ -91,7 +92,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             busy -> Unit
             preview != null -> preview = null
             s.page == "editor" -> s = s.copy(page = "add",edit = null)
-            s.page == "themes" -> s = s.copy(page = "settings")
+            s.page in listOf("themes","integrations") -> s = s.copy(page = "settings")
             else -> home()
         }
     }
@@ -138,15 +139,23 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                 when {
                     candidate != null -> key(candidate) {
                         Preview(themes.parse(candidate).name,store,day,{ preview = null }) {
-                            val settings = Settings((data.settings.themes+candidate).distinct(),candidate)
+                            val settings = data.settings.copy(themes = (data.settings.themes+candidate).distinct(),active = candidate)
                             work({ store.apply(settings) }) { data = data.copy(settings = settings); preview = null }
                         }
                     }
+                    s.page == "integrations" -> Integrations(day,data,api,store,{ data = it },::back)
                     s.page == "settings" -> Column(Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Action("‹  NutriChad",click = ::back)
                         Label(ctx.getString(R.string.settings),Role.headerText,24,true)
                         Action(ctx.getString(R.string.theme),Modifier.fillMaxWidth()) { s = s.copy(page = "themes") }
+                        Action(ctx.getString(R.string.integrations),Modifier.fillMaxWidth()) { s = s.copy(page = "integrations") }
+                        Goal(data.settings) { updated ->
+                            work({ store.apply(updated) }) {
+                                data = data.copy(settings = updated)
+                                message = ctx.getString(R.string.saved_goal)
+                            }
+                        }
                         Label(ctx.getString(R.string.transfer),Role.headerText,17,true)
                         Action(ctx.getString(R.string.export_zip),Modifier.fillMaxWidth(),true) { output.launch("NutriChad-$day.zip") }
                         Action(ctx.getString(R.string.import_zip),Modifier.fillMaxWidth()) { input.launch(arrayOf("*/*")) }
@@ -177,7 +186,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     draft != null -> addState.SaveableStateProvider("add") { Add(draft,data.products,history,store,{ s = s.copy(draft = it) },{ item,i ->
                         s = s.copy(page = "editor",edit = item,index = i,id = item?.snapshot?.id ?: diary.id(),
                             photo = item?.snapshot?.photoId)
-                    },{ commit(draft) },::back) }
+                    },{ commit(draft) },::back,api) }
                     else -> Day(day,data,s.undo,{ s = Session(it.toString()) },
                         { s = s.copy(page = "settings") },{ s = s.copy(page = "calendar") },
                         { s = Session(s.date,"add",diary.open(day)) },::undo) { item,quick ->
@@ -242,7 +251,11 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         Week(day,data.days,pick)
         val rows = data.rows
         LazyColumn(Modifier.weight(1f)) {
-            item { Summary(remember(rows) { rows.map { it.second.item } }) }
+            item { Summary(remember(rows) { rows.map { it.second.item } },data.settings.target(day.toString())) }
+            val workouts = data.settings.workouts.filter { it.date == day.toString() }
+            if (workouts.isNotEmpty()) item {
+                Label(ctx.getString(R.string.workout_summary,workouts.size,workouts.sumOf { it.extra.toLong() }),Role.workout,12)
+            }
             if (rows.isEmpty()) item {
                 Spacer(Modifier.height(32.dp))
                 Label(ctx.getString(R.string.empty_day),Role.dim,15)

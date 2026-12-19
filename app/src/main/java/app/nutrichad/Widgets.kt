@@ -67,11 +67,27 @@ val rounded = RoundedCornerShape(14.dp)
     }
     HorizontalDivider(color = colors[Role.divider])
 }
-@Composable fun Summary(items: List<Item>) {
+@Composable fun Summary(items: List<Item>,goal: Long?) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxWidth().clip(rounded).background(colors[Role.summaryBg]).padding(10.dp)) {
         Label(ctx.getString(R.string.consumed),Role.summaryText,12)
-        Label(ctx.localized(items.total(0)),Role.energy,26,true)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label(ctx.localized(items.total(0)),Role.energy,26,true,Modifier.weight(1f))
+            if (goal != null) Label(ctx.getString(R.string.goal_value,goal),Role.remaining,13,true)
+        }
+        if (goal != null) {
+            val values = items.mapNotNull { it.value(0) }
+            val sum = values.sumOf { it }
+            val progress = sum.toFloat()/goal
+            if (values.size == items.size) {
+                val left = goal.toBigDecimal() - sum
+                Label(ctx.getString(if (left.signum() < 0) R.string.over_goal else R.string.left_goal,
+                    ctx.localized(left.abs().display())),if (left.signum() < 0) Role.warning else Role.remaining,12)
+            }
+            LinearProgressIndicator(progress = { progress.coerceIn(0f,1f) },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                color = colors[Role.energy],trackColor = colors[Role.track])
+        }
         Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
             listOf(ctx.getString(R.string.protein),ctx.getString(R.string.fat),ctx.getString(R.string.carbs)).forEachIndexed { i,name ->
                 val role = listOf(Role.protein,Role.fat,Role.carbs)[i]

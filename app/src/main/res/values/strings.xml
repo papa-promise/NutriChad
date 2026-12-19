@@ -9,7 +9,7 @@
     <string name="no_results">"No results"</string>
     <string name="unknown">"Unknown"</string>
     <string name="energy_value">"%1$s kcal"</string>
-    <string name="selected">"Selected · %1$s     %2$s kcal"</string>
+    <string name="selected_foods">"Selected · %1$d     %2$s kcal"</string>
     <string name="new_food">"+ Food / macros"</string>
     <string name="done">"Done"</string>
     <string name="create_food">"   New food"</string>
@@ -51,7 +51,7 @@
     <string name="import_title">"Import diary"</string>
     <string name="confirm_import">"Restore data from ZIP? Your current theme will stay active. You can select imported themes afterwards."</string>
     <string name="cancel">"Cancel"</string>
-    <string name="restored">"Import complete. Photos skipped · %1$s"</string>
+    <string name="restored">"Import complete. Photos skipped · %1$d"</string>
     <string name="restore">"Import"</string>
     <string name="stop_import">"Stop importing?"</string>
     <string name="abort">"Stop"</string>
@@ -85,4 +85,42 @@
         <item>pack</item>
         <item>tbsp (15 ml)</item>
     </string-array>
+    <string name="integrations">Integrations</string>
+    <string name="goal">Daily goal, kcal</string>
+    <string name="save_goal">Save goal</string>
+    <string name="goal_hint">Enter a whole number from 1 to 99999</string>
+    <string name="connected">Connected</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="icu_hint">Enter your API key from intervals.icu/settings. Use a test account to try sending data.</string>
+    <string name="key">API key</string>
+    <string name="read_workouts">Load completed activities</string>
+    <string name="send_day">Review Wellness changes</string>
+    <string name="send_details">Send totals for %1$s? Missing or incomplete values and conflicting fields are skipped. This writes to the connected account.</string>
+    <string name="no_totals">No complete nutrition totals for this date</string>
+    <string name="sent">Fields updated: %1$d · Conflicts skipped: %2$d</string>
+    <string name="loaded">Completed activities: %1$d</string>
+    <string name="allowance">Add to goal, kcal</string>
+    <string name="confirm_extra">Confirm</string>
+    <string name="workout_summary">Activities: %1$d · Goal adjustment: +%2$d kcal</string>
+    <string name="activity_detail">%1$s · %2$d min · %3$s kcal</string>
+    <string name="food_hint">Independent client. Requires a private HTTPS proxy with FatSecret Platform access. Never enter your FatSecret password or client secret here.</string>
+    <string name="proxy_url">Proxy URL (https://…)</string>
+    <string name="proxy_token">Proxy access token</string>
+    <string name="provider_error">Connection failed. Check network and credentials.</string>
+    <string name="provider_search">Search FatSecret</string>
+    <string name="food_source">Powered by FatSecret · View only</string>
+    <string name="goal_value">Goal %1$d kcal</string>
+    <string name="send_confirm">Send</string>
+    <string name="saved_goal">Daily goal saved</string>
+    <string name="share_workout">Workout calories to add, %</string>
+    <string name="share_hint">A suggestion only. Confirm each workout under Integrations.</string>
+    <string name="share_invalid">Enter a percentage from 0 to 100</string>
+    <string name="applied_extra">Applied to goal: +%1$d kcal</string>
+    <string name="left_goal">%1$s kcal remaining</string>
+    <string name="over_goal">%1$s kcal over goal</string>
+    <string name="no_updates">Nothing to send. No changes will be made.</string>
+    <string name="changed_elsewhere">Conflict, skipped</string>
+    <string name="incomplete">Incomplete, skipped</string>
+    <string name="unchanged">Already matches</string>
 </resources>
