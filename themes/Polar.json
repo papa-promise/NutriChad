@@ -1,0 +1,21 @@
+{
+  "format": "nutrichad.theme",
+  "version": 1,
+  "name": "Полярная ночь",
+  "base": "black",
+  "colors": {
+    "bg": "#081322",
+    "card": "#14253b",
+    "line": "#32465e",
+    "text": "#edf5ff",
+    "dim": "#aec5dc",
+    "a": "#63ead7",
+    "b": "#9ebcff",
+    "c": "#ffc17b",
+    "d": "#d7a4ff",
+    "ink": "#06201c",
+    "daySelected": "#c6adff",
+    "remaining": "#90edff",
+    "itemKcal": "#ffe19f"
+  }
+}

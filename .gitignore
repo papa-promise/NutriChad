@@ -1,0 +1,16 @@
+.gradle/
+.kotlin/
+.idea/
+build/
+local.properties
+*.zip
+*.log
+*.jks
+*.keystore
+*.apk
+.DS_Store
+/AGENTS.md
+/docs/
+/qa/
+/design/
+/README.md
