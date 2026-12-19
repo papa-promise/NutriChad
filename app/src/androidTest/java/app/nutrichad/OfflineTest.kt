@@ -61,6 +61,20 @@ class OfflineTest {
             assertEquals(0,clean.restore(file,{},{ }))
             assertEquals(before,clean.load(draft.day))
             assertArrayEquals(bytes,clean.image(id))
+            val old = clean.snapshot()
+            val stale = clean.inspect(file) {}
+            clean.edit(old.entries.first(),Portion(number("42"),"г"),615,1)
+            assertTrue(runCatching { clean.publish(stale) {} }.isFailure)
+            val edited = clean.snapshot()
+            assertEquals(old.entries.drop(1),edited.entries.drop(1))
+            val plan = clean.inspect(file) {}
+            assertTrue(runCatching { clean.publish(plan) { error("abort") } }.isFailure)
+            assertEquals(edited,clean.snapshot())
+            clean.publish(plan) {}
+            assertEquals(old.entries,clean.snapshot().entries)
+            clean.undo(draft.id)
+            clean.publish(clean.inspect(file) {}) {}
+            assertTrue(clean.snapshot().entries.isEmpty())
         } finally { db.close(); context.deleteDatabase(name); file.delete(); temp.delete() }
     }
     @Test fun paletteContract() {
@@ -105,5 +119,27 @@ class FlowTest {
         tap("Gruvbox")
         tap(rule.activity.getString(R.string.apply_theme))
         rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.getString(R.string.import_json)).fetchSemanticsNodes().isNotEmpty() }
+    }
+}
+
+class WorkoutFlowTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    @Test fun manualWorkoutOnDiary() {
+        fun label(id: Int) = rule.activity.getString(id)
+        rule.onNodeWithText(label(R.string.workouts)).performClick()
+        rule.onNodeWithText("＋ "+label(R.string.manual)).performClick()
+        rule.onNodeWithText(label(R.string.manual_name)).performTextInput("RideTest")
+        rule.onNodeWithText(label(R.string.minutes)).performTextInput("45")
+        rule.onNodeWithText(label(R.string.burn)).performTextInput("350")
+        rule.onNodeWithText(label(R.string.save)).performScrollTo().performClick()
+        fun awaitRide() = rule.waitUntil(10000) {
+            rule.onAllNodesWithText("RideTest",substring=true).fetchSemanticsNodes().size==1 &&
+                rule.onAllNodesWithText(label(R.string.burn)).fetchSemanticsNodes().isEmpty()
+        }
+        awaitRide()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText(label(R.string.workouts)).assertExists()
+        rule.activityRule.scenario.recreate()
+        awaitRide()
     }
 }

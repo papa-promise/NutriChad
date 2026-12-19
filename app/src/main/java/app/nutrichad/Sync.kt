@@ -14,14 +14,14 @@ import kotlinx.serialization.json.*
     }
 }
 
-fun activities(json: String, day: LocalDate): List<Workout> =
+fun activities(json: String, day: LocalDate, start: LocalDate = day): List<Workout> =
     Json.parseToJsonElement(json).jsonArray.mapNotNull { element ->
         val row = element.jsonObject
         fun field(k: String) = row[k]?.jsonPrimitive?.contentOrNull
         val date = field("start_date_local")?.take(10)
         val duration = listOfNotNull(field("moving_time")?.toIntOrNull(),field("elapsed_time")?.toIntOrNull()).maxOrNull() ?: 0
         val id = field("id")
-        if (id.isNullOrBlank() || date != day.toString() || duration <= 0) null
+        if (id.isNullOrBlank() || date == null || date < start.toString() || date > day.toString() || duration <= 0) null
         else Workout(id,date,field("type") ?: "Activity",duration,field("calories")?.toIntOrNull()?.takeIf { it >= 0 })
     }.distinctBy { it.id }
 
@@ -37,7 +37,7 @@ fun Settings.merge(incoming: List<Workout>): Settings {
 fun nutrition(items: List<Item>): JsonObject = buildJsonObject {
     listOf("kcalConsumed","protein","fatTotal","carbohydrates").forEachIndexed { i,name ->
         val values = items.mapNotNull { it.value(i) }
-        if (values.isNotEmpty() && values.size == items.size) {
+        if (values.isNotEmpty() && values.size == items.size && items.none { i in it.snapshot.partial }) {
             val value = values.sumOf { it }.setScale(if (i == 0) 0 else 2,RoundingMode.HALF_UP)
             if (i != 0) put(name,value) else if (value <= Int.MAX_VALUE.toBigDecimal()) put(name,value.toInt())
         }

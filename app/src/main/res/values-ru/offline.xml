@@ -1,0 +1,125 @@
+<resources>
+    <string name="workouts">Тренировки</string>
+    <string name="manual">Ручная тренировка</string>
+    <string name="load_week">Загрузить 7 дней из Intervals.icu</string>
+    <string name="empty_workouts">За эту дату тренировок нет. Проверьте вчерашний день или загрузите неделю.</string>
+    <string name="manual_name">Тренировка</string>
+    <string name="minutes">Минуты</string>
+    <string name="burn">Расход, ккал</string>
+    <string name="link_manual">Связать с ручной записью</string>
+    <string name="link_hint">Оставить импортированную тренировку с ручной надбавкой и убрать отдельную ручную запись?</string>
+    <string name="recent_workouts">7 дней по %1$s</string>
+    <string name="read_only">Загрузка тренировок ничего не записывает в Wellness.</string>
+    <string name="save">Сохранить</string>
+    <string name="delete">Удалить</string>
+    <string name="discard">Отменить добавление?</string>
+    <string name="discard_hint">Несохранённые позиции и временные фото будут потеряны.</string>
+    <string name="stay">Остаться</string>
+    <string name="discard_yes">Отменить набор</string>
+    <string name="edit_line">Изменить запись</string>
+    <string name="remove_line">Удалить эту запись?</string>
+    <string name="time_local">Местное время (ЧЧ:ММ)</string>
+    <string name="copy_all">Копировать всё</string>
+    <string name="yesterday">Предыдущий день</string>
+    <string name="fast">Быстро добавить</string>
+    <string name="groups">Приёмы пищи</string>
+    <string name="schedule">Расписание приёмов</string>
+    <string name="free">Без группы</string>
+    <string name="by_time">По времени</string>
+    <string name="by_hand">Вручную</string>
+    <string name="no_groups">Без групп</string>
+    <string name="start_time">Начало (ЧЧ:ММ)</string>
+    <string name="invalid_time">Проверьте время и количество. Начала интервалов должны идти по возрастанию.</string>
+    <string name="pin">Закрепить</string>
+    <string name="unpin">Открепить</string>
+    <string name="save_card">Сохранить только продукт</string>
+    <string name="remove_photo">Убрать фото</string>
+    <string name="more">Ещё</string>
+    <string name="barcode">Штрихкоды через запятую</string>
+    <string name="scan">Сканировать</string>
+    <string name="search_code">Название или штрихкод</string>
+    <string name="choose_match">Несколько совпадений. Выберите продукт.</string>
+    <string name="extras">Другие нутриенты</string>
+    <string name="density">Плотность, г/мл</string>
+    <string name="equivalent">Единиц базы в одной выбранной единице</string>
+    <string name="manual_ratio">Принять 1:1 для этой порции</string>
+    <string name="convert">Пересчитать состав</string>
+    <string name="amount_unit">Единица порции</string>
+    <string name="portion_estimate">На порцию</string>
+    <string name="report">7 дней</string>
+    <string name="share">Поделиться днём</string>
+    <string name="text_day">Текст</string>
+    <string name="storage">Хранилище</string>
+    <string name="days">Дни</string>
+    <string name="unused">Без записей</string>
+    <string name="photos">Фото</string>
+    <string name="select_all">Выбрать всё</string>
+    <string name="unselect">Снять выбор</string>
+    <string name="largest">Сначала большие</string>
+    <string name="smallest">Сначала маленькие</string>
+    <string name="delete_many">Удалить выбранное навсегда? Фото исчезнут из всех карточек и снимков. При удалении дней сохранятся тренировки и продукты.</string>
+    <string name="compress">Сжать дневник</string>
+    <string name="from_date">С (ГГГГ-ММ-ДД)</string>
+    <string name="to_date">По (ГГГГ-ММ-ДД)</string>
+    <string name="review">Проверить</string>
+    <string name="compact_warning">Заменить %1$d записей на итоги за %2$d дн.? Порции, время и группы будут потеряны. Фото к удалению: %3$d. Общих фото сохранится: %4$d. Отменить нельзя.</string>
+    <string name="total_day">Итог дня</string>
+    <string name="empty_range">Проверьте диапазон дат. Нужен хотя бы один непустой день.</string>
+    <string name="journal">Журнал действий</string>
+    <string name="keep">Хранить от 1 до 365 дней</string>
+    <string name="clear_log">Очистить журнал</string>
+    <string name="merge_info">Новых записей: %1$d. Совпало записей: %2$d. Совпало продуктов: %3$d. Пропущено фото: %4$d. Ранее удалено: %5$d. Удалится местных записей: %6$d.</string>
+    <string name="merge_hint">Совпадающие ID и настройки заменятся. Остальные записи сохранятся, кроме явно удалённых. Текущая тема не изменится.</string>
+    <string name="backup_new">Архив включает дневник, цели, тренировки, фото и темы. Перед слиянием проверьте совпадения. Ключи остаются на устройстве.</string>
+    <string name="done_changes">Изменения сохранены</string>
+    <string name="manual_confirm">Надбавка к цели только после подтверждения</string>
+    <string name="check_entry">Проверьте количество, время и коэффициент пересчёта.</string>
+    <string name="scan_failed">Сканирование отменено или камера недоступна. Введите код вручную.</string>
+    <string name="additional_codes">Только цифры, до 32 кодов</string>
+    <string name="meal">Приём пищи</string>
+    <string-array name="meal_names">
+        <item>Завтрак</item>
+        <item>Обед</item>
+        <item>Ужин</item>
+        <item>Перекус</item>
+    </string-array>
+    <string-array name="extra_names">
+        <item>Алкоголь, г</item>
+        <item>Клетчатка, г</item>
+        <item>Сахара, г</item>
+        <item>Соль, г</item>
+        <item>Натрий, мг</item>
+        <item>Насыщенные жиры, г</item>
+        <item>Полиолы, г</item>
+        <item>Калий, мг</item>
+        <item>Кальций, мг</item>
+        <item>Магний, мг</item>
+        <item>Железо, мг</item>
+        <item>Витамин D, мкг</item>
+        <item>Витамин C, мг</item>
+        <item>Витамин B12, мкг</item>
+        <item>Кофеин, мг</item>
+    </string-array>
+    <string-array name="more_units">
+        <item>кг</item>
+        <item>мг</item>
+        <item>oz</item>
+        <item>lb</item>
+        <item>л</item>
+        <item>сл</item>
+        <item>дл</item>
+        <item>ч. л. (5 мл)</item>
+        <item>чашка (250 мл)</item>
+        <item>стакан (200 мл)</item>
+        <item>чашка США</item>
+        <item>fl oz США</item>
+        <item>ломтик</item>
+        <item>мерная ложка</item>
+        <item>бутылка</item>
+        <item>банка</item>
+        <item>батончик</item>
+        <item>миска</item>
+        <item>горсть</item>
+        <item>капля</item>
+    </string-array>
+</resources>

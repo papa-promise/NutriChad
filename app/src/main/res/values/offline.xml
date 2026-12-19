@@ -1,0 +1,125 @@
+<resources>
+    <string name="workouts">Workouts</string>
+    <string name="manual">Manual workout</string>
+    <string name="load_week">Load 7 days from Intervals.icu</string>
+    <string name="empty_workouts">No activities saved for this date. Check the previous day or load the last seven days.</string>
+    <string name="manual_name">Activity</string>
+    <string name="minutes">Minutes</string>
+    <string name="burn">Energy burned, kcal</string>
+    <string name="link_manual">Link to manual workout</string>
+    <string name="link_hint">Keep the imported activity and the manual adjustment. Remove the separate manual record?</string>
+    <string name="recent_workouts">Last 7 days through %1$s</string>
+    <string name="read_only">Loading workouts never writes to Wellness.</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="discard">Discard this list?</string>
+    <string name="discard_hint">Unsaved items and temporary photos will be lost.</string>
+    <string name="stay">Stay</string>
+    <string name="discard_yes">Discard</string>
+    <string name="edit_line">Edit entry</string>
+    <string name="remove_line">Delete this entry?</string>
+    <string name="time_local">Local time (HH:mm)</string>
+    <string name="copy_all">Copy all</string>
+    <string name="yesterday">Previous day</string>
+    <string name="fast">Quick add</string>
+    <string name="groups">Meals</string>
+    <string name="schedule">Meal schedule</string>
+    <string name="free">Ungrouped</string>
+    <string name="by_time">By time</string>
+    <string name="by_hand">Manual</string>
+    <string name="no_groups">No groups</string>
+    <string name="start_time">Start (HH:mm)</string>
+    <string name="invalid_time">Check times and amounts. Start times must be in ascending order.</string>
+    <string name="pin">Pin</string>
+    <string name="unpin">Unpin</string>
+    <string name="save_card">Save food only</string>
+    <string name="remove_photo">Remove photo</string>
+    <string name="more">More</string>
+    <string name="barcode">Barcodes, comma separated</string>
+    <string name="scan">Scan</string>
+    <string name="search_code">Name or barcode</string>
+    <string name="choose_match">Multiple matches. Choose a food.</string>
+    <string name="extras">Other nutrients</string>
+    <string name="density">Density (g/ml)</string>
+    <string name="equivalent">Base units per selected unit</string>
+    <string name="manual_ratio">Use 1:1 for this portion</string>
+    <string name="convert">Recalculate nutrition</string>
+    <string name="amount_unit">Serving unit</string>
+    <string name="portion_estimate">Per serving</string>
+    <string name="report">7 days</string>
+    <string name="share">Share day</string>
+    <string name="text_day">Text</string>
+    <string name="storage">Storage</string>
+    <string name="days">Days</string>
+    <string name="unused">Unused foods</string>
+    <string name="photos">Photos</string>
+    <string name="select_all">Select all</string>
+    <string name="unselect">Clear selection</string>
+    <string name="largest">Largest first</string>
+    <string name="smallest">Smallest first</string>
+    <string name="delete_many">Permanently remove selected items? Photos are removed from every card and snapshot. Deleting days keeps workouts and foods.</string>
+    <string name="compress">Compact diary</string>
+    <string name="from_date">From (YYYY-MM-DD)</string>
+    <string name="to_date">Through (YYYY-MM-DD)</string>
+    <string name="review">Review</string>
+    <string name="compact_warning">Replace %1$d entries with %2$d daily totals? Portions, times and meal groups will be lost. Photos removed: %3$d. Shared photos kept: %4$d. This cannot be undone.</string>
+    <string name="total_day">Daily total</string>
+    <string name="empty_range">Check the date range. It must include entries.</string>
+    <string name="journal">Activity log</string>
+    <string name="keep">Keep for 1–365 days</string>
+    <string name="clear_log">Clear log</string>
+    <string name="merge_info">New entries: %1$d. Matching entries: %2$d. Matching foods: %3$d. Missing photos: %4$d. Blocked by deletions: %5$d. Local entries to remove: %6$d.</string>
+    <string name="merge_hint">Matching IDs and settings will be replaced. Other entries stay unless explicitly deleted. The active theme stays unchanged.</string>
+    <string name="backup_new">Backups include the diary, goals, workouts, photos and themes. Review conflicts before merging. Credentials stay on this device.</string>
+    <string name="done_changes">Changes saved</string>
+    <string name="manual_confirm">Add to goal only after confirmation</string>
+    <string name="check_entry">Check amount, time and conversion factor.</string>
+    <string name="scan_failed">Scan cancelled or camera unavailable. Enter a barcode manually.</string>
+    <string name="additional_codes">Only digits, up to 32 codes</string>
+    <string name="meal">Meal</string>
+    <string-array name="meal_names">
+        <item>Breakfast</item>
+        <item>Lunch</item>
+        <item>Dinner</item>
+        <item>Snack</item>
+    </string-array>
+    <string-array name="extra_names">
+        <item>Alcohol, g</item>
+        <item>Fiber, g</item>
+        <item>Sugars, g</item>
+        <item>Salt, g</item>
+        <item>Sodium, mg</item>
+        <item>Saturated fat, g</item>
+        <item>Polyols, g</item>
+        <item>Potassium, mg</item>
+        <item>Calcium, mg</item>
+        <item>Magnesium, mg</item>
+        <item>Iron, mg</item>
+        <item>Vitamin D, µg</item>
+        <item>Vitamin C, mg</item>
+        <item>Vitamin B12, µg</item>
+        <item>Caffeine, mg</item>
+    </string-array>
+    <string-array name="more_units">
+        <item>kg</item>
+        <item>mg</item>
+        <item>oz</item>
+        <item>lb</item>
+        <item>L</item>
+        <item>cl</item>
+        <item>dl</item>
+        <item>tsp (5 ml)</item>
+        <item>cup (250 ml)</item>
+        <item>glass (200 ml)</item>
+        <item>US cup</item>
+        <item>US fl oz</item>
+        <item>slice</item>
+        <item>scoop</item>
+        <item>bottle</item>
+        <item>can</item>
+        <item>bar</item>
+        <item>bowl</item>
+        <item>handful</item>
+        <item>drop</item>
+    </string-array>
+</resources>

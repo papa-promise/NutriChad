@@ -17,7 +17,7 @@ fun BigDecimal.display() = setScale(1, HALF_UP).toPlainString().replace('.', ','
 fun String.key() = Normalizer.normalize(lowercase(), Normalizer.Form.NFD)
     .replace(Regex("\\p{M}+"), "").trim()
 
-@Serializable data class Nutrients(val kcal: Long?, val protein: Long?, val fat: Long?, val carbs: Long?) {
+@Serializable data class Nutrients(val kcal: Long?, val protein: Long?, val fat: Long?, val carbs: Long?, val extras: Map<Int,Long> = emptyMap()) {
     fun values() = listOf(kcal, protein, fat, carbs)
     fun warning(): String? {
         val delta = (kcal ?: return null) - 4*(protein ?: return null) -
@@ -32,23 +32,34 @@ fun String.key() = Normalizer.normalize(lowercase(), Normalizer.Form.NFD)
         val result = -fields.indices.sumOf { (fields[it] ?: 0L)*weights[it] } / weights[i]
         if (result !in 0 until SCALE*100000000) return null
         fields[i] = result
-        return Nutrients(fields[0], fields[1], fields[2], fields[3])
+        return Nutrients(fields[0], fields[1], fields[2], fields[3], extras)
     }
 }
-val units = listOf("г","мл","шт","порц.","уп.","ст. л. (15 мл)")
+val units = listOf("г","мл","шт","порц.","уп.","ст. л. (15 мл)","kg","mg","oz","lb","l","cl","dl",
+    "tsp","cup","glass","usCup","flOz","slice","scoop","bottle","can","bar","bowl","handful","drop")
 @Serializable data class Portion(val amount: Long, val unit: String, val factor: Long = SCALE)
 @Serializable data class Product(val id: String, val name: String, val base: Portion,
     val nutrients: Nutrients, val photoId: String? = null, val revision: Long = 1,
-    val last: Portion = base)
-@Serializable data class Item(val snapshot: Product, val portion: Portion = snapshot.last) {
-    fun value(index: Int): BigDecimal? = snapshot.nutrients.values()[index]?.let {
-        it.toBigDecimal().multiply(portion.amount.toBigDecimal()).multiply(portion.factor.toBigDecimal())
+    val last: Portion = base, val codes: List<String> = emptyList(),
+    val pinned: Boolean = false, val compressed: Boolean = false,
+    val exact: Map<Int,String> = emptyMap(), val partial: Set<Int> = emptySet())
+@Serializable data class Item(val snapshot: Product, val portion: Portion = snapshot.last, val meal: Int? = null) {
+    fun value(index: Int): BigDecimal? {
+        val n = snapshot.nutrients
+        val base = snapshot.exact[index]?.toBigDecimal()?.movePointRight(6)
+            ?: (if (index < 4) n.values()[index] else n.extras[index])?.toBigDecimal() ?: return null
+        return base.multiply(portion.amount.toBigDecimal()).multiply(portion.factor.toBigDecimal())
             .divide(snapshot.base.amount.toBigDecimal(), 24, HALF_UP).movePointLeft(12)
     }
     fun validate() {
         val p = snapshot
         require(p.id.isNotBlank() && p.id.length <= 100 && p.name.length <= 180 && p.revision > 0)
-        require(p.nutrients.values().any { it != null })
+        require(p.nutrients.values().any { it != null } || p.compressed && p.exact.isNotEmpty())
+        require(meal == null || meal in 0..3)
+        require(p.codes.size <= 32 && p.codes.all { it.matches(Regex("[0-9]{1,32}")) })
+        require(p.nutrients.extras.all { (i,v) -> i in 4..18 && v in 0 until SCALE*100000000 })
+        require(p.partial.all { it in 0..18 } && (p.compressed || p.exact.isEmpty() && p.partial.isEmpty()))
+        require(p.exact.all { (i,v) -> i in 0..18 && v.matches(Regex("""[0-9]{1,50}([.][0-9]{1,36})?""")) })
         require(p.nutrients.values().filterNotNull().all { it in 0 until SCALE*100000000 })
         require(p.base.factor == SCALE)
         listOf(p.base, p.last, portion).forEach {
@@ -59,14 +70,14 @@ val units = listOf("г","мл","шт","порц.","уп.","ст. л. (15 мл)")
 fun List<Item>.total(index: Int): String {
     val known = mapNotNull { it.value(index) }
     if (known.isEmpty()) return "—"
-    return known.sumOf { it }.display() + if (known.size < size) "*" else ""
+    return known.sumOf { it }.display() + if (known.size < size || any { index in it.snapshot.partial }) "*" else ""
 }
 @Serializable data class Draft(val id: String, val day: String, val items: List<Item> = emptyList(),
-    val changes: List<Product> = emptyList())
+    val changes: List<Product> = emptyList(), val meal: Int? = null)
 @Serializable data class Batch(val id: String, val diaryDay: String, val eatenAtMs: Long,
     val zone: String, val offsetSeconds: Int, val iso: String,
     val createdAtMs: Long = eatenAtMs, val updatedAtMs: Long = eatenAtMs)
-@Serializable data class Entry(val id: String, val batchId: String, val position: Int, val item: Item)
+@Serializable data class Entry(val id: String, val batchId: String, val position: Int, val item: Item, val editedIso: String? = null, val modifiedMs: Long? = null)
 class Diary(val clock: Clock = Clock.systemUTC(), val zone: () -> ZoneId = { ZoneId.systemDefault() },
             val id: () -> String = { UUID.randomUUID().toString() }) {
     fun today() = LocalDate.now(clock.withZone(zone()))
@@ -99,6 +110,6 @@ fun List<Item>.progress(settings: Settings,day: String): List<GoalProgress> {
     return targets.mapIndexed { i,target ->
         val known = mapNotNull { it.value(i) }
         val sum = if (known.isEmpty() && isNotEmpty()) null else known.sumOf { it }
-        GoalProgress(sum,target,known.isNotEmpty() && known.size < size)
+        GoalProgress(sum,target,known.isNotEmpty() && (known.size < size || any { i in it.snapshot.partial }))
     }
 }

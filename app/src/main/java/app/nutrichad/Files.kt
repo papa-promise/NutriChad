@@ -37,7 +37,7 @@ class Files(private val resolver: ContentResolver,private val store: Store) {
             requireNotNull(resolver.openOutputStream(uri,"wt")).use { out -> file.inputStream().use { it.copyTo(out) } }
         } finally { file.delete() }
     }
-    fun restore(uri: Uri, themes: Themes, gate: ImportGate): Int {
+    fun prepare(uri: Uri, themes: Themes, gate: ImportGate): Plan {
         val file = File.createTempFile("restore",".zip",store.cache)
         try {
             input(uri).use { source ->
@@ -66,7 +66,9 @@ class Files(private val resolver: ContentResolver,private val store: Store) {
             require(android.os.StatFs(store.cache.path).availableBytes > reserve) {
                 "restore_space:${reserve/1048576+1}"
             }
-            return store.restore(file,{ themes.resolve(it) },gate::commit)
-        } finally { file.delete() }
+            val plan = store.inspect(file) { themes.resolve(it) }
+            gate.check()
+            return plan
+        } catch (e: Exception) { file.delete(); throw e }
     }
 }

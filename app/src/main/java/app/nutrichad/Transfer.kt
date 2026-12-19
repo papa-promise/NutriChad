@@ -12,9 +12,15 @@ import kotlinx.serialization.json.Json
 @Serializable data class Settings(val themes: List<String> = emptyList(), val active: String? = null,
     val goal: Int? = null, val workouts: List<Workout> = emptyList(), val workoutPercent: Int = 0,
     val proteinGoal: Long? = null, val fatGoal: Long? = null, val carbsGoal: Long? = null,
-    val showPercent: Boolean = false) {
+    val showPercent: Boolean = false,
+    val grouping: Int = 0, val mealNames: List<String> = List(4) { "" },
+    val starts: List<Int> = listOf(0,720,1080,1320),val retention: Int = 5,
+    val removed: Set<String> = emptySet()) {
     fun macros() = listOf(proteinGoal,fatGoal,carbsGoal)
     init {
+        require(grouping in 0..2 && starts.size == 4 && mealNames.size == 4 && retention in 1..365)
+        require(starts.all { it in 0..1439 } && starts.zipWithNext().all { it.first < it.second })
+        require(mealNames.all { it.length <= 60 })
         require(macros().all { it == null || it in 1 until SCALE*100000000 })
         require(workoutPercent in 0..100)
         require(goal == null || goal in 1..99999)
@@ -50,6 +56,7 @@ import kotlinx.serialization.json.Json
         entries.forEach {
             val p = it.item.snapshot
             it.item.validate()
+            it.editedIso?.let { time -> OffsetDateTime.parse(time) }
             require(it.batchId in groups && p.id in catalog && (p.photoId == null || p.photoId in media))
         }
         val byBatch = entries.groupBy { it.batchId }
@@ -87,7 +94,7 @@ object Transfer {
         require(read(file).missing == 0)
     }
 
-    fun read(file: File, save: (String,ByteArray) -> Unit = { _,_ -> }): Restore = ZipFile(file).use { z ->
+    fun read(file: File, local: List<Photo> = emptyList(), save: (String,ByteArray) -> Unit = { _,_ -> }): Restore = ZipFile(file).use { z ->
         val paths = mutableSetOf<String>()
         val allowed = Regex("photos/[0-9a-f]{64}\\.jpg")
         var size = 0L
@@ -111,7 +118,7 @@ object Transfer {
                 true
             } else false
         }
-        val ids = valid.map { it.id }.toSet()
+        val ids = (valid+local).map { it.id }.toSet()
         fun Product.clean() = copy(photoId = photoId?.takeIf { it in ids })
         Restore(a.copy(products = a.products.map { it.clean() }, photos = valid,
             entries = a.entries.map { it.copy(item = it.item.copy(snapshot = it.item.snapshot.clean())) }),

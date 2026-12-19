@@ -13,7 +13,7 @@ NutriChad follows your Android language preferences. English and Russian are sup
 1. Select a weekday or tap the month to open the calendar.
 2. Choose **Add → Food / macros**. Enter the nutrition reference amount and the amount eaten in the same unit. Calories alone are enough. Use **Photo** to choose an image.
 3. Tap **Add to list**. Tap a quantity to add another serving or a draft row to edit it. **Done** saves the entire batch. An asterisk marks incomplete nutrition totals.
-4. Open **⋯ → Export ZIP** to make a backup. The unencrypted archive includes the full diary. Store it privately and verify that it restores on another device before deleting any data. Import currently requires an empty database.
+4. Open **⋯ → Export ZIP** to make a backup. The unencrypted archive includes the full diary. Store it privately and verify that it restores on another device before deleting any data. Import shows a preview. Confirming replaces matching IDs and settings, honors recorded deletions and retains unmatched entries.
 5. Under **⋯ → Theme**, preview a built-in palette or [import a custom JSON theme](../themes/README.md). Restoring a backup keeps your current theme.
 
 ## Build and test
@@ -40,6 +40,12 @@ Choose **Review Wellness changes** to see proposed values, conflicts and incompl
 
 Optional FatSecret results are read-only and require a [private search adapter](../proxy/README.md). NutriChad is independent of FatSecret.
 
-## Scope
+## Offline tools
 
-Barcode scanning, grouping, COMPACT and archive merging are planned for later stages. When changing between grams and milliliters, enter the new reference amount and nutrition values manually. See [architecture decisions](../ADR.md).
+Tap a diary entry to change its amount, time or meal. Use **Meals** to set meal times. Search accepts barcodes, transliteration and alternative keyboard layouts. Camera scanning uses ZXing locally. Save a food independently, pin it for quick access or copy yesterday’s entries into a draft. Check conversion factors when switching units.
+
+**Workouts** on the diary screen lists the seven days ending on the selected date. Add a manual workout offline or tap **Load 7 days from Intervals.icu** after connecting. Connecting alone does not download activities. Link a manual record to its imported counterpart to avoid counting the adjustment twice.
+
+The weekly report includes extra nutrients. Sharing a day sends text or JSON to the app you choose. Storage tools can remove photos, days and unused foods. COMPACT replaces each selected day with one total. Back up first. Importing the original entries afterwards adds them alongside the totals because the IDs differ. This can double the totals.
+
+See [architecture decisions](../ADR.md).

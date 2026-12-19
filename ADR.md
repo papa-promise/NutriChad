@@ -8,7 +8,7 @@ Each batch retains its diary date independently of its confirmation time. The ti
 
 ## 002 · Storage and recovery
 
-A single Room database stores normalized search names, dates, references and ordering in indexed columns. Snapshots use JSON. Temporary JPEGs live in the cache. Confirmed JPEGs are keyed by SHA-256 in Media and limited to 512 KiB each. Importing into an empty database in a single SQLite transaction allows images and records to roll back together. External media and merging will require separate generations and an atomic switch.
+A single Room database stores normalized search names, dates, references and ordering in indexed columns. Snapshots use JSON. Temporary JPEGs live in the cache. Confirmed JPEGs are keyed by SHA-256 in Media and limited to 512 KiB each. Import previews a merge against the current snapshot. A changed snapshot invalidates confirmation. The private staged archive is read again inside a SQLite transaction, so images and records roll back together. Matching IDs take the incoming values after confirmation. Deletion markers take precedence. COMPACT generates new IDs without marking source entries as deleted.
 
 ZIP v1 contains nutrichad.json and photos/<sha256>.jpg. The Archive class defines the manifest. Export validates the archive before copying it to the selected document. Limits are 64 MiB for JSON, 512 MiB of expanded data and 20,000 attachments. Images are read individually. The manifest is parsed in memory, so large imports still need testing on low-memory devices. Restored themes become available without changing the active selection.
 
@@ -25,3 +25,9 @@ A manual sync reads completed activities for the selected local day. The activit
 Nutrition uses actual item snapshots and excludes goal adjustments. A field must be known for every item to qualify for upload. Calories are rounded once to whole kcal and macros to two decimal places. A preview compares the current Wellness record against local receipts. After confirmation a second read restricts the PUT to previously approved fields whose values have stayed unchanged. The service does not provide an atomic compare-and-set in the documented endpoint. The app never clears a remote field when local data becomes incomplete or is deleted.
 
 Credentials and receipts are encrypted using Android Keystore and kept outside the diary archive. Disconnecting deletes them. See the [API schema](https://intervals.icu/api/v1/docs) and [partial update example](https://forum.intervals.icu/t/api-access-to-intervals-icu/609/34).
+
+## Offline features in 0.3
+
+Optional JSON fields keep older archives readable. The local operation journal uses a separate preference row and stays out of exports. Room tables are unchanged. Extra nutrient values use the same fixed scale as the original macros. Compacted sums retain decimal precision and incomplete flags.
+
+The diary offers explicit seven-day workout loading to cover local date changes without background access. Both manual and imported workouts use the same local model. FoodLookup and WorkoutSource separate the two read paths from credential storage and Wellness writes. ZXing runs locally on AOSP.

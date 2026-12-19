@@ -3,7 +3,7 @@ package app.nutrichad
 import android.content.Context
 
 // Unit identifiers are part of the v1 backup contract.
-fun Context.unitName(id: String) = resources.getStringArray(R.array.units)[units.indexOf(id)]
+fun Context.unitName(id: String) = (resources.getStringArray(R.array.units) + resources.getStringArray(R.array.more_units))[units.indexOf(id)]
 
 fun Context.problem(error: Exception, fallback: Int): String {
     val code = error.message.orEmpty()

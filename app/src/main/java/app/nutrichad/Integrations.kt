@@ -179,7 +179,7 @@ import kotlinx.coroutines.*
         })
 }
 
-@Composable fun FoodSearch(api: Providers,query: String) {
+@Composable fun FoodSearch(api: FoodLookup,query: String) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var results by remember(query) { mutableStateOf(emptyList<String>()) }

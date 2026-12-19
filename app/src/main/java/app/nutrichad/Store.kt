@@ -28,15 +28,23 @@ data class PhotoInfo(val id: String, val size: Int)
     @Insert fun group(row: GroupRow)
     @Insert fun line(row: Line)
     @Upsert fun pref(row: Preference)
+    @Query("DELETE FROM GroupRow") fun clearGroups()
+    @Query("DELETE FROM Card") fun clearCards()
+    @Query("DELETE FROM Media WHERE NOT EXISTS (SELECT 1 FROM Line WHERE photo=Media.id) AND NOT EXISTS (SELECT 1 FROM Card WHERE photo=Media.id)") fun trimPhotos()
+    @Query("SELECT body FROM Line WHERE id=:id") fun lineById(id: String): String?
+    @Query("SELECT body FROM GroupRow WHERE id=:id") fun batchById(id: String): String?
+    @Query("UPDATE Line SET body=:body WHERE id=:id") fun updateLine(id: String,body: String): Int
+    @Query("SELECT body FROM Preference WHERE id=2") fun logs(): String?
     @Query("SELECT body FROM Preference WHERE id=1") fun settings(): String?
     @Query("SELECT bytes FROM Media WHERE id=:id") fun image(id: String): ByteArray?
     @Query("SELECT id, length(bytes) AS size FROM Media") fun photos(): List<PhotoInfo>
-    @Query("SELECT body FROM Card ORDER BY search") fun cards(): List<String>
+    @Query("SELECT c.body FROM Card c LEFT JOIN Line l ON c.id=l.product LEFT JOIN GroupRow g ON g.id=l.batch GROUP BY c.id ORDER BY MAX(g.ms) DESC,c.search,c.id") fun cards(): List<String>
     @Query("SELECT body FROM GroupRow ORDER BY ms,id") fun batches(): List<String>
     @Query("SELECT l.body FROM Line l JOIN GroupRow g ON l.batch=g.id ORDER BY g.ms,g.id,l.position") fun entries(): List<String>
     @Query("SELECT DISTINCT day FROM GroupRow") fun days(): List<String>
     @Query("""SELECT g.body AS time,l.body AS body FROM GroupRow g JOIN Line l ON l.batch=g.id
         WHERE g.day=:day ORDER BY g.ms DESC,g.id,l.position""") fun day(day: String): List<Row>
+    @Query("SELECT id FROM Line WHERE batch=:id") fun members(id: String): List<String>
     @Query("DELETE FROM GroupRow WHERE id=:id") fun undo(id: String): Int
     @Query("SELECT EXISTS(SELECT 1 FROM Card) OR EXISTS(SELECT 1 FROM Media) OR EXISTS(SELECT 1 FROM GroupRow)")
     fun occupied(): Boolean
@@ -46,14 +54,23 @@ data class PhotoInfo(val id: String, val size: Int)
 abstract class Local : RoomDatabase() { abstract fun queries(): Queries }
 data class ViewData(val products: List<Product> = emptyList(), val rows: List<Pair<Batch,Entry>> = emptyList(),
     val days: List<String> = emptyList(), val settings: Settings = Settings())
+@Serializable data class Event(val ms: Long,val action: String,val duration: Long=0,val error: String?=null,val id: String="")
+data class Plan(val file: File,val before: Archive,val added: Int,val overlaps: Int,val products: Int,
+    val missing: Int,val blocked: Int,val deleted: Int)
 class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) {
     private val q = db.queries()
     private fun settings() = q.settings()?.let { Json.decodeFromString<Settings>(it) } ?: Settings()
     private fun products() = q.cards().map { Json.decodeFromString<Product>(it) }
-    @Synchronized fun history() = q.entries().map { Json.decodeFromString<Entry>(it) }.asReversed()
+    @Synchronized fun history(): List<Pair<String,Item>> {
+        val dates=q.batches().map { Json.decodeFromString<Batch>(it) }.associate { it.id to it.diaryDay }
+        return q.entries().asReversed().map {
+            val entry=Json.decodeFromString<Entry>(it)
+            dates.getValue(entry.batchId) to entry.item
+        }.sortedByDescending { it.first }
+    }
     @Synchronized fun load(day: String) = ViewData(products(),q.day(day).map {
         Json.decodeFromString<Batch>(it.time) to Json.decodeFromString<Entry>(it.body)
-    },q.days(),settings())
+    }.sortedByDescending { it.time().toInstant() },q.days(),settings())
     fun temp(id: String): File {
         require(id.matches(Regex("[0-9a-f]{64}")))
         return File(cache,"preview-$id")
@@ -64,6 +81,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
     private fun put(e: Entry) = q.line(Line(e.id,e.batchId,e.position,e.item.snapshot.id,
         e.item.snapshot.photoId,Json.encodeToString(e)))
     @Synchronized fun confirm(d: Draft) {
+        val started = System.nanoTime()
         val (batch,lines) = diary.confirm(d)
         db.runInTransaction {
             val catalog = products().associateBy { it.id }.toMutableMap()
@@ -80,9 +98,18 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
             cards.forEach { put(it) }
             put(batch)
             lines.forEach { put(it) }
+            log("add",started)
         }
     }
-    @Synchronized fun undo(id: String) { check(q.undo(id) == 1) }
+    @Synchronized fun undo(id: String) {
+        val started = System.nanoTime()
+        db.runInTransaction {
+            val removed = q.members(id)
+            check(q.undo(id) == 1)
+            apply(settings().let { it.copy(removed = it.removed + removed.map { key -> "entry/$key" }) })
+            log("undo",started)
+        }
+    }
     @Synchronized fun apply(s: Settings) = q.pref(Preference(1,Json.encodeToString(s)))
     @Synchronized fun displayMode(percent: Boolean) = settings().copy(showPercent = percent).also { apply(it) }
     @Synchronized fun mergeActivities(rows: List<Workout>) = apply(settings().merge(rows))
@@ -90,24 +117,109 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
         val s = settings()
         apply(s.copy(workouts = s.workouts.map { if (it.id == id) it.copy(extra = extra,confirmed = true) else it }))
     }
-    @Synchronized fun export(file: File) {
-        val a = Archive(1,SCALE,products(),q.batches().map { Json.decodeFromString<Batch>(it) },
-            q.entries().map { Json.decodeFromString<Entry>(it) }, q.photos().map { Photo(it.id,it.size) },settings())
-        Transfer.write(file,a) { requireNotNull(q.image(it)) }
+    @Synchronized fun saveProduct(p: Product) {
+        val started = System.nanoTime()
+        Item(p).validate()
+        db.runInTransaction {
+            p.photoId?.let { id ->
+                if (q.image(id) == null) {
+                    val bytes = temp(id).readBytes()
+                    require(bytes.digest() == id)
+                    q.media(Media(id,bytes))
+                }
+            }
+            put(p)
+            q.trimPhotos()
+            log("product",started)
+        }
     }
-    @Synchronized fun restore(file: File, validate: (String) -> Unit, commit: () -> Unit): Int {
+    @Synchronized fun snapshot() = Archive(1,SCALE,products(),q.batches().map { Json.decodeFromString<Batch>(it) },
+        q.entries().map { Json.decodeFromString<Entry>(it) }, q.photos().map { Photo(it.id,it.size) },settings())
+    private fun replace(a: Archive) {
+        a.checkData()
+        q.clearGroups()
+        q.clearCards()
+        a.products.forEach { put(it) }
+        a.batches.forEach { put(it) }
+        a.entries.forEach { put(it) }
+        apply(a.settings)
+        q.trimPhotos()
+    }
+    @Synchronized fun update(action: String,transform: (Archive) -> Archive) {
+        val started = System.nanoTime()
+        db.runInTransaction {
+            val current = snapshot()
+            val next = transform(current)
+            if (next != current) replace(next)
+            log(action,started)
+        }
+    }
+    @Synchronized fun changeSettings(transform: (Settings) -> Settings) {
+        db.runInTransaction { apply(transform(settings())) }
+    }
+    @Synchronized fun edit(entry: Entry,portion: Portion,minute: Int,meal: Int?) {
+        val started = System.nanoTime()
+        val today = diary.clock.millis()
+        db.runInTransaction {
+            val old = q.lineById(entry.id)?.let { Json.decodeFromString<Entry>(it) }
+            check(old == entry)
+            val batch = Json.decodeFromString<Batch>(requireNotNull(q.batchById(entry.batchId)))
+            val time = (batch to entry).time()
+            val updated = if (time.toLocalTime().toSecondOfDay()/60 == minute) entry.editedIso
+                else time.withHour(minute/60).withMinute(minute%60).withSecond(0).withNano(0).toString()
+            val next = entry.copy(item=entry.item.copy(portion=portion,meal=meal),editedIso=updated,modifiedMs=today)
+            next.item.validate()
+            check(q.updateLine(entry.id,Json.encodeToString(next)) == 1)
+            log("edit",started)
+        }
+    }
+    @Synchronized fun events(): List<Event> {
+        val cutoff = diary.clock.millis()-settings().retention*86400000L
+        val old = q.logs()?.let { Json.decodeFromString<List<Event>>(it) }.orEmpty()
+        val recent = old.filter { it.ms >= cutoff }
+        if (old.size != recent.size) q.pref(Preference(2,Json.encodeToString(recent)))
+        return recent
+    }
+    @Synchronized fun clearLog() = q.pref(Preference(2,"[]"))
+    @Synchronized fun log(action: String,started: Long,error: String?=null) {
+        val rows = listOf(Event(diary.clock.millis(),action,(System.nanoTime()-started)/1000000,error,diary.id()))+events().take(499)
+        q.pref(Preference(2,Json.encodeToString(rows)))
+    }
+    @Synchronized fun export(file: File) {
+        val started = System.nanoTime()
+        Transfer.write(file,snapshot()) { requireNotNull(q.image(it)) }
+        log("export",started)
+    }
+    @Synchronized fun inspect(file: File,validate: (String) -> Unit): Plan {
+        val before = snapshot()
+        val result = Transfer.read(file,before.photos)
+        val a = result.data
+        a.settings.themes.forEach(validate)
+        val ids = before.entries.map { it.id }.toSet()
+        val cards = before.products.map { it.id }.toSet()
+        val merged = before.combine(a)
+        merged.checkData()
+        val kept = merged.entries.map { it.id }.toSet()
+        return Plan(file,before,a.entries.count { it.id !in ids && it.id in kept },
+            a.entries.count { it.id in ids && it.id in kept },a.products.count { it.id in cards },
+            result.missing,a.entries.count { it.id !in kept },ids.count { it !in kept })
+    }
+    @Synchronized fun restore(file: File,validate: (String) -> Unit,commit: () -> Unit): Int {
         require(!q.occupied() && settings().workouts.isEmpty()) { "occupied" }
+        return publish(inspect(file,validate),commit)
+    }
+    @Synchronized fun publish(plan: Plan,commit: () -> Unit): Int {
+        val started = System.nanoTime()
         var missing = 0
         db.runInTransaction {
-            val result = Transfer.read(file) { id,bytes -> q.media(Media(id,bytes)) }
-            val a = result.data
-            a.settings.themes.forEach(validate)
-            val old = settings()
-            apply(a.settings.copy(themes = (old.themes+a.settings.themes).distinct(),active = old.active))
-            a.products.forEach { put(it) }
-            a.batches.forEach { put(it) }
-            a.entries.forEach { put(it) }
+            val before = snapshot()
+            check(before == plan.before)
+            val result = Transfer.read(plan.file,before.photos) { id,bytes ->
+                if (q.image(id) == null) q.media(Media(id,bytes))
+            }
+            replace(before.combine(result.data))
             missing = result.missing
+            log(if (missing == 0) "import" else "import_missing",started)
             commit()
         }
         return missing

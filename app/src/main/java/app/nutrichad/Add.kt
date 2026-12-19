@@ -10,15 +10,34 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.ui.res.stringResource as tr
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 
-@Composable fun Add(d: Draft, catalog: List<Product>, history: List<Entry>, store: Store,
-                    change: (Draft) -> Unit, edit: (Item?,Int) -> Unit, done: () -> Unit, back: () -> Unit, api: Providers? = null) {
+@Composable fun Add(d: Draft, catalog: List<Product>, history: List<Pair<String,Item>>, store: Store,
+                    change: (Draft) -> Unit, edit: (Item?,Int) -> Unit, done: () -> Unit, back: () -> Unit, api: FoodLookup? = null,
+                    initialTab: Int = 0, settings: Settings = Settings(), prefill: (String) -> Unit = {}) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     var query by rememberSaveable { mutableStateOf("") }
-    val products = (catalog+d.changes).associateBy { it.id }.values.toList()
-    val choices = if (tab == 2) history.map { it.item }.distinct() else products.map { Item(it) }
-    val found = choices.filter { item -> query.key().split(" ").all { it in item.snapshot.name.key() } }
+    val products = (catalog+d.changes).associateBy { it.id }.values.filterNot { it.compressed }.sortedByDescending { it.pinned }
+    val choices = if (tab == 2) history else products.map { "" to Item(it) }
+    val found = remember(choices,query) { choices.filter { it.second.snapshot.matches(query) } }
+    val yesterday=LocalDate.parse(d.day).minusDays(1)
+    val previous by produceState<List<Item>>(emptyList(),tab,d.day) {
+        if (tab==2 && api!=null) value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            store.load(yesterday.toString()).rows.map { it.second.item }
+        }
+    }
+    var failed by remember { mutableStateOf(false) }
+    val scanner=rememberLauncherForActivityResult(ScanContract()) {
+        val code=it.contents
+        failed=code.isNullOrBlank()
+        if (!failed) { tab=1; query=code }
+    }
+    val group = d.meal ?: 4
+    fun select(item: Item) = change(d.copy(items=d.items+item.copy(meal=group.takeIf { it<4 })))
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Action("‹",click = back)
@@ -29,22 +48,40 @@ import java.time.LocalDate
                 Action(name,Modifier.weight(if (index == 2) 1.6f else 1f),tab == index) { tab = index }
             }
         }
-        Field(if (tab == 1) ctx.getString(R.string.search_local) else ctx.getString(R.string.name),query,Modifier.fillMaxWidth()) { query = it }
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            Field(if (tab == 1) tr(R.string.search_code) else tr(R.string.name),query,Modifier.weight(1f)) { query = it; failed=false }
+            if (api!=null) Action(tr(R.string.scan)) {
+                scanner.launch(ScanOptions().setDesiredBarcodeFormats("EAN_8","EAN_13","UPC_A","UPC_E")
+                    .setPrompt(ctx.getString(R.string.scan)).setBeepEnabled(false).setOrientationLocked(false))
+            }
+        }
+        if (failed) Label(tr(R.string.scan_failed),Role.warning,12)
+        if (settings.grouping==2) Chips(ctx.meals(settings)+tr(R.string.free),group) { change(d.copy(meal=it.takeIf { index -> index<4 })) }
         LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (tab==2 && previous.isNotEmpty() && query.isBlank()) item {
+                Label(tr(R.string.yesterday)+" · $yesterday · "+ctx.localized(previous.total(0))+" kcal",Role.energy)
+                Action(tr(R.string.copy_all),Modifier.fillMaxWidth()) { change(d.copy(items=d.items+previous)) }
+            }
+            if (query.isNotBlank() && query.all(Char::isDigit) && found.size>1) item { Label(tr(R.string.choose_match),Role.warning) }
             if (found.isEmpty()) item {
                 Label(if (query.isBlank()) ctx.getString(R.string.empty) else ctx.getString(R.string.no_results),Role.hint)
             }
-            items(found) { item ->
+            if (found.isEmpty() && query.isNotBlank() && api!=null) item {
+                Action(tr(R.string.create_food)) { prefill(query.trim()) }
+            }
+            itemsIndexed(found) { index,(date,item) ->
+                if (date.isNotEmpty() && found.getOrNull(index-1)?.first!=date) Label(date,Role.headerText,14,true)
                 Row(Modifier.fillMaxWidth().clip(rounded).background(colors[Role.foodBg])
                     .clickable { edit(item,-1) }.padding(7.dp),
                     verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PhotoView(item.snapshot.photoId,store)
                     Column(Modifier.weight(1f)) {
-                        Label(item.snapshot.name.ifBlank { ctx.getString(R.string.unknown) },Role.foodText,15,true)
+                        Label((if (item.snapshot.pinned) "★ " else "")+item.snapshot.name.ifBlank { ctx.getString(R.string.unknown) },Role.foodText,15,true)
                         Label(ctx.getString(R.string.energy_value, ctx.localized(listOf(item).total(0))),Role.hint,12)
+                        Label((1..3).joinToString(" / ") { ctx.localized(listOf(item).total(it)) },Role.hint,11)
                     }
                     Action("+ ${ctx.localized(item.portion.amount.raw())} ${ctx.unitName(item.portion.unit)}") {
-                        change(d.copy(items = d.items+item))
+                        select(item)
                     }
                 }
             }
@@ -62,27 +99,41 @@ import java.time.LocalDate
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Action(ctx.getString(R.string.new_food),Modifier.weight(1.3f)) { edit(null,-1) }
+            Action(ctx.getString(R.string.new_food),Modifier.weight(1.3f)) { if (api==null) edit(null,-1) else prefill("") }
             Action(ctx.getString(R.string.done),Modifier.weight(1f),true,done)
         }
     }
 }
 
 @Composable fun Editor(original: Item?, id: String, store: Store, photo: String?, pick: () -> Unit,
-                       back: () -> Unit, save: (Item,Boolean) -> Unit) {
+                       back: () -> Unit, seed: String, remove: () -> Unit, settings: Settings, defaultMeal: Int?,
+                       save: (Item,Boolean,Boolean) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val p = original?.snapshot
-    var name by rememberSaveable { mutableStateOf(p?.name.orEmpty()) }
+    var name by rememberSaveable { mutableStateOf(p?.name ?: seed.takeUnless { it.all(Char::isDigit) }.orEmpty()) }
     var unit by rememberSaveable { mutableStateOf(p?.base?.unit ?: "г") }
     var base by rememberSaveable { mutableStateOf(p?.base?.amount?.raw() ?: "100") }
     var amount by rememberSaveable { mutableStateOf(original?.portion?.amount?.raw() ?: "100") }
     var fields by rememberSaveable {
         mutableStateOf(List(4) { p?.nutrients?.values()?.get(it)?.raw().orEmpty() })
     }
+    var codes by rememberSaveable { mutableStateOf(p?.codes?.joinToString(", ") ?: seed.takeIf { it.all(Char::isDigit) }.orEmpty()) }
+    var pinned by rememberSaveable { mutableStateOf(p?.pinned ?: false) }
+    var group by rememberSaveable { mutableIntStateOf(original?.meal ?: defaultMeal ?: 4) }
+    var serving by rememberSaveable { mutableStateOf(original?.portion?.unit ?: unit) }
+    var density by rememberSaveable { mutableStateOf("") }
+    var equivalent by rememberSaveable { mutableStateOf(if (original!=null && serving!=unit) original.portion.factor.raw() else "") }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var extras by rememberSaveable { mutableStateOf(List(15) { p?.nutrients?.extras?.get(it+4)?.raw().orEmpty() }) }
+    var previousBase by rememberSaveable { mutableStateOf(base) }
+    var previousUnit by rememberSaveable { mutableStateOf(unit) }
+    val extraLabels=ctx.resources.getStringArray(R.array.extra_names)
+    val scale=factor(serving,unit,density) ?: runCatching { number(equivalent) }.getOrNull()
+    val barcodeList=codes.split(",").map { it.trim() }.filter { it.isNotBlank() }.distinct()
     var error by rememberSaveable { mutableStateOf(false) }
     val n = runCatching {
         val v = fields.map { if (it.isBlank()) null else number(it) }
-        Nutrients(v[0],v[1],v[2],v[3])
+        Nutrients(v[0],v[1],v[2],v[3],extras.mapIndexedNotNull { i,x -> if (x.isBlank()) null else i+4 to number(x) }.toMap())
     }.getOrNull()
     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -94,13 +145,38 @@ import java.time.LocalDate
             Action(ctx.getString(R.string.photo),click = pick)
             Field(ctx.getString(R.string.name),name,Modifier.weight(1f)) { name = it.take(180) }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            units.forEach { u -> Action(ctx.unitName(u),primary = unit == u) { unit = u } }
+        Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+            Action(tr(if (pinned) R.string.unpin else R.string.pin)) { pinned=!pinned }
+            if (photo!=null) Action(tr(R.string.remove_photo),click=remove)
         }
-        if (p != null && p.base.unit != unit) Label(ctx.getString(R.string.unit_warning, ctx.unitName(unit)),Role.warning)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Field(ctx.getString(R.string.base, ctx.unitName(unit)),base,Modifier.weight(1f),true) { base = it }
-            Field(ctx.getString(R.string.amount, ctx.unitName(unit)),amount,Modifier.weight(1f),true) { amount = it }
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            Field(tr(R.string.base,ctx.unitName(unit)),base,Modifier.weight(1f),true) { base=it }
+            UnitChooser(unit) { if (serving==unit) serving=it; unit=it; equivalent="" }
+        }
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            Field(tr(R.string.amount,ctx.unitName(serving)),amount,Modifier.weight(1f),true) { amount=it }
+            UnitChooser(serving) { serving=it; equivalent="" }
+        }
+        if (factor(serving,unit)==null || factor(unit,previousUnit)==null) {
+            if (factor(serving,unit,"1")!=null || factor(unit,previousUnit,"1")!=null)
+                Field(tr(R.string.density),density,Modifier.fillMaxWidth(),true) { density=it; equivalent="" }
+            if (factor(serving,unit)==null) {
+                Field(tr(R.string.equivalent)+" · "+ctx.unitName(unit),equivalent,Modifier.fillMaxWidth(),true) { equivalent=it; density="" }
+                Action(tr(R.string.manual_ratio)) { density=""; equivalent="1" }
+            }
+        }
+        if (base!=previousBase || unit!=previousUnit) {
+            val recalculated=runCatching {
+                val multiplier=requireNotNull(factor(unit,previousUnit,density))
+                val converted=number(base).toBigDecimal().multiply(multiplier.toBigDecimal()).movePointLeft(6)
+                    .setScale(0,java.math.RoundingMode.HALF_UP).longValueExact()
+                n?.scaled(number(previousBase),converted)
+            }.getOrNull()
+            if (recalculated!=null && n?.values()?.any { it!=null }==true) Action(tr(R.string.convert)) {
+                fields=recalculated.values().map { it?.raw().orEmpty() }
+                extras=List(15) { recalculated.extras[it+4]?.raw().orEmpty() }
+                previousBase=base; previousUnit=unit
+            } else if (unit!=previousUnit) Label(tr(R.string.unit_warning,ctx.unitName(unit)),Role.warning)
         }
         Label(ctx.getString(R.string.per, base, ctx.unitName(unit)),Role.dim)
         repeat(2) { row ->
@@ -117,19 +193,26 @@ import java.time.LocalDate
             Action(ctx.getString(R.string.calculate)) { fields = result.values().map { it?.raw().orEmpty() } }
         }
         n?.warning()?.let { Label(ctx.getString(R.string.difference, it),Role.warning) }
-        if (error) Label(ctx.getString(R.string.check_fields),Role.danger)
-        Action(ctx.getString(R.string.add_item),Modifier.fillMaxWidth(),true) {
-            val item = runCatching {
-                val portion = Portion(number(amount),unit)
-                val product = Product(id,name.trim(),Portion(number(base),unit),requireNotNull(n),photo,
-                    p?.revision ?: 1,p?.last ?: portion)
-                Item(product,portion).also { it.validate() }
-            }.getOrNull()
-            if (item == null) error = true
-            else {
-                val changed = item.snapshot != p
-                save(if (changed && p != null) item.copy(snapshot = item.snapshot.copy(revision = p.revision+1)) else item,changed)
-            }
+        Field(tr(R.string.barcode),codes,Modifier.fillMaxWidth()) { codes=it.take(1056) }
+        if (barcodeList.size>32 || barcodeList.any { !it.matches(Regex("[0-9]{1,32}")) }) Label(tr(R.string.additional_codes),Role.warning)
+        Action(tr(R.string.extras)+(if (expanded) " ▴" else " ▾"),Modifier.fillMaxWidth()) { expanded=!expanded }
+        if (expanded) extraLabels.forEachIndexed { i,label ->
+            Field(label,extras[i],Modifier.fillMaxWidth(),true) { text -> extras=extras.toMutableList().apply { set(i,text) } }
         }
+        if (settings.grouping==2) Chips(ctx.meals(settings)+tr(R.string.free),group) { group=it }
+        val item=runCatching {
+            val portion=Portion(number(amount),serving,requireNotNull(scale))
+            val product=Product(id,name.trim(),Portion(number(base),unit),requireNotNull(n),photo,
+                p?.revision ?: 1,p?.last ?: portion,barcodeList,pinned)
+            Item(product,portion,group.takeIf { it<4 }).also { it.validate() }
+        }.getOrNull()
+        if (item!=null) Label(tr(R.string.portion_estimate)+" · "+(0..3).joinToString(" / ") { ctx.localized(listOf(item).total(it)) },Role.energy,13,true)
+        if (error && item==null) Label(tr(R.string.check_fields),Role.danger)
+        fun finish(only: Boolean) {
+            if (item==null) error=true
+            else save(item,item.snapshot!=p,only)
+        }
+        Action(tr(R.string.add_item),Modifier.fillMaxWidth(),true) { finish(false) }
+        Action(tr(R.string.save_card),Modifier.fillMaxWidth()) { finish(true) }
     }
 }
