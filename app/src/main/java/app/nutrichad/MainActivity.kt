@@ -234,7 +234,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                             item.copy(snapshot = item.snapshot.copy(revision = current.revision+1))
                         } else item
                         list[if (s.index < 0) list.lastIndex else s.index] = updated
-                        val changes = if (changed) draft.changes.filterNot { it.id == s.id }+updated.snapshot else draft.changes
+                        val changes = if (changed || current == null) draft.changes.filterNot { it.id == s.id }+updated.snapshot else draft.changes
                         if (only) {
                             work({ store.saveProduct(updated.snapshot); store.load(draft.day) }) {
                                 data=it
@@ -245,6 +245,9 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     draft != null -> addState.SaveableStateProvider("add") { Add(draft,data.products,history,store,{ s = s.copy(draft = it) },{ item,i ->
                         if (item?.snapshot?.compressed==true) {
                             if (i<0) s=s.copy(draft=draft.copy(items=draft.items+item))
+                        } else if (item != null && item.snapshot.id.isEmpty()) {
+                            val id = diary.id()
+                            s = s.copy(page = "editor",seed="",edit=item.copy(snapshot=item.snapshot.copy(id=id)),index=-1,id=id,photo=null)
                         } else s = s.copy(page = "editor",seed="",edit = item,index = i,id = item?.snapshot?.id ?: diary.id(),
                             photo = item?.snapshot?.photoId)
                     },{ commit(draft) },::back,api,s.tab,data.settings) { seed ->

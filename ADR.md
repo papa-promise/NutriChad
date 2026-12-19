@@ -41,3 +41,9 @@ The adapter accepts a configured installation ID. NutriChad accepts the owner's 
 ## 0.3.2 · Mobile lookup verification
 
 A test account accepted a locally generated installation ID on AOSP 14. Cyrillic queries use the Russian market even on an English device. Search returns recipes with per-portion values. Display them against the supplied serving size or gram weight, without rescaling to 100 g. A barcode response contains a nullable food ID. Resolve a positive ID against the fixed HTTPS recipe endpoint and read only direct XML fields. No live credentials or response fixtures are included.
+
+## 0.3.3 · Confirmed diary entries
+
+Direct mobile search now opens a proposed local food in the portion editor. A user can correct the food and confirm it for the local diary or save a card. Search lists and raw replies are not persisted. The confirmed name, serving, nutrients and optional barcode are part of the local food and archive. The private Platform proxy remains display-only under its storage rules. Applicability of separate storage permissions to the unofficial mobile interface has not been verified.
+
+Use the supplied gram weight first, then an unambiguous mass or volume label. Otherwise use one serving. Retain up to six decimal places and missing nutrients when calculating totals. Reuse an identical local card when possible.

@@ -190,21 +190,30 @@ import kotlinx.coroutines.*
         })
 }
 
-@Composable fun FoodSearch(api: FoodLookup,query: String) {
+@Composable fun FoodSearch(api: FoodLookup,query: String,choose: (Product) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var results by remember(query) { mutableStateOf(emptyList<String>()) }
+    var results by remember(query) { mutableStateOf(emptyList<FoodHit>()) }
     var busy by remember(query) { mutableStateOf(false) }
     if (!api.connected("food") || query.isBlank()) return
     if (busy) LinearProgressIndicator() else Action(stringResource(R.string.provider_search),Modifier.fillMaxWidth()) {
         busy = true
         scope.launch {
             results = try {
-                withContext(Dispatchers.IO) { api.search(query) }.ifEmpty { listOf(ctx.getString(R.string.no_results)) }
-            } catch (_: Exception) { listOf(ctx.getString(R.string.provider_error)) }
+                withContext(Dispatchers.IO) { api.search(query) }.ifEmpty { listOf(FoodHit(ctx.getString(R.string.no_results))) }
+            } catch (_: Exception) { listOf(FoodHit(ctx.getString(R.string.provider_error))) }
             busy = false
         }
     }
     if (results.isNotEmpty()) Label(stringResource(R.string.food_source),Role.energy)
-    results.forEach { Label(it,Role.foodText,13); HorizontalDivider(color = colors[Role.divider]) }
+    results.forEach { hit ->
+        val product = hit.product
+        if (product == null) Label(hit.label,Role.foodText,13)
+        else Row(Modifier.fillMaxWidth().clickable { choose(product) }.padding(vertical=6.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Label(hit.label,Role.foodText,14,false,Modifier.weight(1f))
+            Action("+ "+ctx.localized(product.base.amount.raw())+" "+ctx.unitName(product.base.unit)) { choose(product) }
+        }
+        HorizontalDivider(color = colors[Role.divider])
+    }
 }

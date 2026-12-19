@@ -68,7 +68,7 @@ private fun request(url: String,auth: String,body: JsonObject? = null,method: St
 
 interface FoodLookup {
     fun connected(name: String): Boolean
-    fun search(query: String): List<String>
+    fun search(query: String): List<FoodHit>
 }
 interface WorkoutSource {
     fun connected(name: String): Boolean
@@ -135,12 +135,12 @@ class Providers(context: Context) : FoodLookup, WorkoutSource {
         check(Json.parseToJsonElement(request("$origin/health","Bearer $token")).jsonObject["ok"] == JsonPrimitive(true))
         vault.save("food","$origin\n$token")
     }
-    @Synchronized override fun search(query: String): List<String> {
+    @Synchronized override fun search(query: String): List<FoodHit> {
         val saved = checkNotNull(vault.get("food"))
         if (saved.startsWith("{")) return mobile.search(Json.parseToJsonElement(saved).jsonObject,query,java.util.Locale.getDefault())
         val (origin,token) = saved.split('\n')
         val body = buildJsonObject { put("query",query) }
         return Json.parseToJsonElement(request("$origin/search","Bearer $token",body,"POST")).jsonArray
-            .take(15).map { it.jsonPrimitive.content.take(500) }
+            .take(15).map { FoodHit(it.jsonPrimitive.content.take(500)) }
     }
 }

@@ -35,8 +35,8 @@ class FatSecretTest {
         }
         val session = client.login("tester"," test ")
         assertEquals(setOf("c_id","c_desc","c_d","c_s"),session.keys)
-        assertEquals(listOf("Рис · 100 g"),client.search(session," рис ",Locale.forLanguageTag("ru-RU")))
-        assertEquals(listOf("Rice · 123 kcal"),client.search(session,"00123456",Locale.US))
+        assertEquals(listOf("Рис · 100 g"),client.search(session," рис ",Locale.forLanguageTag("ru-RU")).map { it.label })
+        assertEquals(listOf("Rice · 123 kcal"),client.search(session,"00123456",Locale.US).map { it.label })
         assertEquals(3,calls.size)
     }
 
@@ -55,7 +55,7 @@ class FatSecretTest {
                 "energyPerPortion":150.0,"fatPerPortion":0,"proteinPerPortion":5.23,"carbohydratePerPortion":29}]}""")
         }
         assertEquals(listOf("Рис · Example · 100г · 150 kcal · P 5.2 · F 0 · C 29"),
-            client.search(buildJsonObject {},"рис",Locale.US))
+            client.search(buildJsonObject {},"рис",Locale.US).map { it.label })
     }
 
     @Test fun barcodeResolvesOnlyKnownFoods() {
@@ -65,7 +65,22 @@ class FatSecretTest {
         }) { _,_,body ->
             buildJsonObject { put("foodId",if (body["barcode"] == JsonPrimitive("01234567")) JsonPrimitive(42) else JsonNull) }
         }
-        assertEquals(listOf("Test · 50 kcal"),client.search(buildJsonObject {},"01234567",Locale.US))
+        assertEquals(listOf("Test · 50 kcal"),client.search(buildJsonObject {},"01234567",Locale.US).map { it.label })
         assertTrue(client.search(buildJsonObject {},"98765432",Locale.US).isEmpty())
+    }
+
+    @Test fun preservesServingPrecisionAndUnknowns() {
+        val client = FatSecret { _,_,_ -> Json.parseToJsonElement("""{"recipes":[
+          {"title":"Rice","energyPerPortion":205.755,"gramsPerPortion":159.5,"proteinPerPortion":4.243},
+          {"title":"Drink","defaultPortionDescription":"250 мл","energyPerPortion":120},
+          {"title":"Bread","defaultPortionDescription":"1 slice","energyPerPortion":99}
+        ]}""") }
+        val products = client.search(buildJsonObject {},"food",Locale.US).map { checkNotNull(it.product) }
+        val half = Item(products.first().copy(id="test"),Portion(number("79.75"),"г"))
+        half.validate()
+        assertEquals("102.8775",half.value(0)?.stripTrailingZeros()?.toPlainString())
+        assertNull(half.value(2))
+        assertEquals(Portion(number("250"),"мл"),products[1].base)
+        assertEquals(Portion(SCALE,"порц."),products[2].base)
     }
 }

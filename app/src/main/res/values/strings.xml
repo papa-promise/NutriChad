@@ -109,7 +109,7 @@
     <string name="proxy_token">Proxy access token</string>
     <string name="provider_error">Connection failed. Check network and credentials.</string>
     <string name="provider_search">Search FatSecret</string>
-    <string name="food_source">Powered by FatSecret · View only</string>
+    <string name="food_source">Powered by FatSecret</string>
     <string name="goal_value">Goal %1$d kcal</string>
     <string name="send_confirm">Send</string>
     <string name="saved_goal">Daily goal saved</string>

@@ -6,6 +6,19 @@ import kotlinx.serialization.json.*
 
 internal fun isGtin(text: String) = text.length in listOf(8,12,13,14) && text.all { it in '0'..'9' }
 
+data class FoodHit(val label: String, val product: Product? = null)
+
+private fun servingBase(grams: Long?, description: String?): Portion {
+    if (grams != null && grams > 0) return Portion(grams,"г")
+    val match = Regex("""(\d{1,8}(?:[.,]\d{1,6})?)\s*(г|гр|g|мл|ml)\.?""")
+        .matchEntire(description.orEmpty().trim().lowercase())
+    if (match != null) {
+        val quantity = number(match.groupValues[1])
+        if (quantity > 0) return Portion(quantity,if (match.groupValues[2] in listOf("ml","мл")) "мл" else "г")
+    }
+    return Portion(SCALE,"порц.")
+}
+
 internal class FatSecret(
     private val details: (Long,Map<String,String>) -> String = { _,_ -> error("Missing detail transport") },
     private val post: (String,Map<String,String>,JsonObject) -> JsonElement) {
@@ -38,7 +51,7 @@ internal class FatSecret(
         }
     }
 
-    fun search(session: JsonObject,query: String,locale: Locale): List<String> {
+    fun search(session: JsonObject,query: String,locale: Locale): List<FoodHit> {
         val text = query.trim()
         require(text.length in 1..256)
         val market = if (text.any { it in 'А'..'я' || it == 'ё' || it == 'Ё' }) Locale.forLanguageTag("ru-RU") else locale
@@ -61,13 +74,17 @@ internal class FatSecret(
             val id = result.getValue("foodId").jsonPrimitive
             if (id == JsonNull || id.long == 0L) return emptyList()
             require(id.long > 0)
-            return foodRows(recipeXml(details(id.long,headers)))
+            return foodRows(recipeXml(details(id.long,headers))).withCode(text)
         }
-        return foodRows(result).take(20)
+        return foodRows(result).take(20).withCode(text)
     }
 }
 
-private fun foodRows(node: JsonElement,depth: Int = 0): List<String> {
+private fun List<FoodHit>.withCode(text: String) = if (!isGtin(text)) this else map {
+    it.copy(product = it.product?.copy(codes = listOf(text)))
+}
+
+private fun foodRows(node: JsonElement,depth: Int = 0): List<FoodHit> {
     check(depth < 8)
     if (node is JsonArray) return node.take(20).flatMap { foodRows(it,depth+1) }
     val fields = node.jsonObject.mapKeys { it.key.lowercase().replace("_","") }
@@ -79,18 +96,29 @@ private fun foodRows(node: JsonElement,depth: Int = 0): List<String> {
     if (name != null) {
         val metadata = field("shortdescription")?.split("S#E{P<A*R*A>T}O!R")
             ?.chunked(2)?.filter { it.size == 2 }?.associate { it.first() to it.last() }.orEmpty()
-        fun number(vararg keys: String) = field(*keys)?.toBigDecimalOrNull()
-            ?.setScale(1,java.math.RoundingMode.HALF_UP)?.stripTrailingZeros()?.toPlainString()
-        val grams = number("gramsperportion")?.takeUnless { it == "0" }
+        fun value(vararg keys: String) = field(*keys)?.toBigDecimalOrNull()
+            ?.takeIf { it.signum() >= 0 && it < java.math.BigDecimal("100000000") }
+            ?.movePointRight(6)?.setScale(0,java.math.RoundingMode.HALF_UP)?.longValueExact()
+            ?.takeIf { it < 100000000L*SCALE }
+        fun display(vararg keys: String) = value(*keys)?.let {
+            java.math.BigDecimal.valueOf(it,6).setScale(1,java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+        }
+        val grams = display("gramsperportion")?.takeUnless { it == "0" }
         val portion = metadata["ssize"] ?: grams?.let { "$it g" } ?: field("defaultportiondescription","servingdescription","portion")
         val details = listOfNotNull(name,field("brandname","brand") ?: metadata["mname"],
             field("fooddescription","description"),portion,
-            number("energyperportion","calories","kcal")?.let { "$it kcal" },
-            number("energykj","kilojoules")?.let { "$it kJ" },
-            number("proteinperportion","protein")?.let { "P $it" },
-            number("fatperportion","fat")?.let { "F $it" },
-            number("carbohydrateperportion","carbohydrate","carbs")?.let { "C $it" })
-        return listOf(details.joinToString(" · ").take(500))
+            display("energyperportion","calories","kcal")?.let { "$it kcal" },
+            display("energykj","kilojoules")?.let { "$it kJ" },
+            display("proteinperportion","protein")?.let { "P $it" },
+            display("fatperportion","fat")?.let { "F $it" },
+            display("carbohydrateperportion","carbohydrate","carbs")?.let { "C $it" })
+        val nutrients = Nutrients(value("energyperportion","calories","kcal"),value("proteinperportion","protein"),
+            value("fatperportion","fat"),value("carbohydrateperportion","carbohydrate","carbs"))
+        val base = servingBase(value("gramsperportion"),portion)
+        val title = listOfNotNull(name,field("brandname","brand") ?: metadata["mname"],
+            portion.takeIf { base.unit == "порц." }).joinToString(" · ").take(180)
+        val product = if (nutrients.values().all { it == null }) null else Product("",title,base,nutrients)
+        return listOf(FoodHit(details.joinToString(" · ").take(500),product))
     }
     for (key in listOf("foods","food","results","items","recipes","recipe","data","result","searchresults")) {
         val child = fields[key] ?: continue
