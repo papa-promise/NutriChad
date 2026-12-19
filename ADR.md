@@ -37,3 +37,7 @@ The diary offers explicit seven-day workout loading to cover local date changes 
 The owner requested native integration of fatsecret-mobile-adapter 0.1.0. Use its Android login, search and barcode JSON contracts in Kotlin. Keep existing HTTPS proxy connections compatible. Only user-initiated lookups send search text or a barcode. Keep remote rows in memory for reference. No journal upload, remote account edits or copying nutrition into persistent records.
 
 The adapter accepts a configured installation ID. NutriChad accepts the owner's fid from device.json or generates a local candidate. It does not register with another app's Firebase project. Server acceptance of a local ID and live response field names remain unverified. Only session fields are encrypted with the existing Android Keystore vault. Disconnect removes the local session. The unofficial endpoint can change independently of the Platform API.
+
+## 0.3.2 · Mobile lookup verification
+
+A test account accepted a locally generated installation ID on AOSP 14. Cyrillic queries use the Russian market even on an English device. Search returns recipes with per-portion values. Display them against the supplied serving size or gram weight, without rescaling to 100 g. A barcode response contains a nullable food ID. Resolve a positive ID against the fixed HTTPS recipe endpoint and read only direct XML fields. No live credentials or response fixtures are included.

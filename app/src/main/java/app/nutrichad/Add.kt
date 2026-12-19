@@ -58,6 +58,7 @@ import com.journeyapps.barcodescanner.ScanOptions
         if (failed) Label(tr(R.string.scan_failed),Role.warning,12)
         if (settings.grouping==2) Chips(ctx.meals(settings)+tr(R.string.free),group) { change(d.copy(meal=it.takeIf { index -> index<4 })) }
         LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (tab == 1 && api != null && query.isNotBlank()) item("external") { key(query) { Column { FoodSearch(api,query) } } }
             if (tab==2 && previous.isNotEmpty() && query.isBlank()) item {
                 Label(tr(R.string.yesterday)+" · $yesterday · "+ctx.localized(previous.total(0))+" kcal",Role.energy)
                 Action(tr(R.string.copy_all),Modifier.fillMaxWidth()) { change(d.copy(items=d.items+previous)) }
@@ -85,7 +86,6 @@ import com.journeyapps.barcodescanner.ScanOptions
                     }
                 }
             }
-            if (tab == 1 && api != null) item { Column { FoodSearch(api,query) } }
         }
         if (d.items.isNotEmpty()) {
             Label(ctx.getString(R.string.selected_foods, d.items.size, ctx.localized(d.items.total(0))),Role.energy,14,true)

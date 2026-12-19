@@ -47,4 +47,25 @@ class FatSecretTest {
             assertTrue(runCatching { client.search(buildJsonObject {},"rice",Locale.US) }.isFailure)
         }
     }
+
+    @Test fun mobilePortionsAndMarket() {
+        val client = FatSecret { _,headers,_ ->
+            assertEquals("RU",headers["fs_market_locale"])
+            Json.parseToJsonElement("""{"recipes":[{"title":"Рис","shortDescription":"mnameS#E{P<A*R*A>T}O!RExampleS#E{P<A*R*A>T}O!RssizeS#E{P<A*R*A>T}O!R100г",
+                "energyPerPortion":150.0,"fatPerPortion":0,"proteinPerPortion":5.23,"carbohydratePerPortion":29}]}""")
+        }
+        assertEquals(listOf("Рис · Example · 100г · 150 kcal · P 5.2 · F 0 · C 29"),
+            client.search(buildJsonObject {},"рис",Locale.US))
+    }
+
+    @Test fun barcodeResolvesOnlyKnownFoods() {
+        val client = FatSecret(details = { id,_ ->
+            assertEquals(42L,id)
+            "<recipe><title>Test</title><energyPerPortion>50</energyPerPortion><allergens><name>Milk</name></allergens></recipe>"
+        }) { _,_,body ->
+            buildJsonObject { put("foodId",if (body["barcode"] == JsonPrimitive("01234567")) JsonPrimitive(42) else JsonNull) }
+        }
+        assertEquals(listOf("Test · 50 kcal"),client.search(buildJsonObject {},"01234567",Locale.US))
+        assertTrue(client.search(buildJsonObject {},"98765432",Locale.US).isEmpty())
+    }
 }

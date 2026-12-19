@@ -76,7 +76,9 @@ interface WorkoutSource {
 }
 class Providers(context: Context) : FoodLookup, WorkoutSource {
     private val vault = Vault(context)
-    private val mobile = FatSecret { path,headers,body ->
+    private val mobile = FatSecret(details = { id,headers ->
+        request("https://android.fatsecret.com/android/RecipeAndroidPage.aspx?rid=$id&images=true","",headers=headers)
+    }) { path,headers,body ->
         Json.parseToJsonElement(request("https://app.ftscrt.com/api/$path","",body,"POST",headers))
     }
     @Synchronized fun connectMobile(user: String,password: String,deviceId: String) {

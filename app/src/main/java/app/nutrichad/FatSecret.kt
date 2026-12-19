@@ -6,7 +6,9 @@ import kotlinx.serialization.json.*
 
 internal fun isGtin(text: String) = text.length in listOf(8,12,13,14) && text.all { it in '0'..'9' }
 
-internal class FatSecret(private val post: (String,Map<String,String>,JsonObject) -> JsonElement) {
+internal class FatSecret(
+    private val details: (Long,Map<String,String>) -> String = { _,_ -> error("Missing detail transport") },
+    private val post: (String,Map<String,String>,JsonObject) -> JsonElement) {
     private val base = mapOf("fs_device" to "android", "fs_device_type" to "android",
         "app_version" to "11.11.1.2", "fs_app_version" to "11.11.1.2", "device" to "6", "unit" to "kj")
 
@@ -39,10 +41,11 @@ internal class FatSecret(private val post: (String,Map<String,String>,JsonObject
     fun search(session: JsonObject,query: String,locale: Locale): List<String> {
         val text = query.trim()
         require(text.length in 1..256)
+        val market = if (text.any { it in 'А'..'я' || it == 'ё' || it == 'Ё' }) Locale.forLanguageTag("ru-RU") else locale
         val headers = base + session.mapValues { it.value.jsonPrimitive.content } + mapOf(
             "Authorization" to "FatSecret",
-            "fs_language_locale" to locale.language.ifEmpty { "en" },
-            "fs_market_locale" to locale.country.ifEmpty { if (locale.language == "ru") "RU" else "US" })
+            "fs_language_locale" to market.language.ifEmpty { "en" },
+            "fs_market_locale" to market.country.ifEmpty { if (market.language == "ru") "RU" else "US" })
         val result = if (isGtin(text)) {
             post("barcode-verification/v1/scan",headers,buildJsonObject {
                 put("barcode",text)
@@ -53,6 +56,13 @@ internal class FatSecret(private val post: (String,Map<String,String>,JsonObject
             put("PageNumber",0)
             put("PageSize",20)
         })
+        if (isGtin(text) && result is JsonObject && "foodId" in result) {
+            check("error" !in result)
+            val id = result.getValue("foodId").jsonPrimitive
+            if (id == JsonNull || id.long == 0L) return emptyList()
+            require(id.long > 0)
+            return foodRows(recipeXml(details(id.long,headers)))
+        }
         return foodRows(result).take(20)
     }
 }
@@ -67,11 +77,19 @@ private fun foodRows(node: JsonElement,depth: Int = 0): List<String> {
     }
     val name = field("foodname","recipename","name","title")
     if (name != null) {
-        val details = listOfNotNull(name,field("brandname","brand"),field("fooddescription","description"),
-            field("servingdescription","portion"),field("calories","kcal")?.let { "$it kcal" },
-            field("energykj","kilojoules")?.let { "$it kJ" },
-            field("protein")?.let { "P $it" },field("fat")?.let { "F $it" },
-            field("carbohydrate","carbs")?.let { "C $it" })
+        val metadata = field("shortdescription")?.split("S#E{P<A*R*A>T}O!R")
+            ?.chunked(2)?.filter { it.size == 2 }?.associate { it.first() to it.last() }.orEmpty()
+        fun number(vararg keys: String) = field(*keys)?.toBigDecimalOrNull()
+            ?.setScale(1,java.math.RoundingMode.HALF_UP)?.stripTrailingZeros()?.toPlainString()
+        val grams = number("gramsperportion")?.takeUnless { it == "0" }
+        val portion = metadata["ssize"] ?: grams?.let { "$it g" } ?: field("defaultportiondescription","servingdescription","portion")
+        val details = listOfNotNull(name,field("brandname","brand") ?: metadata["mname"],
+            field("fooddescription","description"),portion,
+            number("energyperportion","calories","kcal")?.let { "$it kcal" },
+            number("energykj","kilojoules")?.let { "$it kJ" },
+            number("proteinperportion","protein")?.let { "P $it" },
+            number("fatperportion","fat")?.let { "F $it" },
+            number("carbohydrateperportion","carbohydrate","carbs")?.let { "C $it" })
         return listOf(details.joinToString(" · ").take(500))
     }
     for (key in listOf("foods","food","results","items","recipes","recipe","data","result","searchresults")) {
@@ -80,4 +98,21 @@ private fun foodRows(node: JsonElement,depth: Int = 0): List<String> {
     }
     check(fields["totalresults"]?.jsonPrimitive?.content == "0" || fields["found"] == JsonPrimitive(false))
     return emptyList()
+}
+
+// Parse only direct children. Nested allergen names are not product names.
+private fun recipeXml(xml: String): JsonObject {
+    require(!xml.contains("<!DOCTYPE",ignoreCase=true))
+    val parser = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+    parser.setEntityResolver { _,_ -> error("External references are disabled") }
+    val root = parser.parse(org.xml.sax.InputSource(xml.reader())).documentElement
+    require(root.tagName == "recipe")
+    return buildJsonObject {
+        val children = root.childNodes
+        for (i in 0 until children.length) {
+            val child = children.item(i)
+            if (child.nodeType == org.w3c.dom.Node.ELEMENT_NODE && child.childNodes.length == 1)
+                put(child.nodeName,child.textContent)
+        }
+    }
 }

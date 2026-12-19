@@ -42,7 +42,7 @@ Choose **Review Wellness changes** to see proposed values, conflicts and incompl
 
 NutriChad is independent of FatSecret.
 
-In Integrations → FatSecret, select Direct and sign in with your own FatSecret credentials. If you have an existing installation ID from the mobile adapter, enter the 22-character fid from device.json. Otherwise the app generates a local ID that the service may reject. The unofficial login has not been verified with a live account. The [private HTTPS proxy](../proxy/README.md) remains available for Platform users.
+In Integrations → FatSecret, select Direct and sign in with your own FatSecret credentials. If you have an existing installation ID from the mobile adapter, enter the 22-character fid from device.json. Otherwise the app generates a local ID that the service may reject. Login, food search and barcode lookup were tested with a live test account on Android 14. The unofficial API can change without notice. The [private HTTPS proxy](../proxy/README.md) remains available for Platform users.
 
 In Add → Search, enter a food name or scan a barcode, then tap Search FatSecret. Results are for reference only. The password is used for login only. Disconnect clears the encrypted local session. The app does not synchronize your diary with FatSecret.
 
