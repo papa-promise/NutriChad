@@ -1,0 +1,84 @@
+package app.nutrichad
+
+import java.math.BigDecimal
+import java.math.RoundingMode.HALF_UP
+import java.text.Normalizer
+import java.time.*
+import java.util.UUID
+import kotlinx.serialization.Serializable
+
+const val SCALE = 1_000_000L
+fun number(s: String): Long {
+    require(s.matches(Regex("""\d{1,8}([.,]\d{1,6})?""")))
+    return s.replace(',', '.').toBigDecimal().movePointRight(6).longValueExact()
+}
+fun Long.raw() = BigDecimal.valueOf(this, 6).stripTrailingZeros().toPlainString()
+fun BigDecimal.display() = setScale(1, HALF_UP).toPlainString().replace('.', ',')
+fun String.key() = Normalizer.normalize(lowercase(), Normalizer.Form.NFD)
+    .replace(Regex("\\p{M}+"), "").trim()
+
+@Serializable data class Nutrients(val kcal: Long?, val protein: Long?, val fat: Long?, val carbs: Long?) {
+    fun values() = listOf(kcal, protein, fat, carbs)
+    fun warning(): String? {
+        val delta = (kcal ?: return null) - 4*(protein ?: return null) -
+            9*(fat ?: return null) - 4*(carbs ?: return null)
+        return kotlin.math.abs(delta).takeIf { it >= SCALE }?.raw()
+    }
+    fun calculate(): Nutrients? {
+        val fields = values().toMutableList()
+        if (fields.count { it == null } != 1) return null
+        val i = fields.indexOf(null)
+        val weights = listOf(-1,4,9,4)
+        val result = -fields.indices.sumOf { (fields[it] ?: 0L)*weights[it] } / weights[i]
+        if (result !in 0 until SCALE*100000000) return null
+        fields[i] = result
+        return Nutrients(fields[0], fields[1], fields[2], fields[3])
+    }
+}
+val units = listOf("г","мл","шт","порц.","уп.","ст. л. (15 мл)")
+@Serializable data class Portion(val amount: Long, val unit: String, val factor: Long = SCALE)
+@Serializable data class Product(val id: String, val name: String, val base: Portion,
+    val nutrients: Nutrients, val photoId: String? = null, val revision: Long = 1,
+    val last: Portion = base)
+@Serializable data class Item(val snapshot: Product, val portion: Portion = snapshot.last) {
+    fun value(index: Int): BigDecimal? = snapshot.nutrients.values()[index]?.let {
+        it.toBigDecimal().multiply(portion.amount.toBigDecimal()).multiply(portion.factor.toBigDecimal())
+            .divide(snapshot.base.amount.toBigDecimal(), 24, HALF_UP).movePointLeft(12)
+    }
+    fun validate() {
+        val p = snapshot
+        require(p.id.isNotBlank() && p.id.length <= 100 && p.name.length <= 180 && p.revision > 0)
+        require(p.nutrients.values().any { it != null })
+        require(p.nutrients.values().filterNotNull().all { it in 0 until SCALE*100000000 })
+        require(p.base.factor == SCALE)
+        listOf(p.base, p.last, portion).forEach {
+            require(it.unit in units && it.amount in 1 until SCALE*100000000 && it.factor in 1 until SCALE*100000000)
+        }
+    }
+}
+fun List<Item>.total(index: Int): String {
+    val known = mapNotNull { it.value(index) }
+    if (known.isEmpty()) return "—"
+    return known.sumOf { it }.display() + if (known.size < size) "*" else ""
+}
+@Serializable data class Draft(val id: String, val day: String, val items: List<Item> = emptyList(),
+    val changes: List<Product> = emptyList())
+@Serializable data class Batch(val id: String, val diaryDay: String, val eatenAtMs: Long,
+    val zone: String, val offsetSeconds: Int, val iso: String,
+    val createdAtMs: Long = eatenAtMs, val updatedAtMs: Long = eatenAtMs)
+@Serializable data class Entry(val id: String, val batchId: String, val position: Int, val item: Item)
+class Diary(val clock: Clock = Clock.systemUTC(), val zone: () -> ZoneId = { ZoneId.systemDefault() },
+            val id: () -> String = { UUID.randomUUID().toString() }) {
+    fun today() = LocalDate.now(clock.withZone(zone()))
+    fun open(day: LocalDate) = Draft(id(), day.toString())
+    fun confirm(d: Draft): Pair<Batch,List<Entry>> {
+        require(d.items.isNotEmpty())
+        val ms = clock.millis()
+        val at = Instant.ofEpochMilli(ms).atZone(zone())
+        val batch = Batch(d.id,d.day,ms,at.zone.id,at.offset.totalSeconds,at.toOffsetDateTime().toString())
+        return batch to d.items.mapIndexed { i,item ->
+            item.validate()
+            Entry(id(),d.id,i,item)
+        }
+    }
+}
