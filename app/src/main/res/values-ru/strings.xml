@@ -1,0 +1,88 @@
+<resources>
+    <string name="add_title">"   Добавить · "</string>
+    <string name="mine">"Мои"</string>
+    <string name="search">"Поиск"</string>
+    <string name="history">"Прошлая еда"</string>
+    <string name="search_local">"Поиск на устройстве"</string>
+    <string name="name">"Название"</string>
+    <string name="empty">"Здесь пока пусто"</string>
+    <string name="no_results">"Ничего не найдено"</string>
+    <string name="unknown">"Неизвестен"</string>
+    <string name="energy_value">"%1$s ккал"</string>
+    <string name="selected">"Выбрано · %1$s     %2$s ккал"</string>
+    <string name="new_food">"+ Продукт / КБЖУ"</string>
+    <string name="done">"Готово"</string>
+    <string name="create_food">"   Новый продукт"</string>
+    <string name="composition">"   Порция и состав"</string>
+    <string name="photo">"Фото"</string>
+    <string name="unit_warning">"Новая база в %1$s. Проверьте состав, автоматического перевода нет."</string>
+    <string name="base">"База, %1$s"</string>
+    <string name="amount">"Съедено, %1$s"</string>
+    <string name="per">"Состав на %1$s %2$s"</string>
+    <string name="kcal">"Ккал"</string>
+    <string name="protein_g">"Белки, г"</string>
+    <string name="fat_g">"Жиры, г"</string>
+    <string name="carbs_g">"Углеводы, г"</string>
+    <string name="calculate">"Рассчитать"</string>
+    <string name="difference">"Разница с расчётом по БЖУ · %1$s ккал"</string>
+    <string name="check_fields">"Проверьте порции и заполните хотя бы одно поле состава"</string>
+    <string name="add_item">"В набор"</string>
+    <string name="bad_json">"Ошибка структуры JSON"</string>
+    <string name="failed">"Не удалось выполнить операцию"</string>
+    <string name="invalid">"Проверьте формат и значения файла"</string>
+    <string name="io_error">"Ошибка чтения или записи · %1$s"</string>
+    <string name="select_first">"Добавьте хотя бы одну позицию"</string>
+    <string name="saved">"Архив сохранён"</string>
+    <string name="settings">"Настройки"</string>
+    <string name="theme">"Тема"</string>
+    <string name="transfer">"Перенос дневника"</string>
+    <string name="export_zip">"Экспорт ZIP"</string>
+    <string name="import_zip">"Импорт ZIP"</string>
+    <string name="backup_hint">"Архив содержит дневник, фотографии и темы. Для сервисов потребуется повторный вход. Импорт доступен на чистой установке."</string>
+    <string name="back_settings">"‹  Настройки"</string>
+    <string name="import_json">"Импорт JSON"</string>
+    <string name="saving">"Сохранение…"</string>
+    <string name="importing">"Импорт дневника…"</string>
+    <string name="stop">"× Отменить"</string>
+    <string name="original">"Исходная"</string>
+    <string name="current">"Текущая"</string>
+    <string name="repeat_food">"Повторить"</string>
+    <string name="close">"Закрыть"</string>
+    <string name="import_title">"Импорт дневника"</string>
+    <string name="confirm_import">"Восстановить данные из ZIP? Оформление останется прежним. Темы можно выбрать после импорта."</string>
+    <string name="cancel">"Отмена"</string>
+    <string name="restored">"Импорт завершён. Пропущено фото · %1$s"</string>
+    <string name="restore">"Импортировать"</string>
+    <string name="stop_import">"Прервать импорт?"</string>
+    <string name="abort">"Прервать"</string>
+    <string name="resume">"Продолжить"</string>
+    <string name="empty_day">"В этот день пока нет записей"</string>
+    <string name="undo">"Отменить"</string>
+    <string name="add">"＋  Добавить"</string>
+    <string name="pear">"Груша"</string>
+    <string name="contrast">"Низкий контраст"</string>
+    <string name="apply_theme">"Применить"</string>
+    <string name="unnamed">"Неизвестен - %1$s"</string>
+    <string name="consumed">"Съедено · ккал"</string>
+    <string name="protein">"Белки"</string>
+    <string name="fat">"Жиры"</string>
+    <string name="carbs">"Углеводы"</string>
+    <string name="grams">" г"</string>
+    <string name="partial">"* Неполные данные"</string>
+    <string name="today">"Сегодня"</string>
+    <string name="back">"Назад"</string>
+    <string name="cancelled">"Импорт отменён"</string>
+    <string name="occupied">"Импорт доступен только в пустой дневник без продуктов"</string>
+    <string name="too_large">"Превышен лимит файла"</string>
+    <string name="bad_theme">"Неизвестный формат или версия"</string>
+    <string name="copy_space">"Лимит ZIP 512 МБ. Для копии требуется ещё %1$s МБ"</string>
+    <string name="restore_space">"Для восстановления требуется %1$s МБ свободного места"</string>
+    <string-array name="units">
+        <item>г</item>
+        <item>мл</item>
+        <item>шт</item>
+        <item>порц.</item>
+        <item>уп.</item>
+        <item>ст. л. (15 мл)</item>
+    </string-array>
+</resources>

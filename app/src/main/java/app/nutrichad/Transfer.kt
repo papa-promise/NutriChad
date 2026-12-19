@@ -50,7 +50,7 @@ fun InputStream.limited(max: Int): ByteArray {
     while (true) {
         val n = read(buffer)
         if (n < 0) break
-        require(result.size()+n <= max) { "Превышен лимит файла" }
+        require(result.size()+n <= max) { "too_large" }
         result.write(buffer,0,n)
     }
     return result.toByteArray()

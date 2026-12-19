@@ -1,7 +1,7 @@
 {
   "format": "nutrichad.theme",
   "version": 1,
-  "name": "Лайм",
+  "name": "Lime",
   "base": "black",
   "colors": {
     "a": "#cbff67"

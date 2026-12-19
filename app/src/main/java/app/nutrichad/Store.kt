@@ -90,7 +90,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
         Transfer.write(file,a) { requireNotNull(q.image(it)) }
     }
     @Synchronized fun restore(file: File, validate: (String) -> Unit, commit: () -> Unit): Int {
-        require(!q.occupied()) { "Импорт доступен только в пустой дневник без продуктов" }
+        require(!q.occupied()) { "occupied" }
         var missing = 0
         db.runInTransaction {
             val result = Transfer.read(file) { id,bytes -> q.media(Media(id,bytes)) }

@@ -21,7 +21,7 @@ import kotlinx.coroutines.*
 
 val colors: Palette @Composable get() = LocalPalette.current
 val rounded = RoundedCornerShape(14.dp)
-fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPattern(pattern,Locale.forLanguageTag("ru")))
+@Composable fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPattern(pattern,androidx.compose.ui.platform.LocalConfiguration.current.locales[0]))
 @Composable fun Label(s: String, role: Role = Role.text, size: Int = 14, bold: Boolean = false) =
     Label(s,role,size,bold,Modifier)
 @Composable fun Label(s: String, role: Role, size: Int, bold: Boolean, modifier: Modifier) {
@@ -46,39 +46,42 @@ fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPattern(patter
             unfocusedBorderColor = colors[Role.line],unfocusedLabelColor = colors[Role.hint]))
 }
 @Composable fun PhotoView(id: String?, store: Store) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     if (id == null) return
     val image by produceState<android.graphics.Bitmap?>(null,id) {
         value = withContext(Dispatchers.IO) { store.image(id)?.let { android.graphics.BitmapFactory.decodeByteArray(it,0,it.size) } }
     }
-    image?.let { Image(it.asImageBitmap(),"Фото",Modifier.size(44.dp).clip(rounded)) }
+    image?.let { Image(it.asImageBitmap(),ctx.getString(R.string.photo),Modifier.size(44.dp).clip(rounded)) }
 }
 @Composable fun FoodRow(item: Item, time: String, symbol: String, open: () -> Unit, click: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     Row(Modifier.fillMaxWidth().background(colors[Role.rowBg]).clickable(onClick = open)
         .heightIn(min = 25.dp),verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         if (time.isNotEmpty()) Label(time,Role.time,11)
-        Label(item.snapshot.name.ifBlank { "Неизвестен - $time" },Role.itemName,13,true,Modifier.weight(1f))
-        Label("${item.portion.amount.raw()} ${item.portion.unit}",Role.portion,11)
-        Label(listOf(item).total(0),Role.itemKcal,12,true)
+        Label(item.snapshot.name.ifBlank { ctx.getString(R.string.unnamed, time) },Role.itemName,13,true,Modifier.weight(1f))
+        Label("${ctx.localized(item.portion.amount.raw())} ${ctx.unitName(item.portion.unit)}",Role.portion,11)
+        Label(ctx.localized(listOf(item).total(0)),Role.itemKcal,12,true)
         Label(symbol,if (symbol == "+") Role.repeat else Role.remove,18,true,
             Modifier.clickable(onClick = click).padding(horizontal = 8.dp, vertical = 1.dp))
     }
     HorizontalDivider(color = colors[Role.divider])
 }
 @Composable fun Summary(items: List<Item>) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxWidth().clip(rounded).background(colors[Role.summaryBg]).padding(10.dp)) {
-        Label("Съедено · ккал",Role.summaryText,12)
-        Label(items.total(0),Role.energy,26,true)
+        Label(ctx.getString(R.string.consumed),Role.summaryText,12)
+        Label(ctx.localized(items.total(0)),Role.energy,26,true)
         Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
-            listOf("Белки","Жиры","Углеводы").forEachIndexed { i,name ->
+            listOf(ctx.getString(R.string.protein),ctx.getString(R.string.fat),ctx.getString(R.string.carbs)).forEachIndexed { i,name ->
                 val role = listOf(Role.protein,Role.fat,Role.carbs)[i]
                 Column {
                     Label(name,role,12)
-                    Label(items.total(i+1)+" г",role,14,true)
+                    Label(ctx.localized(items.total(i+1))+ctx.getString(R.string.grams),role,14,true)
                 }
             }
         }
-        if ((0..3).any { items.total(it).endsWith("*") }) Label("* Неполные данные",Role.warning,11)
+        if ((0..3).any { ctx.localized(items.total(it)).endsWith("*") }) Label(ctx.getString(R.string.partial),Role.warning,11)
     }
 }
 @Composable fun Week(day: LocalDate, days: List<String>, pick: (LocalDate) -> Unit) {
@@ -99,6 +102,7 @@ fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPattern(patter
     }
 }
 @Composable fun Calendar(day: LocalDate, days: List<String>, pick: (LocalDate) -> Unit, back: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var month by rememberSaveable { mutableStateOf(day.withDayOfMonth(1).toString()) }
     val start = LocalDate.parse(month)
     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -112,8 +116,8 @@ fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPattern(patter
             if (first <= start.withDayOfMonth(start.lengthOfMonth()))
                 WeekLine(first,day,days,pick)
         }
-        Action("Сегодня",Modifier.fillMaxWidth(),true) { pick(LocalDate.now()) }
-        Action("Назад",Modifier.fillMaxWidth(),click = back)
+        Action(ctx.getString(R.string.today),Modifier.fillMaxWidth(),true) { pick(LocalDate.now()) }
+        Action(ctx.getString(R.string.back),Modifier.fillMaxWidth(),click = back)
     }
 }
 @Composable private fun WeekLine(first: LocalDate, day: LocalDate, days: List<String>, pick: (LocalDate) -> Unit) {

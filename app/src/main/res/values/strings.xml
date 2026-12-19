@@ -1,0 +1,88 @@
+<resources>
+    <string name="add_title">"   Add · "</string>
+    <string name="mine">"My foods"</string>
+    <string name="search">"Search"</string>
+    <string name="history">"Past meals"</string>
+    <string name="search_local">"Search this device"</string>
+    <string name="name">"Name"</string>
+    <string name="empty">"Nothing here yet"</string>
+    <string name="no_results">"No results"</string>
+    <string name="unknown">"Unknown"</string>
+    <string name="energy_value">"%1$s kcal"</string>
+    <string name="selected">"Selected · %1$s     %2$s kcal"</string>
+    <string name="new_food">"+ Food / macros"</string>
+    <string name="done">"Done"</string>
+    <string name="create_food">"   New food"</string>
+    <string name="composition">"   Portion and nutrition"</string>
+    <string name="photo">"Photo"</string>
+    <string name="unit_warning">"New unit: %1$s. Check the nutrition values. Units are not converted automatically."</string>
+    <string name="base">"Base, %1$s"</string>
+    <string name="amount">"Amount, %1$s"</string>
+    <string name="per">"Nutrition per %1$s %2$s"</string>
+    <string name="kcal">"Calories (kcal)"</string>
+    <string name="protein_g">"Protein, g"</string>
+    <string name="fat_g">"Fat, g"</string>
+    <string name="carbs_g">"Carbs, g"</string>
+    <string name="calculate">"Calculate"</string>
+    <string name="difference">"Difference from macro estimate · %1$s kcal"</string>
+    <string name="check_fields">"Check the portions and enter at least one nutrition value"</string>
+    <string name="add_item">"Add to list"</string>
+    <string name="bad_json">"Invalid JSON structure"</string>
+    <string name="failed">"Operation failed"</string>
+    <string name="invalid">"Check the file format and values"</string>
+    <string name="io_error">"Read or write error · %1$s"</string>
+    <string name="select_first">"Add at least one item"</string>
+    <string name="saved">"Backup saved"</string>
+    <string name="settings">"Settings"</string>
+    <string name="theme">"Theme"</string>
+    <string name="transfer">"Diary backup"</string>
+    <string name="export_zip">"Export ZIP"</string>
+    <string name="import_zip">"Import ZIP"</string>
+    <string name="backup_hint">"The backup includes your diary, photos and themes. Sign in again to use connected services. Import requires a fresh installation."</string>
+    <string name="back_settings">"‹  Settings"</string>
+    <string name="import_json">"Import JSON"</string>
+    <string name="saving">"Saving…"</string>
+    <string name="importing">"Importing diary…"</string>
+    <string name="stop">"× Cancel"</string>
+    <string name="original">"Original"</string>
+    <string name="current">"Current"</string>
+    <string name="repeat_food">"Repeat"</string>
+    <string name="close">"Close"</string>
+    <string name="import_title">"Import diary"</string>
+    <string name="confirm_import">"Restore data from ZIP? Your current theme will stay active. You can select imported themes afterwards."</string>
+    <string name="cancel">"Cancel"</string>
+    <string name="restored">"Import complete. Photos skipped · %1$s"</string>
+    <string name="restore">"Import"</string>
+    <string name="stop_import">"Stop importing?"</string>
+    <string name="abort">"Stop"</string>
+    <string name="resume">"Continue"</string>
+    <string name="empty_day">"No entries for this day"</string>
+    <string name="undo">"Undo"</string>
+    <string name="add">"＋  Add"</string>
+    <string name="pear">"Pear"</string>
+    <string name="contrast">"Low contrast"</string>
+    <string name="apply_theme">"Apply"</string>
+    <string name="unnamed">"Unknown - %1$s"</string>
+    <string name="consumed">"Consumed · kcal"</string>
+    <string name="protein">"Protein"</string>
+    <string name="fat">"Fat"</string>
+    <string name="carbs">"Carbs"</string>
+    <string name="grams">" g"</string>
+    <string name="partial">"* Incomplete data"</string>
+    <string name="today">"Today"</string>
+    <string name="back">"Back"</string>
+    <string name="cancelled">"Import cancelled"</string>
+    <string name="occupied">"Import requires an empty diary and food list"</string>
+    <string name="too_large">"File size limit exceeded"</string>
+    <string name="bad_theme">"Unknown format or version"</string>
+    <string name="copy_space">"ZIP limit: 512 MB. Copy requires another %1$s MB"</string>
+    <string name="restore_space">"Restore requires %1$s MB of free space"</string>
+    <string-array name="units">
+        <item>g</item>
+        <item>ml</item>
+        <item>pcs</item>
+        <item>serving</item>
+        <item>pack</item>
+        <item>tbsp (15 ml)</item>
+    </string-array>
+</resources>

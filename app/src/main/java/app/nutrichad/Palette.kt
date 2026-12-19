@@ -96,13 +96,13 @@ enum class Role(val parent: Role? = null) {
 @Immutable class Palette(private val values: Map<Role,Color>) {
     operator fun get(role: Role) = values.getValue(role)
 }
-val LocalPalette = staticCompositionLocalOf<Palette> { error("Нет темы") }
+val LocalPalette = staticCompositionLocalOf<Palette> { error("Missing theme") }
 @Serializable data class ThemeFile(val format: String, val version: Int, val name: String,
     val base: String, val colors: Map<String,String>, @SerialName("\$schema") val schema: String? = null)
 class Themes(val black: String, val gruvbox: String) {
     fun parse(source: String): ThemeFile {
         val theme = Json.decodeFromString<ThemeFile>(source)
-        require(theme.format == "nutrichad.theme" && theme.version == 1) { "Неизвестный формат или версия" }
+        require(theme.format == "nutrichad.theme" && theme.version == 1) { "bad_theme" }
         require(theme.base in listOf("black","gruvbox") && theme.name.isNotBlank() && theme.name.length <= 60)
         theme.colors.forEach { (key,value) ->
             Role.valueOf(key)

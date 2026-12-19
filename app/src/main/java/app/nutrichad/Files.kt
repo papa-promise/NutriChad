@@ -9,8 +9,8 @@ import java.util.concurrent.atomic.AtomicReference
 class ImportGate {
     private val stage = AtomicReference("reading")
     fun cancel() = stage.compareAndSet("reading","cancelled")
-    fun check() = check(stage.get() != "cancelled") { "Импорт отменён" }
-    fun commit() = check(stage.compareAndSet("reading","commit")) { "Импорт отменён" }
+    fun check() = check(stage.get() != "cancelled") { "cancelled" }
+    fun commit() = check(stage.compareAndSet("reading","commit")) { "cancelled" }
 }
 class Files(private val resolver: ContentResolver,private val store: Store) {
     private fun input(uri: Uri) = requireNotNull(resolver.openInputStream(uri))
@@ -50,7 +50,7 @@ class Files(private val resolver: ContentResolver,private val store: Store) {
                         if (n < 0) break
                         size += n
                         require(size <= 536870912 && android.os.StatFs(store.cache.path).availableBytes > 2*size + 16777216) {
-                            "Лимит ZIP 512 МБ. Для копии требуется ещё ${2*size/1048576+16} МБ"
+                            "copy_space:${2*size/1048576+16}"
                         }
                         out.write(buffer,0,n)
                     }
@@ -64,7 +64,7 @@ class Files(private val resolver: ContentResolver,private val store: Store) {
             }
             val reserve = 3*expanded + 16777216
             require(android.os.StatFs(store.cache.path).availableBytes > reserve) {
-                "Для восстановления требуется ${reserve/1048576+1} МБ свободного места"
+                "restore_space:${reserve/1048576+1}"
             }
             return store.restore(file,{ themes.resolve(it) },gate::commit)
         } finally { file.delete() }

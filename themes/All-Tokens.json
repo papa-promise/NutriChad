@@ -1,7 +1,7 @@
 {
   "format": "nutrichad.theme",
   "version": 1,
-  "name": "Все цвета",
+  "name": "All colors",
   "base": "black",
   "colors": {
     "bg": "#000000",

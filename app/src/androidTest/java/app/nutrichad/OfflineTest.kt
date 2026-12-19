@@ -80,30 +80,30 @@ class FlowTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     @Test fun caloriesDraftAndThemes() {
         fun tap(s: String) = rule.onNodeWithText(s).performClick()
-        tap("＋  Добавить")
-        tap("+ Продукт / КБЖУ")
-        rule.onNodeWithText("Название").performTextInput("Тест")
-        rule.onNodeWithText("Ккал").performTextInput("500")
-        rule.onNodeWithText("В набор").performScrollTo().performClick()
+        tap(rule.activity.getString(R.string.add))
+        tap(rule.activity.getString(R.string.new_food))
+        rule.onNodeWithText(rule.activity.getString(R.string.name)).performTextInput("Тест")
+        rule.onNodeWithText(rule.activity.getString(R.string.kcal)).performTextInput("500")
+        rule.onNodeWithText(rule.activity.getString(R.string.add_item)).performScrollTo().performClick()
         rule.activityRule.scenario.recreate()
         rule.onAllNodesWithText("Тест").assertCountEquals(2)
-        rule.onNodeWithText("Название").performTextInput("тес")
-        repeat(11) { tap("+ 100 г") }
-        rule.onNodeWithText("Выбрано · 12",substring = true).assertExists()
-        tap("Готово")
-        rule.waitUntil(10000) { rule.onAllNodesWithText("Отменить").fetchSemanticsNodes().isNotEmpty() }
-        tap("Отменить")
-        rule.waitUntil(10000) { rule.onAllNodesWithText("Отменить").fetchSemanticsNodes().isEmpty() }
-        rule.onNodeWithText("Выбрано · 12",substring = true).assertExists()
-        tap("Готово")
-        rule.waitUntil(10000) { rule.onAllNodesWithText("Отменить").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("6000,0").assertExists()
+        rule.onNodeWithText(rule.activity.getString(R.string.name)).performTextInput("тес")
+        repeat(11) { tap("+ 100 "+rule.activity.unitName("г")) }
+        rule.onNodeWithText(rule.activity.getString(R.string.selected,12,rule.activity.localized("6000,0"))).assertExists()
+        tap(rule.activity.getString(R.string.done))
+        rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.getString(R.string.undo)).fetchSemanticsNodes().isNotEmpty() }
+        tap(rule.activity.getString(R.string.undo))
+        rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.getString(R.string.undo)).fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithText(rule.activity.getString(R.string.selected,12,rule.activity.localized("6000,0"))).assertExists()
+        tap(rule.activity.getString(R.string.done))
+        rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.getString(R.string.undo)).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(rule.activity.localized("6000,0")).assertExists()
         tap("⋯")
-        tap("Тема")
+        tap(rule.activity.getString(R.string.theme))
         tap("Gruvbox")
-        tap("Отмена")
+        tap(rule.activity.getString(R.string.cancel))
         tap("Gruvbox")
-        tap("Применить")
-        rule.waitUntil(10000) { rule.onAllNodesWithText("Импорт JSON").fetchSemanticsNodes().isNotEmpty() }
+        tap(rule.activity.getString(R.string.apply_theme))
+        rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.getString(R.string.import_json)).fetchSemanticsNodes().isNotEmpty() }
     }
 }

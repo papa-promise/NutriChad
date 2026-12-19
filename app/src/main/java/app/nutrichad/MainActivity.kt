@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
 private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ Json.decodeFromString<Session>(it) })
 
 @Composable fun App(store: Store, files: Files, themes: Themes) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val diary = store.diary
     var s by rememberSaveable(stateSaver = sessionSaver) { mutableStateOf(Session(diary.today().toString())) }
     val day = LocalDate.parse(s.date)
@@ -59,11 +60,10 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                 success(withContext(Dispatchers.IO) { task() })
             } catch (e: Exception) {
                 message = when (e) {
-                    is SerializationException -> "Ошибка структуры JSON"
-                    is IllegalStateException -> e.message ?: "Не удалось выполнить операцию"
-                    is IllegalArgumentException -> e.message?.takeIf { it.firstOrNull()?.isUpperCase() == true && it.first() >= 'А' }
-                        ?: "Проверьте формат и значения файла"
-                    else -> "Ошибка чтения или записи · ${e.javaClass.simpleName}"
+                    is SerializationException -> ctx.getString(R.string.bad_json)
+                    is IllegalStateException -> ctx.problem(e, R.string.failed)
+                    is IllegalArgumentException -> ctx.problem(e, R.string.invalid)
+                    else -> ctx.getString(R.string.io_error, e.javaClass.simpleName)
                 }
             } finally { gate = null; confirmStop = false; busy = false }
         }
@@ -96,7 +96,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         }
     }
     fun commit(d: Draft) {
-        if (d.items.isEmpty()) { message = "Добавьте хотя бы одну позицию"; return }
+        if (d.items.isEmpty()) { message = ctx.getString(R.string.select_first); return }
         work({ store.confirm(d); store.load(d.day) }) {
             data = it
             home()
@@ -117,7 +117,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         if (uri != null) work({ files.theme(uri).also { themes.resolve(it) } }) { preview = it }
     }
     val output = rememberLauncherForActivityResult(CreateDocument("application/zip")) { uri ->
-        if (uri != null) work({ files.export(uri) }) { message = "Архив сохранён" }
+        if (uri != null) work({ files.export(uri) }) { message = ctx.getString(R.string.saved) }
     }
     val input = rememberLauncherForActivityResult(OpenDocument()) { pending = it }
     BackHandler(s.page != "day" || busy) { back() }
@@ -145,21 +145,21 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     s.page == "settings" -> Column(Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Action("‹  NutriChad",click = ::back)
-                        Label("Настройки",Role.headerText,24,true)
-                        Action("Тема",Modifier.fillMaxWidth()) { s = s.copy(page = "themes") }
-                        Label("Перенос дневника",Role.headerText,17,true)
-                        Action("Экспорт ZIP",Modifier.fillMaxWidth(),true) { output.launch("NutriChad-$day.zip") }
-                        Action("Импорт ZIP",Modifier.fillMaxWidth()) { input.launch(arrayOf("*/*")) }
-                        Label("Архив содержит дневник, фотографии и темы. Для сервисов потребуется повторный вход. Импорт доступен на чистой установке.",Role.dim)
+                        Label(ctx.getString(R.string.settings),Role.headerText,24,true)
+                        Action(ctx.getString(R.string.theme),Modifier.fillMaxWidth()) { s = s.copy(page = "themes") }
+                        Label(ctx.getString(R.string.transfer),Role.headerText,17,true)
+                        Action(ctx.getString(R.string.export_zip),Modifier.fillMaxWidth(),true) { output.launch("NutriChad-$day.zip") }
+                        Action(ctx.getString(R.string.import_zip),Modifier.fillMaxWidth()) { input.launch(arrayOf("*/*")) }
+                        Label(ctx.getString(R.string.backup_hint),Role.dim)
                     }
                     s.page == "themes" -> Column(Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Action("‹  Настройки",click = ::back)
-                        Label("Тема",Role.headerText,24,true)
+                        Action(ctx.getString(R.string.back_settings),click = ::back)
+                        Label(ctx.getString(R.string.theme),Role.headerText,24,true)
                         (listOf(themes.black,themes.gruvbox)+data.settings.themes).distinct().forEach { theme ->
                             Action(remember(theme) { themes.parse(theme).name },Modifier.fillMaxWidth(),theme == active) { preview = theme }
                         }
-                        Action("Импорт JSON",Modifier.fillMaxWidth()) { themePicker.launch(arrayOf("*/*")) }
+                        Action(ctx.getString(R.string.import_json),Modifier.fillMaxWidth()) { themePicker.launch(arrayOf("*/*")) }
                     }
                     s.page == "calendar" -> Calendar(day,data.days,{ s = Session(it.toString()) },::back)
                     draft != null && s.page == "editor" -> Editor(s.edit,s.id,store,s.photo,
@@ -189,9 +189,9 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             }
             if (busy) AlertDialog(
                 onDismissRequest = { if (gate != null) confirmStop = true },
-                title = { Text(if (gate == null) "Сохранение…" else "Импорт дневника…") },
+                title = { Text(if (gate == null) ctx.getString(R.string.saving) else ctx.getString(R.string.importing)) },
                 text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
-                confirmButton = { if (gate != null) TextButton({ confirmStop = true }) { Text("× Отменить") } }
+                confirmButton = { if (gate != null) TextButton({ confirmStop = true }) { Text(ctx.getString(R.string.stop)) } }
             )
             repeat?.let { old ->
                 val latest = data.products.first { it.id == old.snapshot.id }
@@ -199,30 +199,30 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     text = { Column {
                         PhotoView(old.snapshot.photoId,store)
                         listOf(old,Item(latest)).distinctBy { it.snapshot.revision }.forEachIndexed { i,item ->
-                            val desc = if (i == 0) "Исходная" else "Текущая"
-                            Label("$desc · ${item.portion.amount.raw()} ${item.portion.unit}")
-                            Label((0..3).joinToString(" / ") { listOf(item).total(it) },Role.energy)
-                            Action("Повторить") { repeat = null; commit(diary.open(day).copy(items = listOf(item))) }
+                            val desc = if (i == 0) ctx.getString(R.string.original) else ctx.getString(R.string.current)
+                            Label("$desc · ${ctx.localized(item.portion.amount.raw())} ${ctx.unitName(item.portion.unit)}")
+                            Label((0..3).joinToString(" / ") { ctx.localized(listOf(item).total(it)) },Role.energy)
+                            Action(ctx.getString(R.string.repeat_food)) { repeat = null; commit(diary.open(day).copy(items = listOf(item))) }
                         }
-                    } },confirmButton = { TextButton({ repeat = null }) { Text("Закрыть") } })
+                    } },confirmButton = { TextButton({ repeat = null }) { Text(ctx.getString(R.string.close)) } })
             }
             pending?.let { uri ->
-                AlertDialog(onDismissRequest = { pending = null },title = { Text("Импорт дневника") },
-                    text = { Text("Восстановить данные из ZIP? Оформление останется прежним. Темы можно выбрать после импорта.") },
-                    dismissButton = { TextButton({ pending = null }) { Text("Отмена") } },
+                AlertDialog(onDismissRequest = { pending = null },title = { Text(ctx.getString(R.string.import_title)) },
+                    text = { Text(ctx.getString(R.string.confirm_import)) },
+                    dismissButton = { TextButton({ pending = null }) { Text(ctx.getString(R.string.cancel)) } },
                     confirmButton = { TextButton({
                         pending = null
                         val token = ImportGate()
                         gate = token
                         work({ files.restore(uri,themes,token) to store.load(s.date) }) {
                             data = it.second
-                            message = "Импорт завершён. Пропущено фото · ${it.first}"
+                            message = ctx.getString(R.string.restored, it.first)
                         }
-                    }) { Text("Импортировать") } })
+                    }) { Text(ctx.getString(R.string.restore)) } })
             }
-            if (confirmStop) AlertDialog(onDismissRequest = { confirmStop = false },title = { Text("Прервать импорт?") },
-                confirmButton = { TextButton({ gate?.cancel(); confirmStop = false }) { Text("Прервать") } },
-                dismissButton = { TextButton({ confirmStop = false }) { Text("Продолжить") } })
+            if (confirmStop) AlertDialog(onDismissRequest = { confirmStop = false },title = { Text(ctx.getString(R.string.stop_import)) },
+                confirmButton = { TextButton({ gate?.cancel(); confirmStop = false }) { Text(ctx.getString(R.string.abort)) } },
+                dismissButton = { TextButton({ confirmStop = false }) { Text(ctx.getString(R.string.resume)) } })
         }
     }
 }
@@ -230,6 +230,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
 @Composable fun Day(day: LocalDate, data: ViewData, undoId: String?, pick: (LocalDate) -> Unit,
                     settings: () -> Unit, calendar: () -> Unit, add: () -> Unit,
                     undo: (String) -> Unit, use: (Item,Boolean) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth().background(colors[Role.headerBg]),verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -244,7 +245,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             item { Summary(remember(rows) { rows.map { it.second.item } }) }
             if (rows.isEmpty()) item {
                 Spacer(Modifier.height(32.dp))
-                Label("В этот день пока нет записей",Role.dim,15)
+                Label(ctx.getString(R.string.empty_day),Role.dim,15)
             }
             items(rows,key = { it.second.id }) { (b,e) ->
                 val time = OffsetDateTime.parse(b.iso).toLocalTime().toString().take(5)
@@ -252,16 +253,17 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            if (undoId != null) Action("Отменить") { undo(undoId) }
-            Action("＋  Добавить",Modifier.weight(1f),true,add)
+            if (undoId != null) Action(ctx.getString(R.string.undo)) { undo(undoId) }
+            Action(ctx.getString(R.string.add),Modifier.weight(1f),true,add)
         }
     }
 }
 
 @Composable fun ColumnScope.Preview(name: String,store: Store,day: LocalDate,cancel: () -> Unit,apply: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var page by remember { mutableStateOf(0) }
     var date by remember { mutableStateOf(day) }
-    val product = remember { Product("sample","Груша",Portion(number("100"),"г"),
+    val product = remember(ctx) { Product("sample",ctx.getString(R.string.pear),Portion(number("100"),"г"),
         Nutrients(number("57"),number("0.4"),number("0.1"),number("15"))) }
     var draft by remember { mutableStateOf(store.diary.open(date)) }
     val sample = remember { store.diary.confirm(draft.copy(items = listOf(Item(product)))) }
@@ -274,7 +276,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         return (maxOf(x,y)+0.05f)/(minOf(x,y)+0.05f)
     }
     if (contrast(Role.text,Role.bg) < 4.5f || contrast(Role.buttonText,Role.button) < 4.5f)
-        Label("Низкий контраст",Role.warning)
+        Label(ctx.getString(R.string.contrast),Role.warning)
     Column(Modifier.weight(1f)) {
         when (page) {
             0 -> Day(date,ViewData(listOf(product),listOf(sample.first to sample.second.first()),listOf(day.toString())),
@@ -286,7 +288,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         }
     }
     Row(Modifier.padding(top = 6.dp),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Action("Отмена",Modifier.weight(1f),click = cancel)
-        Action("Применить",Modifier.weight(1f),true,apply)
+        Action(ctx.getString(R.string.cancel),Modifier.weight(1f),click = cancel)
+        Action(ctx.getString(R.string.apply_theme),Modifier.weight(1f),true,apply)
     }
 }

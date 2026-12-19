@@ -1,52 +1,52 @@
-# Своя тема за минуту
+# Custom themes
 
-Скопируй Minimal.json. Поменяй name и цвет a, сохрани файл в UTF-8. Открой настройки → Тема → импорт JSON. Посмотри результат и нажми «Применить». Для следующего изменения поправь файл снаружи и снова импортируй.
+Copy [Minimal.json](Minimal.json), change `name` and the accent color `a`, and save the file as UTF-8. Go to Settings → Theme → Import JSON. Preview the diary, calendar and food picker, then choose Apply. To revise a theme, edit the original file and import it again.
 
-Polar.json показывает готовую палитру. AMOLED.json и Gruvbox.json содержат встроенные палитры. All-Tokens.json перечисляет все переменные прототипа с явными значениями. Для наследования убери ненужные строки из colors. Например, оставь только protein, чтобы изменить один показатель.
+[Polar.json](Polar.json) is a sample palette. [AMOLED.json](AMOLED.json) and [Gruvbox.json](Gruvbox.json) define the built-in palettes. [All-Tokens.json](All-Tokens.json) lists every role. To change only the protein color, keep only `protein` in the colors object.
 
-## Контракт nutrichad.theme v1
+## nutrichad.theme v1
 
-Обязательны format, version, name, base и colors. База black или gruvbox. В colors разрешены только ключи схемы. Цвет в sRGB, #RRGGBB либо #RRGGBBAA, прозрачность в конце. На Android при преобразовании в ARGB перенеси последний байт в начало. Файл содержит только данные. Сетевые загрузки и исполнение кода исключены. Проверять локально по theme.schema.json.
+The required fields are `format`, `version`, `name`, `base` and `colors`. Choose `black` or `gruvbox` as the base. Validate keys locally against [theme.schema.json](theme.schema.json). Use sRGB values in #RRGGBB or #RRGGBBAA format. Android converts the last byte to the leading alpha byte for ARGB. Theme files contain data only. Remote resources and executable content are unsupported.
 
-Сначала берётся база, затем применяются переопределения общей палитры, затем роли компонентов. Явное значение роли имеет высший приоритет. Отсутствующая роль получает цвет из таблицы.
+The app loads the base palette, applies shared overrides, then applies explicit component colors. Omitted roles inherit the values below.
 
-| Ключ | Назначение или источник |
+| Key | Purpose or inherited color |
 |---|---|
-| bg | Фон |
-| card | Поверхность |
-| line | Граница |
-| dim | Вторичный текст |
-| a | Акцент |
-| b | Второй акцент |
-| c | Тёплый акцент |
-| d | Дополнительный акцент |
-| ink | Текст на акценте |
-| text | Основной текст |
-| danger | Базовая палитра |
-| dangerText | Базовая палитра |
-| errorBg | Базовая палитра |
-| shadow | Базовая палитра |
-| dialogShadow | Базовая палитра |
-| scrim | Базовая палитра |
-| clear | Базовая палитра |
-| canvas | Базовая палитра |
-| illustration1 | Базовая палитра |
-| illustration2 | Базовая палитра |
-| illustration3 | Базовая палитра |
-| illustration4 | Базовая палитра |
-| illustration5 | Базовая палитра |
-| illustration6 | Базовая палитра |
-| illustration7 | Базовая палитра |
-| illustration8 | Базовая палитра |
-| illustration9 | Базовая палитра |
-| illustration10 | Базовая палитра |
-| illustration11 | Базовая палитра |
-| illustration12 | Базовая палитра |
-| illustration13 | Базовая палитра |
-| illustration14 | Базовая палитра |
-| illustration15 | Базовая палитра |
-| illustration16 | Базовая палитра |
-| illustration17 | Базовая палитра |
+| bg | Background |
+| card | Surface |
+| line | Border |
+| dim | Secondary text |
+| a | Accent |
+| b | Secondary accent |
+| c | Warm accent |
+| d | Additional accent |
+| ink | Text on accent |
+| text | Primary text |
+| danger | Base palette |
+| dangerText | Base palette |
+| errorBg | Base palette |
+| shadow | Base palette |
+| dialogShadow | Base palette |
+| scrim | Base palette |
+| clear | Base palette |
+| canvas | Base palette |
+| illustration1 | Base palette |
+| illustration2 | Base palette |
+| illustration3 | Base palette |
+| illustration4 | Base palette |
+| illustration5 | Base palette |
+| illustration6 | Base palette |
+| illustration7 | Base palette |
+| illustration8 | Base palette |
+| illustration9 | Base palette |
+| illustration10 | Base palette |
+| illustration11 | Base palette |
+| illustration12 | Base palette |
+| illustration13 | Base palette |
+| illustration14 | Base palette |
+| illustration15 | Base palette |
+| illustration16 | Base palette |
+| illustration17 | Base palette |
 | headerBg | bg |
 | footerBg | bg |
 | rowBg | bg |
