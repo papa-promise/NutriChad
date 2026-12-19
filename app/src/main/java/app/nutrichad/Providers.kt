@@ -45,7 +45,7 @@ private class Vault(context: Context) {
     }
 }
 
-private fun request(url: String,auth: String,body: JsonObject? = null,method: String = "GET"): String {
+private fun request(url: String,auth: String,body: JsonObject? = null,method: String = "GET", headers: Map<String,String> = emptyMap()): String {
     val c = URI(url).toURL().openConnection() as HttpsURLConnection
     try {
         c.instanceFollowRedirects = false
@@ -53,7 +53,8 @@ private fun request(url: String,auth: String,body: JsonObject? = null,method: St
         c.connectTimeout = 8000
         c.readTimeout = 12000
         c.requestMethod = method
-        c.setRequestProperty("Authorization",auth)
+        if (auth.isNotEmpty()) c.setRequestProperty("Authorization",auth)
+        headers.forEach { (key,value) -> c.setRequestProperty(key,value) }
         c.setRequestProperty("Accept","application/json")
         if (body != null) {
             c.doOutput = true
@@ -75,6 +76,12 @@ interface WorkoutSource {
 }
 class Providers(context: Context) : FoodLookup, WorkoutSource {
     private val vault = Vault(context)
+    private val mobile = FatSecret { path,headers,body ->
+        Json.parseToJsonElement(request("https://app.ftscrt.com/api/$path","",body,"POST",headers))
+    }
+    @Synchronized fun connectMobile(user: String,password: String,deviceId: String) {
+        vault.save("food",mobile.login(user,password,deviceId).toString())
+    }
     private val root = "https://intervals.icu/api/v1/athlete/0"
     override fun connected(name: String) = vault.has(name)
     @Synchronized fun disconnect(name: String) = vault.remove(name)
@@ -127,7 +134,9 @@ class Providers(context: Context) : FoodLookup, WorkoutSource {
         vault.save("food","$origin\n$token")
     }
     @Synchronized override fun search(query: String): List<String> {
-        val (origin,token) = checkNotNull(vault.get("food")).split('\n')
+        val saved = checkNotNull(vault.get("food"))
+        if (saved.startsWith("{")) return mobile.search(Json.parseToJsonElement(saved).jsonObject,query,java.util.Locale.getDefault())
+        val (origin,token) = saved.split('\n')
         val body = buildJsonObject { put("query",query) }
         return Json.parseToJsonElement(request("$origin/search","Bearer $token",body,"POST")).jsonArray
             .take(15).map { it.jsonPrimitive.content.take(500) }

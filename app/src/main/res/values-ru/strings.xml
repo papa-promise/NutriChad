@@ -129,4 +129,9 @@
     <string name="percent_mode">%</string>
     <string name="goal_progress">Выполнение целей</string>
     <string name="missing_goal">Для процентов задайте цели в настройках.</string>
+    <string name="fs_direct">Напрямую</string>
+    <string name="fs_hint">Неофициальный мобильный API. Войдите в свой аккаунт FatSecret. Пароль отправляется прямо в FatSecret и не сохраняется. Название или штрихкод передаются только по кнопке поиска. Дневник не синхронизируется.</string>
+    <string name="fs_login">Почта или логин</string>
+    <string name="fs_password">Пароль</string>
+    <string name="fs_device">ID устройства из адаптера (необязательно)</string>
 </resources>

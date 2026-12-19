@@ -50,6 +50,9 @@ import kotlinx.coroutines.*
 @Composable private fun Connection(api: Providers,food: Boolean,run: (() -> String) -> Unit) {
     val context = LocalContext.current
     val code = if (food) "food" else "icu"
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    val direct = food && mode == 0
+    var deviceId by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     val ready = api.connected(code)
@@ -60,17 +63,25 @@ import kotlinx.coroutines.*
             run { api.disconnect(code); "" }
         }
     } else {
-        Label(stringResource(if (food) R.string.food_hint else R.string.icu_hint),Role.hint)
-        if (food) Field(stringResource(R.string.proxy_url),url,Modifier.fillMaxWidth()) { url = it }
+        if (food) Chips(listOf(stringResource(R.string.fs_direct),"HTTPS Proxy"),mode) {
+            deviceId = ""
+            mode = it
+            secret = ""
+            url = ""
+        }
+        Label(stringResource(if (direct) R.string.fs_hint else if (food) R.string.food_hint else R.string.icu_hint),Role.hint)
+        if (food) Field(stringResource(if (direct) R.string.fs_login else R.string.proxy_url),url,Modifier.fillMaxWidth()) { url = it }
         OutlinedTextField(secret,{ secret = it },Modifier.fillMaxWidth(),singleLine = true,
             visualTransformation = PasswordVisualTransformation(),shape = rounded,
-            label = { Text(stringResource(if (food) R.string.proxy_token else R.string.key)) })
+            label = { Text(stringResource(if (direct) R.string.fs_password else if (food) R.string.proxy_token else R.string.key)) })
+        if (direct) Field(stringResource(R.string.fs_device),deviceId,Modifier.fillMaxWidth()) { deviceId = it }
         Action(stringResource(R.string.connect),Modifier.fillMaxWidth(),true) {
-            val value = secret.trim()
-            val origin = url.trim().trimEnd('/')
+            val fid = deviceId.trim()
+            val value = if (direct) secret else secret.trim()
+            val origin = if (direct) url.trim() else url.trim().trimEnd('/')
             secret = ""
             run {
-                if (food) api.connectFood(origin,value) else api.connect(value)
+                if (direct) api.connectMobile(origin,value,fid) else if (food) api.connectFood(origin,value) else api.connect(value)
                 context.getString(R.string.connected)
             }
         }

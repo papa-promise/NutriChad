@@ -38,7 +38,13 @@ On the diary card, switch between **kcal / g** and **%**. Each percentage compar
 
 Choose **Review Wellness changes** to see proposed values, conflicts and incomplete fields. Sending requires a separate confirmation and a second check of remote values. NutriChad sends only complete daily totals, skips conflicting fields and leaves unrelated metrics untouched. A local receipt records previously written values. A concurrent change between reading and writing can still race the update. Disconnecting removes credentials and receipts. Imported activities remain in the diary.
 
-Optional FatSecret results are read-only and require a [private search adapter](../proxy/README.md). NutriChad is independent of FatSecret.
+### FatSecret search (experimental)
+
+NutriChad is independent of FatSecret.
+
+In Integrations → FatSecret, select Direct and sign in with your own FatSecret credentials. If you have an existing installation ID from the mobile adapter, enter the 22-character fid from device.json. Otherwise the app generates a local ID that the service may reject. The unofficial login has not been verified with a live account. The [private HTTPS proxy](../proxy/README.md) remains available for Platform users.
+
+In Add → Search, enter a food name or scan a barcode, then tap Search FatSecret. Results are for reference only. The password is used for login only. Disconnect clears the encrypted local session. The app does not synchronize your diary with FatSecret.
 
 ## Offline tools
 

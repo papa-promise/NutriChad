@@ -129,4 +129,9 @@
     <string name="percent_mode">%</string>
     <string name="goal_progress">Daily progress</string>
     <string name="missing_goal">Set goals in Settings to see percentages.</string>
+    <string name="fs_direct">Direct</string>
+    <string name="fs_hint">Unofficial mobile API. Sign in with your own FatSecret account. Your password goes directly to FatSecret and is never saved. Only explicit searches send a name or barcode. No diary sync.</string>
+    <string name="fs_login">Email or username</string>
+    <string name="fs_password">Password</string>
+    <string name="fs_device">Adapter device ID (optional)</string>
 </resources>
