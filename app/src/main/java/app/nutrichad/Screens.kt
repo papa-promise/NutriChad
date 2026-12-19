@@ -23,11 +23,11 @@ import kotlinx.serialization.json.*
 }
 @Composable fun Panel(title: String,back: () -> Unit,content: @Composable ColumnScope.() -> Unit) {
     Action("‹  $title",Modifier.fillMaxWidth(),click=back)
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical=6.dp),
-        verticalArrangement=Arrangement.spacedBy(7.dp),content=content)
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical=10.dp),
+        verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
 }
 @Composable fun Chips(names: List<String>,selected: Int,choose: (Int) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         names.forEachIndexed { i,name -> Action(name,primary=i==selected) { choose(i) } }
     }
 }
@@ -41,9 +41,9 @@ fun Context.meals(s: Settings): List<String> {
     val labels = LocalContext.current.resources.getStringArray(R.array.meal_names)
     Panel(tr(R.string.schedule),back) {
         repeat(4) { i ->
-            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                Field(labels[i],names[i],Modifier.weight(1f)) { names=names.toMutableList().apply { set(i,it.take(60)) } }
-                Field(tr(R.string.start_time),times[i],Modifier.weight(1f)) { times=times.toMutableList().apply { set(i,it) } }
+            AdaptiveCells(2, 336.dp) { column, modifier ->
+                if (column == 0) Field(labels[i],names[i],modifier) { names=names.toMutableList().apply { set(i,it.take(60)) } }
+                else Field(tr(R.string.start_time),times[i],modifier) { times=times.toMutableList().apply { set(i,it) } }
             }
         }
         val minutes = times.mapNotNull(::parseMinute)
@@ -105,9 +105,9 @@ fun Context.meals(s: Settings): List<String> {
             var duration by rememberSaveable { mutableStateOf("") }
             var burn by rememberSaveable { mutableStateOf("") }
             Field(tr(R.string.manual_name),name,Modifier.fillMaxWidth()) { name=it.take(80) }
-            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                Field(tr(R.string.minutes),duration,Modifier.weight(1f),true) { duration=it }
-                Field(tr(R.string.burn),burn,Modifier.weight(1f),true) { burn=it }
+            AdaptiveCells(2, 354.dp) { column, modifier ->
+                if (column == 0) Field(tr(R.string.minutes),duration,modifier,true) { duration=it }
+                else Field(tr(R.string.burn),burn,modifier,true) { burn=it }
             }
             val min=duration.toIntOrNull()
             val kcal=burn.toIntOrNull()
@@ -126,9 +126,9 @@ fun Context.meals(s: Settings): List<String> {
             Label(w.date+" · "+tr(R.string.activity_detail,w.kind,w.seconds/60,w.calories?.toString() ?: "—"),Role.workout,14,true)
             Label(tr(R.string.applied_extra,w.extra),Role.hint,12)
             var amount by remember(w,s.workoutPercent) { mutableStateOf(w.suggested(s.workoutPercent).toString()) }
-            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                Field(tr(R.string.allowance),amount,Modifier.weight(1f),true) { amount=it }
-                Action(tr(R.string.confirm_extra)) {
+            AdaptiveCells(2, 374.dp) { column, modifier ->
+                if (column == 0) Field(tr(R.string.allowance),amount,modifier,true) { amount=it }
+                else Action(tr(R.string.confirm_extra),modifier) {
                     amount.toIntOrNull()?.takeIf { it in 0..99999 }?.let { n ->
                         execute { store.allowance(w.id,n); ctx.getString(R.string.done_changes) }
                     }
@@ -170,9 +170,9 @@ fun Context.meals(s: Settings): List<String> {
     Panel(tr(R.string.edit_line),back) {
         Label(item.snapshot.name.ifBlank { tr(R.string.unknown) },Role.headerText,18,true)
         PhotoView(item.snapshot.photoId,LocalContext.current.let { (it.applicationContext as NutriApp).store })
-        Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-            Field(tr(R.string.amount,ctx.unitName(unit)),amount,Modifier.weight(1f),true) { amount=it }
-            Field(tr(R.string.time_local),time,Modifier.weight(1f)) { time=it }
+        AdaptiveCells(2, 434.dp) { column, modifier ->
+            if (column == 0) Field(tr(R.string.amount,ctx.unitName(unit)),amount,modifier,true) { amount=it }
+            else Field(tr(R.string.time_local),time,modifier) { time=it }
         }
         UnitChooser(unit) { unit=it; ratio="" }
         if (unit!=original.unit && factor(unit,item.snapshot.base.unit)==null) {

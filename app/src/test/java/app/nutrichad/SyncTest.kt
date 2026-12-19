@@ -37,7 +37,10 @@ class SyncTest {
         assertEquals(setOf("carbohydrates","kcalConsumed"),first.patch.keys)
         assertTrue(planNutrition(desired,JsonObject(remote+first.patch),first.patch).patch.isEmpty())
         val partial = Item(p.copy(nutrients = Nutrients(number("500"),null,null,null)))
-        assertEquals(setOf("kcalConsumed"),nutrition(items+partial).keys)
+        val combined=dailyNutrition(items+partial)
+        assertEquals(desired+("kcalConsumed" to JsonPrimitive(695)),combined.values)
+        assertEquals(setOf("protein","fatTotal","carbohydrates"),combined.partial)
+        assertEquals(setOf("kcalConsumed"),nutrition(listOf(partial)).keys)
         assertTrue(nutrition(emptyList()).isEmpty())
     }
     @Test fun confirmZeroAndRepeat() {

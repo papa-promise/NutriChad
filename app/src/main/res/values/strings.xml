@@ -2,7 +2,7 @@
     <string name="add_title">"   Add · "</string>
     <string name="mine">"My foods"</string>
     <string name="search">"Search"</string>
-    <string name="history">"Past meals"</string>
+    <string name="history">"History"</string>
     <string name="search_local">"Search this device"</string>
     <string name="name">"Name"</string>
     <string name="empty">"Nothing here yet"</string>
@@ -130,7 +130,7 @@
     <string name="fs_device">Adapter device ID (optional)</string>
     <string name="sync_today">Sync today · Intervals.icu</string>
     <string name="auto_today">Automatically send today’s nutrition</string>
-    <string name="sync_hint">Only today on this phone. Complete calories, protein, fat and carbs are sent. Incomplete totals previously sent by NutriChad are cleared. External changes are skipped.</string>
+    <string name="sync_hint">Today only, in phone time. Sends known totals including partial sums (*). Missing values are never counted as zero. Only previous NutriChad values can be cleared.</string>
     <string name="more_food">Show more</string>
     <string name="retry_food">Retry</string>
     <string name="expired_food">Session expired. Reconnect in Integrations.</string>
@@ -146,4 +146,7 @@
     <string name="local_food">Local foods</string>
     <string name="use_serving">Use serving</string>
     <string name="detail_error">Could not load details. Search values are still available.</string>
+    <string name="search_start">Enter a food name or scan a barcode.</string>
+    <string name="sync_partial">* Sum of known values. Some foods have missing data.</string>
+    <string name="sync_conflict">Skipped due to a conflict</string>
 </resources>

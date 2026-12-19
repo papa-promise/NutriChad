@@ -1,0 +1,8 @@
+<resources>
+    <string name="open_calendar">Open calendar</string>
+    <string name="previous_week">Previous week</string>
+    <string name="next_week">Next week</string>
+    <string name="previous_month">Previous month</string>
+    <string name="next_month">Next month</string>
+    <string name="has_entries">Food logged</string>
+</resources>

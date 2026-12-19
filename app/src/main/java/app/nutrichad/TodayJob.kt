@@ -12,13 +12,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.*
+import kotlinx.serialization.json.jsonPrimitive
+import androidx.compose.ui.unit.dp
 
 private const val JOB=4140
 private val lastSync=kotlinx.coroutines.flow.MutableStateFlow<String>("")
 
-private fun NutriApp.describe(update:Update):String =
-    if(update.patch.isEmpty() && update.conflicts.isEmpty()) getString(R.string.no_updates)
-    else getString(R.string.sent,update.patch.size,update.conflicts.size)
+private fun NutriApp.describe(update:Update):String {
+    val summary=update.totals ?: return getString(R.string.no_updates)
+    val labels=listOf(R.string.kcal,R.string.protein_g,R.string.fat_g,R.string.carbs_g)
+    return buildString {
+        append(if(update.patch.isEmpty() && update.conflicts.isEmpty()) getString(R.string.no_updates)
+            else getString(R.string.sent,update.patch.size,update.conflicts.size))
+        nutritionFields.forEachIndexed { i,name ->
+            val value=summary.values[name]?.jsonPrimitive?.content
+            append("\n"+getString(labels[i])+"  ")
+            append(value?.let { localized(it.toBigDecimal().stripTrailingZeros().toPlainString()) } ?: "—")
+            if(name in summary.partial) append("*")
+            if(name in update.conflicts) append(" · "+getString(R.string.sync_conflict))
+        }
+        if(summary.partial.isNotEmpty()) append("\n"+getString(R.string.sync_partial))
+    }
+}
 private val NutriApp.prefs get()=getSharedPreferences("wellness",Context.MODE_PRIVATE)
 private val NutriApp.automatic get()=prefs.getBoolean("auto",true)
 
@@ -98,5 +113,13 @@ class TodayJob: JobService() {
             finally { sending=false }
         }
     }
-    if(result.isNotEmpty() && (settings || result!=ctx.getString(R.string.no_updates))) Label(result,Role.hint,12)
+    if(result.isNotEmpty()) {
+        var expanded by remember(result) { mutableStateOf(settings) }
+        val lines=result.lines()
+        if(lines.size==1) Label(result,Role.warning,12)
+        else Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            Action(lines.first()+if(expanded) "  ▴" else "  ▾",Modifier.fillMaxWidth()) { expanded=!expanded }
+            if(expanded) Label(lines.drop(1).joinToString("\n"),Role.hint,13)
+        }
+    }
 }

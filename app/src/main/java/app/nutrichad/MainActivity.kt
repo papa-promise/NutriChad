@@ -66,7 +66,6 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             }
         }
     }
-    var history by remember { mutableStateOf(emptyList<Pair<String,Item>>()) }
     val scope = rememberCoroutineScope()
     fun <T> work(task: () -> T, success: (T) -> Unit) {
         if (busy) return
@@ -95,9 +94,6 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         val date = s.date
         data = data.copy(rows = emptyList())
         data = withContext(Dispatchers.IO) { store.load(date) }
-    }
-    LaunchedEffect(s.draft?.id) {
-        if (s.draft != null) history = withContext(Dispatchers.IO) { store.history() }
     }
     fun home() {
         val old = s
@@ -243,7 +239,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                             }
                         } else s = s.copy(page = "add",draft = draft.copy(items = list,changes = changes),edit = null)
                     }
-                    draft != null -> addState.SaveableStateProvider("add") { Add(draft,data.products,history,store,{ s = s.copy(draft = it) },{ item,i ->
+                    draft != null -> addState.SaveableStateProvider("add") { Add(draft,data.products,emptyList(),store,{ s = s.copy(draft = it) },{ item,i ->
                         if (item?.snapshot?.compressed==true) {
                             if (i<0) s=s.copy(draft=draft.copy(items=draft.items+item))
                         } else if (item != null && item.snapshot.id.isEmpty()) {
@@ -321,14 +317,8 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     undo: (String) -> Unit, toggle: (Boolean) -> Unit,
                     navigate: (String) -> Unit, mode: (Int) -> Unit, edit: (Entry) -> Unit, sync:Boolean=false, use: (Item,Boolean) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth().background(colors[Role.headerBg]),verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Action("⋯",click = settings)
-            Action(day.label("LLLL yyyy")+" ▾",Modifier.weight(1f),click = calendar)
-            Action("‹") { pick(day.minusWeeks(1)) }
-            Action("›") { pick(day.plusWeeks(1)) }
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        WeekHeader(day, settings, calendar, pick)
         Box(Modifier.pointerInput(day) {
             var distance=0f
             detectHorizontalDragGestures(onDragStart={distance=0f},onDragEnd={
@@ -345,13 +335,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             if(sync) item { TodaySync() }
             val workouts = data.settings.workouts.filter { it.date == day.toString() }
             item {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-                    listOf("workouts" to R.string.workouts,"search" to R.string.search,"report" to R.string.stats_title,
-                        "schedule" to R.string.groups).forEach { (page,label) ->
-                        Label(tr(label),if (page=="workouts") Role.workout else Role.active,12,true,
-                            Modifier.clickable { navigate(page) }.padding(vertical=8.dp))
-                    }
-                }
+                DiaryActions(navigate)
                 if (workouts.isNotEmpty()) {
                     Label(tr(R.string.workout_summary,workouts.size,workouts.sumOf { it.extra.toLong() }),Role.workout,12)
                     workouts.forEach { w ->
@@ -359,17 +343,14 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                             Role.workout,13,true,Modifier.fillMaxWidth().clickable { navigate("workouts") }.padding(vertical=4.dp))
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(bottom=4.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
-                    listOf(R.string.no_groups,R.string.by_time,R.string.by_hand).forEachIndexed { i,name ->
-                        val active=i==data.settings.grouping
-                        Box(Modifier.weight(1f).background(colors[if (active) Role.modeSelected else Role.modeBg],rounded)
-                            .clickable { mode(i) }.padding(vertical=6.dp),contentAlignment=Alignment.Center) {
-                            Label(tr(name),if (active) Role.modeText else Role.text,12,true)
-                        }
-                    }
+                GroupModes(data.settings.grouping, mode)
+                Spacer(Modifier.height(6.dp))
+            }
+            if (rows.isEmpty()) item {
+                Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
+                    Label(tr(R.string.empty_day),Role.dim,15)
                 }
             }
-            if (rows.isEmpty()) item { Label(tr(R.string.empty_day),Role.dim,15) }
             val names=ctx.meals(data.settings)+ctx.getString(R.string.free)
             rows.groupBy { it.group(data.settings) }.toSortedMap().forEach { (i,group) ->
                 if (data.settings.grouping!=0) item {
@@ -382,10 +363,10 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             }
             if (cards.isNotEmpty()) item {
                 Label(tr(R.string.fast),Role.headerText,15,true,Modifier.padding(vertical=6.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     cards.forEach { p ->
-                        Column(Modifier.width(110.dp).background(colors[Role.shortcutBg],rounded)
-                            .clickable { use(Item(p),true) }.padding(7.dp)) {
+                        Column(Modifier.width(132.dp).background(colors[Role.shortcutBg],rounded)
+                            .clickable { use(Item(p),true) }.padding(10.dp)) {
                             val store=(ctx.applicationContext as NutriApp).store
                             PhotoView(p.photoId,store)
                             Label((if (p.pinned) "★ " else "+ ")+p.name.ifBlank { tr(R.string.unknown) },Role.shortcutText,13,true)
@@ -395,7 +376,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.background(colors[Role.footerBg]), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (undoId != null) Action(ctx.getString(R.string.undo)) { undo(undoId) }
             Action(ctx.getString(R.string.add),Modifier.weight(1f),true,add)
         }
@@ -432,7 +413,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             else -> Calendar(date,listOf(day.toString()),{ date = it; page = 0 },{ page = 0 })
         }
     }
-    Row(Modifier.padding(top = 6.dp),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.padding(top = 8.dp),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Action(ctx.getString(R.string.cancel),Modifier.weight(1f),click = cancel)
         Action(ctx.getString(R.string.apply_theme),Modifier.weight(1f),true,apply)
     }

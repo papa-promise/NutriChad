@@ -2,21 +2,23 @@ package app.nutrichad
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource as tr
+import androidx.compose.ui.semantics.Role as UiRole
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
 import java.time.*
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.*
 
 val colors: Palette @Composable get() = LocalPalette.current
@@ -30,12 +32,64 @@ val rounded = RoundedCornerShape(14.dp)
 }
 @Composable fun Action(s: String, modifier: Modifier = Modifier, primary: Boolean = false,
                        click: () -> Unit) {
-    Box(modifier.clip(rounded).background(colors[if (primary) Role.button else Role.card])
-        .clickable(onClick = click).heightIn(min = 46.dp).padding(horizontal = 10.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center) {
-        Label(s,if (primary) Role.buttonText else Role.text,14,true)
+    val border = if (primary) Modifier else Modifier.border(1.dp,colors[Role.line],rounded)
+    Box(modifier.clip(rounded).background(colors[if (primary) Role.button else Role.card]).then(border)
+        .clickable(role = UiRole.Button, onClick = click).sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+        .padding(horizontal = 10.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
+        Text(s, color = colors[if (primary) Role.buttonText else Role.text], fontWeight = FontWeight.Bold,
+            fontSize = 14.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
     }
 }
+
+// Keep text and controls together, switching to full-width rows when scaled text needs the space.
+@Composable fun AdaptiveCells(count: Int, rowWidth: Dp, cell: @Composable (Int, Modifier) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < rowWidth * LocalDensity.current.fontScale) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(count) { cell(it, Modifier.fillMaxWidth()) }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(count) { cell(it, Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable fun DiaryActions(navigate: (String) -> Unit) {
+    val actions = listOf("workouts" to R.string.workouts, "search" to R.string.search,
+        "report" to R.string.stats_title, "schedule" to R.string.groups)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        val columns = if (maxWidth >= 380.dp * LocalDensity.current.fontScale) 4 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            actions.chunked(columns).forEach { row ->
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (page, label) ->
+                        Box(Modifier.weight(1f).fillMaxHeight().clip(rounded).border(1.dp, colors[Role.line], rounded)
+                            .clickable(role = UiRole.Button) { navigate(page) }.heightIn(min = 38.dp)
+                            .padding(horizontal = 4.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
+                            Text(tr(label), color = colors[if (page == "workouts") Role.workout else Role.active],
+                                fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable fun GroupModes(grouping: Int, mode: (Int) -> Unit) {
+    val labels = listOf(R.string.no_groups, R.string.by_time, R.string.by_hand)
+    AdaptiveCells(labels.size, 250.dp) { i, modifier ->
+        val active = i == grouping
+        Box(modifier.clip(rounded).background(colors[if (active) Role.modeSelected else Role.modeBg])
+            .selectable(active, role = UiRole.RadioButton) { mode(i) }
+            .heightIn(min = 36.dp).padding(horizontal = 5.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+            Label(tr(labels[i]), if (active) Role.modeText else Role.text, 12, true)
+        }
+    }
+}
+
 @Composable fun Field(label: String, value: String, modifier: Modifier = Modifier,
                       numeric: Boolean = false, change: (String) -> Unit) {
     OutlinedTextField(value,change,modifier,singleLine = true,label = { Text(label) },shape = rounded,
@@ -55,15 +109,37 @@ val rounded = RoundedCornerShape(14.dp)
 }
 @Composable fun FoodRow(item: Item, time: String, symbol: String, open: () -> Unit, click: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val name = item.snapshot.name.ifBlank { ctx.getString(R.string.unnamed, time) }
+    val portion = "${ctx.localized(item.portion.amount.raw())} ${ctx.unitName(item.portion.unit)}"
+    val kcal = ctx.localized(listOf(item).total(0))
+    val repeat = symbol == "+"
     Row(Modifier.fillMaxWidth().background(colors[Role.rowBg]).clickable(onClick = open)
-        .heightIn(min = 25.dp),verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        if (time.isNotEmpty()) Label(time,Role.time,11)
-        Label(item.snapshot.name.ifBlank { ctx.getString(R.string.unnamed, time) },Role.itemName,13,true,Modifier.weight(1f))
-        Label("${ctx.localized(item.portion.amount.raw())} ${ctx.unitName(item.portion.unit)}",Role.portion,11)
-        Label(ctx.localized(listOf(item).total(0)),Role.itemKcal,12,true)
-        Label(symbol,if (symbol == "+") Role.repeat else Role.remove,18,true,
-            Modifier.clickable(onClick = click).padding(horizontal = 8.dp, vertical = 1.dp))
+        .heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        BoxWithConstraints(Modifier.weight(1f)) {
+            if (maxWidth < 242.dp * LocalDensity.current.fontScale || portion.length + kcal.length > 18) {
+                Column(Modifier.padding(vertical = 5.dp)) {
+                    Label(name, Role.itemName, 13, true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (time.isNotEmpty()) Label(time, Role.time, 11)
+                        Label(portion, Role.portion, 11, false, Modifier.weight(1f))
+                        Label(kcal, Role.itemKcal, 12, true)
+                    }
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (time.isNotEmpty()) Label(time, Role.time, 11)
+                    Label(name, Role.itemName, 13, true, Modifier.weight(1f))
+                    Label(portion, Role.portion, 11)
+                    Label(kcal, Role.itemKcal, 12, true)
+                }
+            }
+        }
+        Box(Modifier.widthIn(min = 36.dp).clip(rounded)
+            .clickable(role = UiRole.Button, onClickLabel = tr(if (repeat) R.string.repeat_food else R.string.delete),
+                onClick = click).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
+            Label(symbol, if (repeat) Role.repeat else Role.remove, 18, true)
+        }
     }
     HorizontalDivider(color = colors[Role.divider])
 }
@@ -82,21 +158,27 @@ val rounded = RoundedCornerShape(14.dp)
     val energy = stats.first()
     val goal = settings.target(day)
     Column(Modifier.fillMaxWidth().clip(rounded).background(colors[Role.summaryBg]).padding(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Label(ctx.getString(if (percent) R.string.goal_progress else R.string.consumed),
-                Role.summaryText,12,false,Modifier.weight(1f))
-            Row(Modifier.clip(rounded).background(colors[Role.modeBg]).padding(2.dp)) {
-                listOf(R.string.amount_mode,R.string.percent_mode).forEachIndexed { index,id ->
+        AdaptiveCells(2, 252.dp) { column, modifier ->
+            if (column == 0) Label(ctx.getString(if (percent) R.string.goal_progress else R.string.consumed),
+                Role.summaryText, 12, false, modifier)
+            else Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
+                listOf(R.string.amount_mode, R.string.percent_mode).forEachIndexed { index, id ->
                     val selected = (index == 1) == percent
-                    Label(ctx.getString(id),if (selected) Role.activeText else Role.modeText,12,true,
-                        Modifier.clip(rounded).background(colors[if (selected) Role.active else Role.modeBg])
-                            .clickable { if (!selected) toggle(!percent) }.padding(horizontal = 12.dp,vertical = 7.dp))
+                    Box(Modifier.clip(rounded).background(colors[if (selected) Role.active else Role.modeBg])
+                        .border(1.dp, colors[if (selected) Role.active else Role.line], rounded)
+                        .selectable(selected, role = UiRole.RadioButton) { if (!selected) toggle(!percent) }
+                        .sizeIn(minWidth = 44.dp, minHeight = 32.dp).padding(horizontal = 8.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center) {
+                        Label(ctx.getString(id), if (selected) Role.activeText else Role.modeText, 12, true)
+                    }
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Label(ctx.localized(energy.value(percent)),Role.energy,26,true,Modifier.weight(1f))
-            if (goal != null) Label(ctx.getString(R.string.goal_value,goal),Role.remaining,13,true)
+        AdaptiveCells(if (goal == null) 1 else 2, 244.dp) { i, modifier ->
+            if (i == 0) Label(ctx.localized(energy.value(percent)), Role.energy, 26, true, modifier)
+            else Box(modifier, contentAlignment = Alignment.CenterEnd) {
+                Label(ctx.getString(R.string.goal_value,goal),Role.remaining,13,true)
+            }
         }
         if (goal != null && !energy.partial && energy.amount != null) {
             val left = goal.toBigDecimal() - energy.amount
@@ -104,70 +186,25 @@ val rounded = RoundedCornerShape(14.dp)
                 ctx.localized(left.abs().display())),if (left.signum() < 0) Role.warning else Role.remaining,12)
         }
         GoalBar(energy,Role.energy)
-        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(R.string.protein,R.string.fat,R.string.carbs).forEachIndexed { i,name ->
-                val role = listOf(Role.protein,Role.fat,Role.carbs)[i]
-                val stat = stats[i+1]
-                Column(Modifier.weight(1f)) {
-                    Label(ctx.getString(name),role,12)
-                    val target = stat.target?.stripTrailingZeros()?.toPlainString()
-                    val value = ctx.localized(stat.value(percent))
-                    val suffix = when {
-                        percent -> ""
-                        target != null -> " / "+ctx.localized(target)+ctx.getString(R.string.grams)
-                        stat.amount != null -> ctx.getString(R.string.grams)
-                        else -> ""
-                    }
-                    Label(value+suffix,role,13,true)
-                    GoalBar(stat,role)
+        AdaptiveCells(3, 268.dp) { i, modifier ->
+            val name = listOf(R.string.protein,R.string.fat,R.string.carbs)[i]
+            val role = listOf(Role.protein,Role.fat,Role.carbs)[i]
+            val stat = stats[i+1]
+            Column(modifier) {
+                Label(ctx.getString(name),role,12)
+                val target = stat.target?.stripTrailingZeros()?.toPlainString()
+                val value = ctx.localized(stat.value(percent))
+                val suffix = when {
+                    percent -> ""
+                    target != null -> " / "+ctx.localized(target)+ctx.getString(R.string.grams)
+                    stat.amount != null -> ctx.getString(R.string.grams)
+                    else -> ""
                 }
+                Label(value+suffix,role,13,true)
+                GoalBar(stat,role)
             }
         }
         if (stats.any { it.partial }) Label(ctx.getString(R.string.partial),Role.warning,11)
         if (percent && stats.any { it.target == null }) Label(ctx.getString(R.string.missing_goal),Role.hint,11)
-    }
-}
-@Composable fun Week(day: LocalDate, days: List<String>, pick: (LocalDate) -> Unit) {
-    val monday = day.minusDays(day.dayOfWeek.value-1L)
-    Row(Modifier.fillMaxWidth()) {
-        for (i in 0L..6L) {
-            val date = monday.plusDays(i)
-            val chosen = date == day
-            Column(Modifier.weight(1f).clip(rounded)
-                .background(colors[if (chosen) Role.daySelected else Role.headerBg])
-                .clickable { pick(date) }.padding(vertical = 3.dp),horizontalAlignment = Alignment.CenterHorizontally) {
-                val role = if (chosen) Role.dayText else if (date == LocalDate.now()) Role.today else Role.day
-                Label(date.label("EE"),role,11)
-                Label(date.dayOfMonth.toString(),role,14,true)
-                Label(if (date.toString() in days) "●" else "",if (chosen) Role.selectedDot else Role.dot,7)
-            }
-        }
-    }
-}
-@Composable fun Calendar(day: LocalDate, days: List<String>, pick: (LocalDate) -> Unit, back: () -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    var month by rememberSaveable { mutableStateOf(day.withDayOfMonth(1).toString()) }
-    val start = LocalDate.parse(month)
-    Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Action("‹") { month = start.minusMonths(1).toString() }
-            Action(start.label("LLLL yyyy"),Modifier.weight(1f)) { pick(LocalDate.now()) }
-            Action("›") { month = start.plusMonths(1).toString() }
-        }
-        repeat(6) { i ->
-            val first = start.minusDays(start.dayOfWeek.value-1L).plusWeeks(i.toLong())
-            if (first <= start.withDayOfMonth(start.lengthOfMonth()))
-                WeekLine(first,day,days,pick)
-        }
-        Action(ctx.getString(R.string.today),Modifier.fillMaxWidth(),true) { pick(LocalDate.now()) }
-        Action(ctx.getString(R.string.back),Modifier.fillMaxWidth(),click = back)
-    }
-}
-@Composable private fun WeekLine(first: LocalDate, day: LocalDate, days: List<String>, pick: (LocalDate) -> Unit) {
-    Row {
-        repeat(7) { i ->
-            val d = first.plusDays(i.toLong())
-            Action(d.dayOfMonth.toString()+if (d.toString() in days) "·" else "",Modifier.weight(1f),d == day) { pick(d) }
-        }
     }
 }

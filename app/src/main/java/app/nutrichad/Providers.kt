@@ -110,9 +110,15 @@ class Providers(context: Context,namespace:String="connections",
     }
     @Synchronized fun sync(store:Store,active:()->Boolean = { true }):Update {
         check(active() && connected("icu"))
-        return syncToday(store.diary::today, store::totals, ::review) { plan,verify ->
-            upload(plan) { check(active()); verify() }
+        val today=store.diary.today()
+        val totals=store.totals(today)
+        fun current(date:LocalDate):JsonObject {
+            check(date==today && store.totals(date)==totals) { "day_changed" }
+            return totals.values
         }
+        return syncToday(store.diary::today, ::current, ::review) { plan,verify ->
+            upload(plan) { check(active()); verify() }
+        }.copy(totals=totals)
     }
     private fun review(day: LocalDate,desired: JsonObject): Review {
         val key = checkNotNull(vault.get("icu"))
@@ -137,7 +143,9 @@ class Providers(context: Context,namespace:String="connections",
         val accepted = if (plan.patch.isEmpty()) emptyMap() else {
             verify()
             val result = Json.parseToJsonElement(intervalRequest(url,auth(key),plan.patch,"PUT")).jsonObject
-            plan.patch.filter { (k,v) -> sameField(result[k],v) }
+            val confirmed=if(plan.patch.all { (k,v) -> k in result && sameField(result[k],v) }) result
+                else readDay(day,key)
+            plan.patch.filter { (k,v) -> sameField(confirmed[k],v) }
         }
         vault.save(receipt,JsonObject((retained+accepted).filterValues { it!=JsonNull }).toString())
         check(accepted.size == plan.patch.size)

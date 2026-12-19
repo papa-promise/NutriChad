@@ -35,17 +35,26 @@ fun Settings.merge(incoming: List<Workout>): Settings {
 }
 
 val nutritionFields=listOf("kcalConsumed","protein","fatTotal","carbohydrates")
-fun nutrition(items: List<Item>): JsonObject = buildJsonObject {
-    nutritionFields.forEachIndexed { i,name ->
-        val values = items.mapNotNull { it.value(i) }
-        if (values.isNotEmpty() && values.size == items.size && items.none { i in it.snapshot.partial }) {
-            val value = values.sumOf { it }.setScale(if (i == 0) 0 else 2,RoundingMode.HALF_UP)
-            if (i != 0) put(name,value) else if (value <= Int.MAX_VALUE.toBigDecimal()) put(name,value.toInt())
+data class DailyNutrition(val values:JsonObject,val partial:Set<String>)
+
+fun dailyNutrition(items:List<Item>):DailyNutrition {
+    val partial=mutableSetOf<String>()
+    val totals=buildJsonObject {
+        nutritionFields.forEachIndexed { index,name ->
+            val known=items.mapNotNull { it.value(index) }
+            if(known.isEmpty()) return@forEachIndexed
+            val sum=known.sumOf { it }.setScale(if(index==0) 0 else 2,RoundingMode.HALF_UP)
+            if(index==0 && sum>Int.MAX_VALUE.toBigDecimal()) return@forEachIndexed
+            if(known.size!=items.size || items.any { index in it.snapshot.partial }) partial+=name
+            if(index==0) put(name,sum.toInt()) else put(name,sum)
         }
     }
+    return DailyNutrition(totals,partial)
 }
 
-data class Update(val patch: JsonObject, val conflicts: Set<String>)
+fun nutrition(items:List<Item>)=dailyNutrition(items).values
+
+data class Update(val patch: JsonObject, val conflicts: Set<String>,val totals:DailyNutrition?=null)
 fun planNutrition(desired: JsonObject, remote: JsonObject, owned: JsonObject): Update {
     if (remote["locked"]==JsonPrimitive(true))
         return Update(buildJsonObject {},nutritionFields.filter { it in desired || it in owned }.toSet())

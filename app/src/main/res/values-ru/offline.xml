@@ -37,7 +37,7 @@
     <string name="more">Ещё</string>
     <string name="barcode">Штрихкоды через запятую</string>
     <string name="scan">Сканировать</string>
-    <string name="search_code">Название или штрихкод</string>
+    <string name="search_code">Имя или штрихкод</string>
     <string name="choose_match">Несколько совпадений. Выберите продукт.</string>
     <string name="extras">Другие нутриенты</string>
     <string name="density">Плотность, г/мл</string>

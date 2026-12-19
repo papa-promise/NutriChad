@@ -33,7 +33,7 @@ internal class SearchState(val auto:Boolean) {
     LaunchedEffect(state,state.page,state.attempt) {
         state.busy=true
         state.error=0
-        if(state.page==0 && !isGtin(text)) delay(400)
+        if(state.auto && state.page==0 && state.attempt==0 && !isGtin(text)) delay(220)
         try {
             val next=withContext(Dispatchers.IO) { api.search(text,state.page) }
             val combined=(state.rows+next).distinctBy { it.remoteId?.toString() ?: it.label }

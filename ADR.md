@@ -57,3 +57,9 @@ The owner requested automatic and manual sync of today's totals. The local calen
 Debounce connected text search, keep scans immediate and provide a manual mode. Details can add gram-based portions, extra nutrients and an optional HTTPS thumbnail from a restricted host. External thumbnails stay in memory. The report queries the selected date interval in one join. Only recorded days with available values contribute to a metric's mean. A normalized search index and an invalidated catalog cache avoid repeated transliteration and full catalog decoding on day changes.
 
 Keep Room transactions for publication and fingerprint the private ZIP before preview and again before publication. This detects a replaced file. A separate generation switch is still outstanding. Preserve staging signature compatibility for alpha updates. Keep the independent distribution key outside the repository.
+
+## 0.4.1 · Missing macros and search latency
+
+After the owner reported missing macros, use the same sum of known entries as the diary for each field. This changes the earlier completeness rule. Unknowns stay unknown, explicit zeros count, and the partial marker survives COMPACT in NutriChad. Wellness receives numeric totals only. Retain the local-date check, conditional clearing of owned fields, concurrent-edit checks and independent field conflicts. Verify missing acknowledgements by reading the same day again.
+
+Open Search without eagerly loading past meals or indexing every product. Load history only on its own tab. Cache the ordered catalog and lazy search index per immutable catalog and draft changes, and filter on a background dispatcher. Measure the large-catalog screen separately on an empty test emulator with connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.nutrichad.SearchOpenTest -Pandroid.testInstrumentationRunnerArguments.searchOpen=true.

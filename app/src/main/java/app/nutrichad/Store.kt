@@ -66,6 +66,12 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
     private var catalogCache: List<Product>? = null
     private fun products():List<Product> = catalogCache ?: q.cards().map { Json.decodeFromString<Product>(it) }
         .also { if (!db.inTransaction()) catalogCache=it }
+    private val lookupLock=Any()
+    private var lookup:SearchCatalog?=null
+    fun searchCatalog(catalog:List<Product>,changes:List<Product>):SearchCatalog = synchronized(lookupLock) {
+        lookup?.takeIf { it.catalog === catalog && it.changes == changes }
+            ?: SearchCatalog(catalog,changes).also { lookup=it }
+    }
     @Synchronized fun history(): List<Pair<String,Item>> {
         val dates=q.batches().map { Json.decodeFromString<Batch>(it) }.associate { it.id to it.diaryDay }
         return q.entries().asReversed().map {
@@ -74,7 +80,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
         }.sortedByDescending { it.first }
     }
     @Synchronized fun range(start:String,end:String) = q.range(start,end).groupBy({it.time},{Json.decodeFromString<Entry>(it.body).item})
-    @Synchronized fun totals(date:java.time.LocalDate) = nutrition(q.day(date.toString()).map {
+    @Synchronized fun totals(date:java.time.LocalDate) = dailyNutrition(q.day(date.toString()).map {
         Json.decodeFromString<Entry>(it.body).item
     })
     @Synchronized fun load(day: String): ViewData {
@@ -161,6 +167,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
         q.entries().map { Json.decodeFromString<Entry>(it) }, q.photos().map { Photo(it.id,it.size) },settings())
     private fun replace(a: Archive) {
         catalogCache=null
+        synchronized(lookupLock) { lookup=null }
         a.checkData()
         q.clearGroups()
         q.clearCards()

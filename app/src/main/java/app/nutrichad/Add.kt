@@ -8,12 +8,37 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role as UiRole
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.ui.res.stringResource as tr
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+
+@Composable private fun ScanButton(open:()->Unit) {
+    val label=tr(R.string.scan)
+    val ink=colors[Role.active]
+    Box(Modifier.size(52.dp).clip(rounded).background(colors[Role.card])
+        .border(1.dp,colors[Role.line],rounded).semantics { contentDescription=label }
+        .clickable(role=UiRole.Button,onClick=open),contentAlignment=Alignment.Center) {
+        Canvas(Modifier.size(30.dp,24.dp)) {
+            val step=size.width/30
+            for ((x,w) in listOf(1 to 2,5 to 1,9 to 3,13 to 1,16 to 2,20 to 1,24 to 3,29 to 1)) {
+                drawLine(ink,Offset(x*step,0f),Offset(x*step,size.height),strokeWidth=w*step)
+            }
+        }
+    }
+}
 
 @Composable fun Add(d: Draft, catalog: List<Product>, history: List<Pair<String,Item>>, store: Store,
                     change: (Draft) -> Unit, edit: (Item?,Int) -> Unit, done: () -> Unit, back: () -> Unit, api: FoodLookup? = null,
@@ -21,23 +46,43 @@ import com.journeyapps.barcodescanner.ScanOptions
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     var query by rememberSaveable { mutableStateOf("") }
-    val products = remember(catalog,d.changes) {
-        (catalog+d.changes).associateBy { it.id }.values.filterNot { it.compressed }.sortedByDescending { it.pinned }
+    val browsingHistory=tab==2
+    val hasQuery=query.isNotBlank()
+    val showCatalog=tab!=1 || hasQuery
+    // Keep the search field interactive before touching the catalog or history.
+    val source=remember(catalog,d.changes,browsingHistory,showCatalog,d.id) { Any() }
+    val choices by key(source) {
+        produceState<List<Pair<String,Item>>?>(null) {
+            value=when {
+                !showCatalog -> emptyList()
+                browsingHistory && api!=null -> withContext(Dispatchers.IO) { store.history() }
+                browsingHistory -> history
+                else -> withContext(Dispatchers.Default) { store.searchCatalog(catalog,d.changes).rows }
+            }
+        }
     }
-    val choices = remember(products,history,tab) { if (tab == 2) history else products.map { "" to Item(it) } }
-    val index by key(choices) { produceState<ProductIndex?>(null,choices) {
-        value=null
-        value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ProductIndex(choices.map { it.second.snapshot }) }
-    } }
-    val found = remember(choices,query,index) {
-        if(query.isBlank()) choices else index?.find(query)?.mapNotNull { choices.getOrNull(it) }.orEmpty()
+    val text=query.trim()
+    val historyIndex=remember(choices,browsingHistory) {
+        if (browsingHistory) choices?.let { rows -> lazy { ProductIndex(rows.map { it.second.snapshot }) } } else null
     }
+    val matches by key(source,text) {
+        produceState<List<Pair<String,Item>>?>(null,choices) {
+            val rows=choices ?: return@produceState
+            if (hasQuery) value=withContext(Dispatchers.Default) {
+                val index=if (browsingHistory) requireNotNull(historyIndex).value
+                    else store.searchCatalog(catalog,d.changes).index
+                index.find(text).map { rows[it] }
+            }
+        }
+    }
+    val loading=choices==null || (hasQuery && matches==null)
+    val found=if (hasQuery) matches.orEmpty() else choices.orEmpty()
     val search = rememberSearch(if(tab==1) api else null,query.trim())
     var selected by remember(query,tab) { mutableStateOf<FoodHit?>(null) }
     selected?.let { hit ->
         FoodDetail(requireNotNull(api),query.trim(),hit,{ selected=null }) { result,portion ->
             selected=null
-            val existing=products.firstOrNull {
+            val existing=(d.changes.asSequence()+catalog.asSequence().filterNot { old -> d.changes.any { it.id==old.id } }).firstOrNull {
                 it.name==result.name && it.base==result.base && it.nutrients==result.nutrients && it.codes.containsAll(result.codes)
             }
             edit(Item(existing ?: result,portion,d.meal),-1)
@@ -57,36 +102,48 @@ import com.journeyapps.barcodescanner.ScanOptions
     }
     val group = d.meal ?: 4
     fun select(item: Item) = change(d.copy(items=d.items+item.copy(meal=group.takeIf { it<4 })))
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Action("‹",click = back)
+            Spacer(Modifier.width(8.dp))
             Label(ctx.getString(R.string.add_title)+LocalDate.parse(d.day).label("dd.MM.yy"),Role.headerText,17,true)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf(ctx.getString(R.string.mine),ctx.getString(R.string.search),ctx.getString(R.string.history)).forEachIndexed { index,name ->
-                Action(name,Modifier.weight(if (index == 2) 1.6f else 1f),tab == index) { tab = index }
+        val big=LocalDensity.current.fontScale>1.45f
+        Row(if(big) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth(),
+            horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            listOf(R.string.mine,R.string.search,R.string.history).forEachIndexed { i,id ->
+                val selectedTab=tab==i
+                val width=if(big) Modifier else Modifier.weight(if(i==2) 1.2f else 1f)
+                Box(width.clip(rounded).background(colors[if(selectedTab) Role.button else Role.card])
+                    .selectable(selectedTab,role=UiRole.Tab) { tab=i }.heightIn(min=46.dp)
+                    .padding(horizontal=if(big) 10.dp else 3.dp,vertical=6.dp),contentAlignment=Alignment.Center) {
+                    Text(tr(id),color=colors[if(selectedTab) Role.buttonText else Role.text],
+                        fontSize=13.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
+                }
             }
         }
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Field(if (tab == 1) tr(R.string.search_code) else tr(R.string.name),query,Modifier.weight(1f)) { query = it; failed=false }
-            if (api!=null) Action(tr(R.string.scan)) {
+            if (api!=null) ScanButton {
                 scanner.launch(ScanOptions().setDesiredBarcodeFormats("EAN_8","EAN_13","UPC_A","UPC_E")
                     .setPrompt(ctx.getString(R.string.scan)).setBeepEnabled(false).setOrientationLocked(false))
             }
         }
         if (failed) Label(tr(R.string.scan_failed),Role.warning,12)
         if (settings.grouping==2) Chips(ctx.meals(settings)+tr(R.string.free),group) { change(d.copy(meal=it.takeIf { index -> index<4 })) }
-        LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if(search!=null && found.isNotEmpty()) item { Label(tr(R.string.local_food),Role.energy) }
             if (tab==2 && previous.isNotEmpty() && query.isBlank()) item {
                 Label(tr(R.string.yesterday)+" · $yesterday · "+ctx.localized(previous.total(0))+" kcal",Role.energy)
                 Action(tr(R.string.copy_all),Modifier.fillMaxWidth()) { change(d.copy(items=d.items+previous)) }
             }
             if (query.isNotBlank() && query.all(Char::isDigit) && found.size>1) item { Label(tr(R.string.choose_match),Role.warning) }
-            if (found.isEmpty() && search==null) item {
+            if(!showCatalog) item { Label(tr(R.string.search_start),Role.hint,13) }
+            else if(loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            else if (found.isEmpty() && search==null) item {
                 Label(if (query.isBlank()) ctx.getString(R.string.empty) else ctx.getString(R.string.no_results),Role.hint)
             }
-            if (found.isEmpty() && query.isNotBlank() && api!=null && search==null) item {
+            if (!loading && found.isEmpty() && query.isNotBlank() && api!=null && search==null) item {
                 Action(tr(R.string.create_food)) { prefill(query.trim()) }
             }
             itemsIndexed(found) { index,(date,item) ->
@@ -108,7 +165,7 @@ import com.journeyapps.barcodescanner.ScanOptions
             }
             if (search!=null) {
                 remoteResults(search,{ selected=it })
-                if ((!search.busy || search.manual) && found.isEmpty() && search.rows.isEmpty() && index!=null) item {
+                if ((!search.busy || search.manual) && found.isEmpty() && search.rows.isEmpty() && !loading) item {
                     Action(tr(R.string.create_food)) { prefill(query.trim()) }
                 }
             }
@@ -124,9 +181,9 @@ import com.journeyapps.barcodescanner.ScanOptions
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Action(ctx.getString(R.string.new_food),Modifier.weight(1.3f)) { if (api==null) edit(null,-1) else prefill("") }
-            Action(ctx.getString(R.string.done),Modifier.weight(1f),true,done)
+        Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Action(ctx.getString(R.string.new_food),Modifier.weight(1.3f).fillMaxHeight()) { if (api==null) edit(null,-1) else prefill("") }
+            Action(ctx.getString(R.string.done),Modifier.weight(1f).fillMaxHeight(),true,done)
         }
     }
 }
@@ -164,14 +221,15 @@ import com.journeyapps.barcodescanner.ScanOptions
     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Action("‹",click = back)
+            Spacer(Modifier.width(8.dp))
             Label(if (p == null) ctx.getString(R.string.create_food) else ctx.getString(R.string.composition),Role.headerText,18,true)
         }
-        Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PhotoView(photo,store)
             Action(ctx.getString(R.string.photo),click = pick)
             Field(ctx.getString(R.string.name),name,Modifier.weight(1f)) { name = it.take(180) }
         }
-        Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Action(tr(if (pinned) R.string.unpin else R.string.pin)) { pinned=!pinned }
             if (photo!=null) Action(tr(R.string.remove_photo),click=remove)
         }

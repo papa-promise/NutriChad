@@ -55,6 +55,13 @@ fun Product.matches(query: String): Boolean {
         else -> matchesTerms(name.latin(),terms(q))
     }
 }
+class SearchCatalog(val catalog:List<Product>,val changes:List<Product>) {
+    private val ordered=(if(changes.isEmpty()) catalog else (catalog+changes).associateBy { it.id }.values)
+        .filterNot { it.compressed }.sortedByDescending { it.pinned }
+    val rows=ordered.map { "" to Item(it) }
+    val index by lazy { ProductIndex(ordered) }
+}
+
 class ProductIndex(private val products: List<Product>) {
     private val names=products.map { it.name.latin() }
     private val codes=products.flatMapIndexed { i,p -> p.codes.map { it to i } }.groupBy({it.first},{it.second})
