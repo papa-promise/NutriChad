@@ -50,6 +50,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
     private val q = db.queries()
     private fun settings() = q.settings()?.let { Json.decodeFromString<Settings>(it) } ?: Settings()
     private fun products() = q.cards().map { Json.decodeFromString<Product>(it) }
+    @Synchronized fun history() = q.entries().map { Json.decodeFromString<Entry>(it) }.asReversed()
     @Synchronized fun load(day: String) = ViewData(products(),q.day(day).map {
         Json.decodeFromString<Batch>(it.time) to Json.decodeFromString<Entry>(it.body)
     },q.days(),settings())

@@ -13,6 +13,9 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - name: Check UI colors
+        run: |
+          if grep -En 'Color\(|0x[0-9A-Fa-f]{6}|Color\.(Black|White|Red)|== "(Gruvbox|AMOLED Black)"' app/src/main/java/app/nutrichad/{Widgets,Add,MainActivity}.kt; then exit 1; fi
       - run: ./gradlew testDebugUnitTest assembleDebug lintDebug assembleStaging assembleDebugAndroidTest --continue
       - uses: actions/upload-artifact@v4
         if: always()
@@ -33,6 +36,7 @@ jobs:
           target: default
           disable-animations: true
           script: |
+            adb shell cmd connectivity airplane-mode enable
             ./gradlew connectedDebugAndroidTest
             adb install -r app/build/outputs/apk/staging/app-staging.apk
             adb shell am start -W -S app.nutrichad/.MainActivity
