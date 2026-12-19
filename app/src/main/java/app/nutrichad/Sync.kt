@@ -34,8 +34,9 @@ fun Settings.merge(incoming: List<Workout>): Settings {
     return copy(workouts = index.values.toList())
 }
 
+val nutritionFields=listOf("kcalConsumed","protein","fatTotal","carbohydrates")
 fun nutrition(items: List<Item>): JsonObject = buildJsonObject {
-    listOf("kcalConsumed","protein","fatTotal","carbohydrates").forEachIndexed { i,name ->
+    nutritionFields.forEachIndexed { i,name ->
         val values = items.mapNotNull { it.value(i) }
         if (values.isNotEmpty() && values.size == items.size && items.none { i in it.snapshot.partial }) {
             val value = values.sumOf { it }.setScale(if (i == 0) 0 else 2,RoundingMode.HALF_UP)
@@ -46,18 +47,26 @@ fun nutrition(items: List<Item>): JsonObject = buildJsonObject {
 
 data class Update(val patch: JsonObject, val conflicts: Set<String>)
 fun planNutrition(desired: JsonObject, remote: JsonObject, owned: JsonObject): Update {
+    if (remote["locked"]==JsonPrimitive(true))
+        return Update(buildJsonObject {},nutritionFields.filter { it in desired || it in owned }.toSet())
     val conflicts = mutableSetOf<String>()
     val patch = buildJsonObject {
-        for ((key,value) in desired) {
+        for (key in nutritionFields) {
+            val value=desired[key] ?: continue
             val current = remote[key]
             if (current == null || current == JsonNull) put(key,value)
             else if (!sameNumber(current,value)) {
                 if (sameNumber(current,owned[key])) put(key,value) else conflicts.add(key)
             }
         }
+        for (key in nutritionFields) {
+            if (key !in desired && sameNumber(remote[key],owned[key])) put(key,JsonNull)
+        }
     }
     return Update(patch,conflicts)
 }
+fun sameField(a: JsonElement?,b: JsonElement?) =
+    ((a==null || a==JsonNull) && (b==null || b==JsonNull)) || sameNumber(a,b)
 fun sameNumber(a: JsonElement?, b: JsonElement?): Boolean {
     val x = a?.jsonPrimitive?.contentOrNull?.toBigDecimalOrNull() ?: return false
     val y = b?.jsonPrimitive?.contentOrNull?.toBigDecimalOrNull() ?: return false
@@ -66,12 +75,25 @@ fun sameNumber(a: JsonElement?, b: JsonElement?): Boolean {
 
 data class Review(val day: LocalDate, val update: Update, val before: JsonObject) {
     fun recheck(current: JsonObject): Update {
+        if(current["locked"]==JsonPrimitive(true)) return Update(buildJsonObject {},update.conflicts+update.patch.keys)
         val safe = update.patch.filterKeys { field ->
             val old = before[field] ?: JsonNull
             val now = current[field] ?: JsonNull
-            (old == now || sameNumber(old,now)) && !sameNumber(now,update.patch[field])
+            (old == now || sameNumber(old,now)) && !sameField(now,update.patch[field])
         }
-        val changed = update.patch.keys.filter { it !in safe && !sameNumber(current[it],update.patch[it]) }
+        val changed = update.patch.keys.filter { it !in safe && !sameField(current[it],update.patch[it]) }
         return Update(JsonObject(safe),update.conflicts + changed)
     }
+}
+
+fun syncToday(today:()->LocalDate, totals:(LocalDate)->JsonObject,
+              review:(LocalDate,JsonObject)->Review, send:(Review,()->Unit)->Update): Update {
+    val date=today()
+    val desired=totals(date)
+    val plan=review(date,desired)
+    fun verify() {
+        check(date==today() && plan.day==date && totals(date)==desired) { "day_changed" }
+    }
+    verify()
+    return if(plan.update.patch.isEmpty()) plan.update else send(plan,::verify)
 }

@@ -12,8 +12,8 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.serialization.json.*
 
-private class Vault(context: Context) {
-    private val prefs = context.getSharedPreferences("connections",Context.MODE_PRIVATE)
+private class Vault(context: Context,namespace:String) {
+    private val prefs = context.getSharedPreferences(namespace,Context.MODE_PRIVATE)
     private fun key(): SecretKey {
         val alias = "nutrichad.connections"
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -68,14 +68,19 @@ private fun request(url: String,auth: String,body: JsonObject? = null,method: St
 
 interface FoodLookup {
     fun connected(name: String): Boolean
-    fun search(query: String): List<FoodHit>
+    fun search(query: String,page:Int=0): List<FoodHit>
+    fun detail(query:String,id:Long):FoodHit
+
 }
 interface WorkoutSource {
     fun connected(name: String): Boolean
     fun download(day: LocalDate,start: LocalDate = day): List<Workout>
 }
-class Providers(context: Context) : FoodLookup, WorkoutSource {
-    private val vault = Vault(context)
+class Providers(context: Context,namespace:String="connections",
+    private val intervalRequest:(String,String,JsonObject?,String)->String = { url,auth,body,method ->
+        request(url,auth,body,method)
+    }) : FoodLookup, WorkoutSource {
+    private val vault = Vault(context,namespace)
     private val mobile = FatSecret(details = { id,headers ->
         request("https://android.fatsecret.com/android/RecipeAndroidPage.aspx?rid=$id&images=true","",headers=headers)
     }) { path,headers,body ->
@@ -90,28 +95,37 @@ class Providers(context: Context) : FoodLookup, WorkoutSource {
     private fun auth(key: String) = "Basic "+Base64.encodeToString("API_KEY:$key".toByteArray(),Base64.NO_WRAP)
     @Synchronized fun connect(key: String) {
         require(key.isNotBlank())
-        val account = Json.parseToJsonElement(request(root,auth(key))).jsonObject
+        val account = Json.parseToJsonElement(intervalRequest(root,auth(key),null,"GET")).jsonObject
         check(!account["id"]?.jsonPrimitive?.contentOrNull.isNullOrBlank())
         vault.save("icu",key)
     }
     @Synchronized override fun download(day: LocalDate,start: LocalDate): List<Workout> {
         val url = "$root/activities?oldest=$start&newest=${day.plusDays(1)}&fields=id,start_date_local,type,elapsed_time,moving_time,calories"
-        return activities(request(url,auth(checkNotNull(vault.get("icu")))),day,start)
+        return activities(intervalRequest(url,auth(checkNotNull(vault.get("icu"))),null,"GET"),day,start)
     }
     private fun readDay(day: LocalDate,key: String): JsonObject {
-        val current = Json.parseToJsonElement(request("$root/wellness/$day",auth(key))).jsonObject
+        val current = Json.parseToJsonElement(intervalRequest("$root/wellness/$day",auth(key),null,"GET")).jsonObject
         check(current["id"]?.jsonPrimitive?.content == day.toString())
         return current
     }
-    @Synchronized fun review(day: LocalDate,desired: JsonObject): Review {
+    @Synchronized fun sync(store:Store,active:()->Boolean = { true }):Update {
+        check(active() && connected("icu"))
+        return syncToday(store.diary::today, store::totals, ::review) { plan,verify ->
+            upload(plan) { check(active()); verify() }
+        }
+    }
+    private fun review(day: LocalDate,desired: JsonObject): Review {
         val key = checkNotNull(vault.get("icu"))
         val receipt = "icu/${key.toByteArray().digest()}/$day"
         val previous = Json.parseToJsonElement(vault.get(receipt) ?: "{}").jsonObject
+        if (desired.isEmpty() && previous.isEmpty()) return Review(day,Update(buildJsonObject {},emptySet()),buildJsonObject {})
         val current = readDay(day,key)
         val plan = planNutrition(desired,current,previous)
-        return Review(day,plan,JsonObject(current.filterKeys { it in desired }))
+        val retained=previous.filter { (k,v) -> sameNumber(current[k],v) }
+        if(retained.size!=previous.size) vault.save(receipt,JsonObject(retained).toString())
+        return Review(day,plan,JsonObject(current.filterKeys { it in nutritionFields }))
     }
-    @Synchronized fun upload(review: Review): Update {
+    private fun upload(review: Review,verify:()->Unit): Update {
         val day = review.day
         val key = checkNotNull(vault.get("icu"))
         val url = "$root/wellness/$day"
@@ -121,10 +135,11 @@ class Providers(context: Context) : FoodLookup, WorkoutSource {
         val plan = review.recheck(current)
         val retained = previous.filter { (k,v) -> sameNumber(current[k],v) }
         val accepted = if (plan.patch.isEmpty()) emptyMap() else {
-            val result = Json.parseToJsonElement(request(url,auth(key),plan.patch,"PUT")).jsonObject
-            plan.patch.filter { (k,v) -> sameNumber(result[k],v) }
+            verify()
+            val result = Json.parseToJsonElement(intervalRequest(url,auth(key),plan.patch,"PUT")).jsonObject
+            plan.patch.filter { (k,v) -> sameField(result[k],v) }
         }
-        vault.save(receipt,JsonObject(retained+accepted).toString())
+        vault.save(receipt,JsonObject((retained+accepted).filterValues { it!=JsonNull }).toString())
         check(accepted.size == plan.patch.size)
         return plan
     }
@@ -135,9 +150,14 @@ class Providers(context: Context) : FoodLookup, WorkoutSource {
         check(Json.parseToJsonElement(request("$origin/health","Bearer $token")).jsonObject["ok"] == JsonPrimitive(true))
         vault.save("food","$origin\n$token")
     }
-    @Synchronized override fun search(query: String): List<FoodHit> {
+
+    override fun detail(query:String,id:Long):FoodHit {
+        val session=Json.parseToJsonElement(checkNotNull(vault.get("food"))).jsonObject
+        return mobile.detail(session,id,query,java.util.Locale.getDefault())
+    }
+    override fun search(query: String,page:Int): List<FoodHit> {
         val saved = checkNotNull(vault.get("food"))
-        if (saved.startsWith("{")) return mobile.search(Json.parseToJsonElement(saved).jsonObject,query,java.util.Locale.getDefault())
+        if (saved.startsWith("{")) return mobile.search(Json.parseToJsonElement(saved).jsonObject,query,java.util.Locale.getDefault(),page)
         val (origin,token) = saved.split('\n')
         val body = buildJsonObject { put("query",query) }
         return Json.parseToJsonElement(request("$origin/search","Bearer $token",body,"POST")).jsonArray

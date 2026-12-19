@@ -21,9 +21,28 @@ import com.journeyapps.barcodescanner.ScanOptions
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     var query by rememberSaveable { mutableStateOf("") }
-    val products = (catalog+d.changes).associateBy { it.id }.values.filterNot { it.compressed }.sortedByDescending { it.pinned }
-    val choices = if (tab == 2) history else products.map { "" to Item(it) }
-    val found = remember(choices,query) { choices.filter { it.second.snapshot.matches(query) } }
+    val products = remember(catalog,d.changes) {
+        (catalog+d.changes).associateBy { it.id }.values.filterNot { it.compressed }.sortedByDescending { it.pinned }
+    }
+    val choices = remember(products,history,tab) { if (tab == 2) history else products.map { "" to Item(it) } }
+    val index by key(choices) { produceState<ProductIndex?>(null,choices) {
+        value=null
+        value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ProductIndex(choices.map { it.second.snapshot }) }
+    } }
+    val found = remember(choices,query,index) {
+        if(query.isBlank()) choices else index?.find(query)?.mapNotNull { choices.getOrNull(it) }.orEmpty()
+    }
+    val search = rememberSearch(if(tab==1) api else null,query.trim())
+    var selected by remember(query,tab) { mutableStateOf<FoodHit?>(null) }
+    selected?.let { hit ->
+        FoodDetail(requireNotNull(api),query.trim(),hit,{ selected=null }) { result,portion ->
+            selected=null
+            val existing=products.firstOrNull {
+                it.name==result.name && it.base==result.base && it.nutrients==result.nutrients && it.codes.containsAll(result.codes)
+            }
+            edit(Item(existing ?: result,portion,d.meal),-1)
+        }
+    }
     val yesterday=LocalDate.parse(d.day).minusDays(1)
     val previous by produceState<List<Item>>(emptyList(),tab,d.day) {
         if (tab==2 && api!=null) value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -58,28 +77,16 @@ import com.journeyapps.barcodescanner.ScanOptions
         if (failed) Label(tr(R.string.scan_failed),Role.warning,12)
         if (settings.grouping==2) Chips(ctx.meals(settings)+tr(R.string.free),group) { change(d.copy(meal=it.takeIf { index -> index<4 })) }
         LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (tab == 1 && api != null && query.isNotBlank()) item("external") {
-                key(query) {
-                    Column {
-                        FoodSearch(api,query) { result ->
-                            val existing = products.firstOrNull {
-                                it.name == result.name && it.base == result.base && it.nutrients == result.nutrients &&
-                                    it.codes.containsAll(result.codes)
-                            }
-                            edit(Item(existing ?: result,meal = d.meal),-1)
-                        }
-                    }
-                }
-            }
+            if(search!=null && found.isNotEmpty()) item { Label(tr(R.string.local_food),Role.energy) }
             if (tab==2 && previous.isNotEmpty() && query.isBlank()) item {
                 Label(tr(R.string.yesterday)+" · $yesterday · "+ctx.localized(previous.total(0))+" kcal",Role.energy)
                 Action(tr(R.string.copy_all),Modifier.fillMaxWidth()) { change(d.copy(items=d.items+previous)) }
             }
             if (query.isNotBlank() && query.all(Char::isDigit) && found.size>1) item { Label(tr(R.string.choose_match),Role.warning) }
-            if (found.isEmpty()) item {
+            if (found.isEmpty() && search==null) item {
                 Label(if (query.isBlank()) ctx.getString(R.string.empty) else ctx.getString(R.string.no_results),Role.hint)
             }
-            if (found.isEmpty() && query.isNotBlank() && api!=null) item {
+            if (found.isEmpty() && query.isNotBlank() && api!=null && search==null) item {
                 Action(tr(R.string.create_food)) { prefill(query.trim()) }
             }
             itemsIndexed(found) { index,(date,item) ->
@@ -91,11 +98,18 @@ import com.journeyapps.barcodescanner.ScanOptions
                     Column(Modifier.weight(1f)) {
                         Label((if (item.snapshot.pinned) "★ " else "")+item.snapshot.name.ifBlank { ctx.getString(R.string.unknown) },Role.foodText,15,true)
                         Label(ctx.getString(R.string.energy_value, ctx.localized(listOf(item).total(0))),Role.hint,12)
+                        if(search!=null) Comparison(item.snapshot)
                         Label((1..3).joinToString(" / ") { ctx.localized(listOf(item).total(it)) },Role.hint,11)
                     }
                     Action("+ ${ctx.localized(item.portion.amount.raw())} ${ctx.unitName(item.portion.unit)}") {
                         select(item)
                     }
+                }
+            }
+            if (search!=null) {
+                remoteResults(search,{ selected=it })
+                if ((!search.busy || search.manual) && found.isEmpty() && search.rows.isEmpty() && index!=null) item {
+                    Action(tr(R.string.create_food)) { prefill(query.trim()) }
                 }
             }
         }

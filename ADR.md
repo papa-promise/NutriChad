@@ -47,3 +47,13 @@ A test account accepted a locally generated installation ID on AOSP 14. Cyrillic
 Direct mobile search now opens a proposed local food in the portion editor. A user can correct the food and confirm it for the local diary or save a card. Search lists and raw replies are not persisted. The confirmed name, serving, nutrients and optional barcode are part of the local food and archive. The private Platform proxy remains display-only under its storage rules. Applicability of separate storage permissions to the unofficial mobile interface has not been verified.
 
 Use the supplied gram weight first, then an unambiguous mass or volume label. Otherwise use one serving. Retain up to six decimal places and missing nutrients when calculating totals. Reuse an identical local card when possible.
+
+## 0.4.0 · Today-only nutrition synchronization
+
+The owner requested automatic and manual sync of today's totals. The local calendar date from Diary.today determines the destination. A network-constrained JobScheduler job reads current Room data on execution. No historical payload is queued. A manual request uses the same serialized provider. The API supports daily calories and three macronutrients. Hydration volume cannot be inferred from food volume. Do not write other wellness fields. A changed value is eligible for clearing only if the previous server receipt still matches it. Verify the date and local totals again before sending. A server edit after the last GET may still race a PUT.
+
+## 0.4.0 · Lookup, reporting and storage
+
+Debounce connected text search, keep scans immediate and provide a manual mode. Details can add gram-based portions, extra nutrients and an optional HTTPS thumbnail from a restricted host. External thumbnails stay in memory. The report queries the selected date interval in one join. Only recorded days with available values contribute to a metric's mean. A normalized search index and an invalidated catalog cache avoid repeated transliteration and full catalog decoding on day changes.
+
+Keep Room transactions for publication and fingerprint the private ZIP before preview and again before publication. This detects a replaced file. A separate generation switch is still outstanding. Preserve staging signature compatibility for alpha updates. Keep the independent distribution key outside the repository.

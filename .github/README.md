@@ -28,6 +28,10 @@ Install JDK 17, Android SDK Platform 35 and Build Tools 35.0.0. Set ANDROID_HOME
 
 Find the debug APK at `app/build/outputs/apk/debug/app-debug.apk`. Debug uses the separate app ID app.nutrichad.debug to isolate device tests. The staging variant uses release settings and a local debug signing key. Run device tests on a dedicated emulator with an empty diary.
 
+To include the synthetic five-year load test, add `-Pandroid.testInstrumentationRunnerArguments.load=true` to the connected test command. Read timings with `adb logcat -s NutriBenchmark:I`. The test measures Room reads and indexed local searches separately from rendering.
+
+The optional release signing directory is set via `NUTRICHAD_SIGNING_DIR`. It must contain a PKCS12 release.p12 with alias nutrichad and a private password file named password. A distribution APK signed with this key cannot update an installation signed with the staging key. Keep staging for in-place alpha upgrades.
+
 ## Goals and integrations
 
 Open **⋯** to enter daily targets for calories, protein, fat and carbohydrates. Enter macros in grams. Each goal is optional. Clear its field and save to disable it.
@@ -36,7 +40,11 @@ On the diary card, switch between **kcal / g** and **%**. Each percentage compar
 
 **Integrations** uses the day selected in the diary. Connect an Intervals.icu account with an API key from [Settings](https://intervals.icu/settings). Keys are encrypted with Android Keystore and excluded from backups. Loading completed activities is separate from sending nutrition. Choose a workout percentage in settings. The initial value is zero. Each completed activity gets a suggested adjustment that you can edit and confirm. Subsequent imports keep the confirmed amount, including zero.
 
-Choose **Review Wellness changes** to see proposed values, conflicts and incomplete fields. Sending requires a separate confirmation and a second check of remote values. NutriChad sends only complete daily totals, skips conflicting fields and leaves unrelated metrics untouched. A local receipt records previously written values. A concurrent change between reading and writing can still race the update. Disconnecting removes credentials and receipts. Imported activities remain in the diary.
+### Sync today with Intervals.icu
+
+After connecting, **Sync today** appears on the diary and in Integrations. It always reads the phone’s local date, including while you browse another day. Automatic sync is enabled by default. Turn it off under Integrations to use only the button. The app schedules a network job on launch, connection and after committed diary changes. Android may defer background work. On retry it reads today again and never backfills yesterday.
+
+Only complete daily nutrition totals are sent. The fields are kcalConsumed, protein, fatTotal and carbohydrates. Previously sent values that become incomplete are cleared if the server still has the last value written by NutriChad. A locked day or conflicting field is skipped. A second check limits concurrent edits, but a change can still race the final write. Disconnecting removes credentials and receipts. Imported activities remain in the diary. Workouts use the selected date and are independent of today’s nutrition upload.
 
 ### FatSecret search (experimental)
 
@@ -44,7 +52,7 @@ NutriChad is independent of FatSecret.
 
 In Integrations → FatSecret, select Direct and sign in with your own FatSecret credentials. If you have an existing installation ID from the mobile adapter, enter the 22-character fid from device.json. Otherwise the app generates a local ID that the service may reject. Login, food search and barcode lookup were tested with a live test account on Android 14. The unofficial API can change without notice. The [private HTTPS proxy](../proxy/README.md) remains available for Platform users.
 
-In Add → Search, enter a food name or scan a barcode, then tap Search FatSecret. In Direct mode, tap a result with nutrition data, review the serving and set the amount eaten. Choose Add to list → Done to save the food and diary entry locally. Save card stores just the food. Confirmed cards and entries are available offline and included in backups. The Platform proxy remains read-only. The password is used for login only. Disconnect clears the encrypted local session. The app does not synchronize your diary with FatSecret.
+In Add → Search, enter a food name or scan a barcode, then wait for results. Connected search sends text and scans automatically. Turn off automatic search in Integrations to send only by button. Local results come first. Open Details for available portions and nutrients. In Direct mode, tap a result with nutrition data, review the serving and set the amount eaten. Choose Add to list → Done to save the food and diary entry locally. Save card stores just the food. Confirmed cards and entries are available offline and included in backups. The Platform proxy remains read-only. The password is used for login only. Disconnect clears the encrypted local session. The app does not synchronize your diary with FatSecret.
 
 ## Offline tools
 
@@ -52,6 +60,6 @@ Tap a diary entry to change its amount, time or meal. Use **Meals** to set meal 
 
 **Workouts** on the diary screen lists the seven days ending on the selected date. Add a manual workout offline or tap **Load 7 days from Intervals.icu** after connecting. Connecting alone does not download activities. Link a manual record to its imported counterpart to avoid counting the adjustment twice.
 
-The weekly report includes extra nutrients. Sharing a day sends text or JSON to the app you choose. Storage tools can remove photos, days and unused foods. COMPACT replaces each selected day with one total. Back up first. Importing the original entries afterwards adds them alongside the totals because the IDs differ. This can double the totals.
+Statistics includes custom date ranges and presets for 7, 30, 90 and 365 days. The mean counts days with a known value for the selected nutrient. An asterisk flags incomplete data. Sharing a day sends text or JSON to the app you choose. Storage tools can remove photos, days and unused foods. COMPACT replaces each selected day with one total. Back up first. Importing the original entries afterwards adds them alongside the totals because the IDs differ. This can double the totals.
 
 See [architecture decisions](../ADR.md).

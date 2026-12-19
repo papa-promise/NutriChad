@@ -1,0 +1,62 @@
+package app.nutrichad
+
+import androidx.room.Room
+import androidx.test.platform.app.InstrumentationRegistry
+import java.time.*
+import kotlinx.serialization.json.*
+import org.junit.*
+import org.junit.Assert.*
+
+class TodayTest {
+    @Test fun localTodayWithRealRoomAndEncryptedReceipts() {
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val diary=Diary(Clock.fixed(Instant.parse("2026-03-01T22:30:00Z"),ZoneOffset.UTC),{ZoneId.of("Europe/Moscow")})
+        val db=Room.inMemoryDatabaseBuilder(ctx,Local::class.java).build()
+        var queued=0
+        val store=Store(db,ctx.cacheDir,diary) { queued++ }
+        val today=LocalDate.parse("2026-03-02")
+        var remote=buildJsonObject { put("id",today.toString());put("weight",74) }
+        val writes=mutableListOf<JsonObject>()
+        val api=Providers(ctx,"test.today") { url,_,patch,method ->
+            if(url.endsWith("/athlete/0")) """{"id":"test"}"""
+            else {
+                assertTrue(url.endsWith("/wellness/2026-03-02"))
+                if(method=="PUT") {
+                    writes+=requireNotNull(patch)
+                    remote=JsonObject(remote+patch)
+                }
+                remote.toString()
+            }
+        }
+        try {
+            api.disconnect("icu")
+            api.connect("test")
+            val food=Product("p","Example",Portion(100*SCALE,"г"),Nutrients(150*SCALE,10*SCALE,6*SCALE,14*SCALE))
+            store.confirm(diary.open(today.minusDays(1)).copy(items=listOf(Item(food)),changes=listOf(food)))
+            assertTrue(api.sync(store).patch.isEmpty())
+            val draft=diary.open(today).copy(items=listOf(Item(food,Portion(50*SCALE,"г"))))
+            store.confirm(draft)
+            assertEquals(2,queued)
+            api.sync(store)
+            assertEquals(nutritionFields.toSet(),writes.single().keys)
+            assertEquals(75,remote.getValue("kcalConsumed").jsonPrimitive.int)
+            api.sync(store)
+            assertEquals(1,writes.size)
+            val line=store.load(today.toString()).rows.single().second
+            store.edit(line,food.base,600,null)
+            remote=JsonObject(remote+("protein" to JsonPrimitive(33)))
+            assertEquals(setOf("protein"),api.sync(store).conflicts)
+            assertEquals(150,remote.getValue("kcalConsumed").jsonPrimitive.int)
+            store.undo(draft.id)
+            api.sync(store)
+            assertEquals(JsonNull,remote["kcalConsumed"])
+            assertEquals(JsonPrimitive(33),remote["protein"])
+            assertEquals(JsonPrimitive(74),remote["weight"])
+            assertEquals(4,queued)
+        } finally {
+            api.disconnect("icu")
+            ctx.deleteSharedPreferences("test.today")
+            db.close()
+        }
+    }
+}

@@ -67,6 +67,12 @@ class OfflineTest {
             assertTrue(runCatching { clean.publish(stale) {} }.isFailure)
             val edited = clean.snapshot()
             assertEquals(old.entries.drop(1),edited.entries.drop(1))
+            val preview = clean.inspect(file) {}
+            val original = file.readBytes()
+            file.appendBytes(byteArrayOf(1))
+            assertTrue(runCatching { clean.publish(preview) {} }.isFailure)
+            assertEquals(edited,clean.snapshot())
+            file.writeBytes(original)
             val plan = clean.inspect(file) {}
             assertTrue(runCatching { clean.publish(plan) { error("abort") } }.isFailure)
             assertEquals(edited,clean.snapshot())
@@ -93,6 +99,9 @@ class OfflineTest {
 class FlowTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     @Test fun caloriesDraftAndThemes() {
+        val app=rule.activity.application as NutriApp
+        val initial=app.store.load(app.store.diary.today().toString()).rows.map { it.second.item }
+        val expected=(initial.mapNotNull { it.value(0) }.sumOf { it } + 6000.toBigDecimal()).display()
         fun tap(s: String) = rule.onNodeWithText(s).performClick()
         tap(rule.activity.getString(R.string.add))
         tap(rule.activity.getString(R.string.new_food))
@@ -111,7 +120,7 @@ class FlowTest {
         rule.onNodeWithText(rule.activity.getString(R.string.selected_foods,12,rule.activity.localized("6000,0"))).assertExists()
         tap(rule.activity.getString(R.string.done))
         rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.getString(R.string.undo)).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText(rule.activity.localized("6000,0")).assertExists()
+        rule.onNodeWithText(rule.activity.localized(expected)).assertExists()
         tap("⋯")
         tap(rule.activity.getString(R.string.theme))
         tap("Gruvbox")

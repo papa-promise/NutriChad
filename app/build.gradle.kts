@@ -12,14 +12,24 @@ android {
         applicationId = "app.nutrichad"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.3.3"
+        versionCode = 10
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+    val keyDir = file(System.getenv("NUTRICHAD_SIGNING_DIR") ?: "${System.getProperty("user.home")}/.nutrichad-tools/signing")
+    if (keyDir.resolve("release.p12").isFile && keyDir.resolve("password").isFile) {
+        val signing = signingConfigs.create("distribution") {
+            storeFile = keyDir.resolve("release.p12")
+            storePassword = keyDir.resolve("password").readText().trim()
+            keyAlias = "nutrichad"
+            keyPassword = storePassword
+        }
+        buildTypes.getByName("release").signingConfig = signing
     }
     buildTypes {
         getByName("debug") { applicationIdSuffix = ".debug" }

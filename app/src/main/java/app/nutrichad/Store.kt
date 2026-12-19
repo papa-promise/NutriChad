@@ -39,11 +39,14 @@ data class PhotoInfo(val id: String, val size: Int)
     @Query("SELECT bytes FROM Media WHERE id=:id") fun image(id: String): ByteArray?
     @Query("SELECT id, length(bytes) AS size FROM Media") fun photos(): List<PhotoInfo>
     @Query("SELECT c.body FROM Card c LEFT JOIN Line l ON c.id=l.product LEFT JOIN GroupRow g ON g.id=l.batch GROUP BY c.id ORDER BY MAX(g.ms) DESC,c.search,c.id") fun cards(): List<String>
+    @Query("SELECT c.id FROM Card c LEFT JOIN Line l ON c.id=l.product LEFT JOIN GroupRow g ON g.id=l.batch GROUP BY c.id ORDER BY MAX(g.ms) DESC,c.search,c.id") fun cardOrder(): List<String>
     @Query("SELECT body FROM GroupRow ORDER BY ms,id") fun batches(): List<String>
     @Query("SELECT l.body FROM Line l JOIN GroupRow g ON l.batch=g.id ORDER BY g.ms,g.id,l.position") fun entries(): List<String>
     @Query("SELECT DISTINCT day FROM GroupRow") fun days(): List<String>
     @Query("""SELECT g.body AS time,l.body AS body FROM GroupRow g JOIN Line l ON l.batch=g.id
         WHERE g.day=:day ORDER BY g.ms DESC,g.id,l.position""") fun day(day: String): List<Row>
+    @Query("""SELECT g.day AS time,l.body AS body FROM GroupRow g JOIN Line l ON l.batch=g.id
+        WHERE g.day BETWEEN :start AND :end ORDER BY g.day DESC""") fun range(start:String,end:String):List<Row>
     @Query("SELECT id FROM Line WHERE batch=:id") fun members(id: String): List<String>
     @Query("DELETE FROM GroupRow WHERE id=:id") fun undo(id: String): Int
     @Query("SELECT EXISTS(SELECT 1 FROM Card) OR EXISTS(SELECT 1 FROM Media) OR EXISTS(SELECT 1 FROM GroupRow)")
@@ -55,12 +58,14 @@ abstract class Local : RoomDatabase() { abstract fun queries(): Queries }
 data class ViewData(val products: List<Product> = emptyList(), val rows: List<Pair<Batch,Entry>> = emptyList(),
     val days: List<String> = emptyList(), val settings: Settings = Settings())
 @Serializable data class Event(val ms: Long,val action: String,val duration: Long=0,val error: String?=null,val id: String="")
-data class Plan(val file: File,val before: Archive,val added: Int,val overlaps: Int,val products: Int,
+data class Plan(val file: File,val fingerprint:String,val before: Archive,val added: Int,val overlaps: Int,val products: Int,
     val missing: Int,val blocked: Int,val deleted: Int)
-class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) {
+class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), private val changed:()->Unit = {}) {
     private val q = db.queries()
     private fun settings() = q.settings()?.let { Json.decodeFromString<Settings>(it) } ?: Settings()
-    private fun products() = q.cards().map { Json.decodeFromString<Product>(it) }
+    private var catalogCache: List<Product>? = null
+    private fun products():List<Product> = catalogCache ?: q.cards().map { Json.decodeFromString<Product>(it) }
+        .also { if (!db.inTransaction()) catalogCache=it }
     @Synchronized fun history(): List<Pair<String,Item>> {
         val dates=q.batches().map { Json.decodeFromString<Batch>(it) }.associate { it.id to it.diaryDay }
         return q.entries().asReversed().map {
@@ -68,9 +73,20 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
             dates.getValue(entry.batchId) to entry.item
         }.sortedByDescending { it.first }
     }
-    @Synchronized fun load(day: String) = ViewData(products(),q.day(day).map {
-        Json.decodeFromString<Batch>(it.time) to Json.decodeFromString<Entry>(it.body)
-    }.sortedByDescending { it.time().toInstant() },q.days(),settings())
+    @Synchronized fun range(start:String,end:String) = q.range(start,end).groupBy({it.time},{Json.decodeFromString<Entry>(it.body).item})
+    @Synchronized fun totals(date:java.time.LocalDate) = nutrition(q.day(date.toString()).map {
+        Json.decodeFromString<Entry>(it.body).item
+    })
+    @Synchronized fun load(day: String): ViewData {
+        val batches=mutableMapOf<String,Batch>()
+        val rows=q.day(day).map { row ->
+            batches.getOrPut(row.time) { Json.decodeFromString<Batch>(row.time) } to Json.decodeFromString<Entry>(row.body)
+        }
+        // SQL already orders batches by timestamp and lines by position.
+        val sorted=if(rows.none { it.second.editedIso!=null }) rows
+            else rows.sortedByDescending { it.time().toInstant() }
+        return ViewData(products(),sorted,q.days(),settings())
+    }
     fun temp(id: String): File {
         require(id.matches(Regex("[0-9a-f]{64}")))
         return File(cache,"preview-$id")
@@ -83,8 +99,9 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
     @Synchronized fun confirm(d: Draft) {
         val started = System.nanoTime()
         val (batch,lines) = diary.confirm(d)
+        val catalog = products().associateBy { it.id }.toMutableMap()
+        var updated:List<Product>?=null
         db.runInTransaction {
-            val catalog = products().associateBy { it.id }.toMutableMap()
             val last = d.items.associateBy { it.snapshot.id }
             d.changes.filter { it.id in last }.forEach { catalog[it.id] = it }
             val cards = last.map { (id,item) -> catalog.getValue(id).copy(last = item.portion) }
@@ -98,17 +115,23 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
             cards.forEach { put(it) }
             put(batch)
             lines.forEach { put(it) }
+            cards.forEach { catalog[it.id]=it }
+            updated=q.cardOrder().map { catalog.getValue(it) }
             log("add",started)
         }
+        catalogCache=updated
+        changed()
     }
     @Synchronized fun undo(id: String) {
         val started = System.nanoTime()
         db.runInTransaction {
             val removed = q.members(id)
+            catalogCache=null
             check(q.undo(id) == 1)
             apply(settings().let { it.copy(removed = it.removed + removed.map { key -> "entry/$key" }) })
             log("undo",started)
         }
+        changed()
     }
     @Synchronized fun apply(s: Settings) = q.pref(Preference(1,Json.encodeToString(s)))
     @Synchronized fun displayMode(percent: Boolean) = settings().copy(showPercent = percent).also { apply(it) }
@@ -120,6 +143,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
     @Synchronized fun saveProduct(p: Product) {
         val started = System.nanoTime()
         Item(p).validate()
+        catalogCache=null
         db.runInTransaction {
             p.photoId?.let { id ->
                 if (q.image(id) == null) {
@@ -136,6 +160,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
     @Synchronized fun snapshot() = Archive(1,SCALE,products(),q.batches().map { Json.decodeFromString<Batch>(it) },
         q.entries().map { Json.decodeFromString<Entry>(it) }, q.photos().map { Photo(it.id,it.size) },settings())
     private fun replace(a: Archive) {
+        catalogCache=null
         a.checkData()
         q.clearGroups()
         q.clearCards()
@@ -153,6 +178,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
             if (next != current) replace(next)
             log(action,started)
         }
+        changed()
     }
     @Synchronized fun changeSettings(transform: (Settings) -> Settings) {
         db.runInTransaction { apply(transform(settings())) }
@@ -172,6 +198,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
             check(q.updateLine(entry.id,Json.encodeToString(next)) == 1)
             log("edit",started)
         }
+        changed()
     }
     @Synchronized fun events(): List<Event> {
         val cutoff = diary.clock.millis()-settings().retention*86400000L
@@ -190,8 +217,21 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
         Transfer.write(file,snapshot()) { requireNotNull(q.image(it)) }
         log("export",started)
     }
+    private fun fingerprint(file:File):String {
+        val digest=java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val bytes=ByteArray(65536)
+            while(true) {
+                val n=input.read(bytes)
+                if(n<0) break
+                digest.update(bytes,0,n)
+            }
+        }
+        return android.util.Base64.encodeToString(digest.digest(),android.util.Base64.NO_WRAP)
+    }
     @Synchronized fun inspect(file: File,validate: (String) -> Unit): Plan {
         val before = snapshot()
+        val hash=fingerprint(file)
         val result = Transfer.read(file,before.photos)
         val a = result.data
         a.settings.themes.forEach(validate)
@@ -200,7 +240,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
         val merged = before.combine(a)
         merged.checkData()
         val kept = merged.entries.map { it.id }.toSet()
-        return Plan(file,before,a.entries.count { it.id !in ids && it.id in kept },
+        return Plan(file,hash,before,a.entries.count { it.id !in ids && it.id in kept },
             a.entries.count { it.id in ids && it.id in kept },a.products.count { it.id in cards },
             result.missing,a.entries.count { it.id !in kept },ids.count { it !in kept })
     }
@@ -210,6 +250,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
     }
     @Synchronized fun publish(plan: Plan,commit: () -> Unit): Int {
         val started = System.nanoTime()
+        check(fingerprint(plan.file)==plan.fingerprint)
         var missing = 0
         db.runInTransaction {
             val before = snapshot()
@@ -222,6 +263,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
             log(if (missing == 0) "import" else "import_missing",started)
             commit()
         }
+        changed()
         return missing
     }
 }
@@ -238,5 +280,5 @@ class NutriApp : android.app.Application() {
         }.start()
     }
     val providers by lazy { Providers(this) }
-    val store by lazy { Store(Room.databaseBuilder(this,Local::class.java,"diary.db").build(),cacheDir) }
+    val store by lazy { Store(Room.databaseBuilder(this,Local::class.java,"diary.db").build(),cacheDir) { scheduleToday() } }
 }

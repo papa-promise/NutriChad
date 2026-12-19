@@ -83,4 +83,22 @@ class FatSecretTest {
         assertEquals(Portion(number("250"),"мл"),products[1].base)
         assertEquals(Portion(SCALE,"порц."),products[2].base)
     }
+
+    @Test fun pageAndDetailedServings() {
+        val client=FatSecret(details={ id,_ ->
+            assertEquals(31L,id)
+            """<recipe><id>31</id><title>Fruit</title><fiberPerPortion>3.2</fiberPerPortion>
+            <gramsPerPortion>100</gramsPerPortion><energyPerPortion>50</energyPerPortion>
+            <recipeportion><description>slice</description><gramWeight>17.00</gramWeight></recipeportion>
+            <recipeportion><description>large</description><gramWeight>175.00</gramWeight></recipeportion></recipe>"""
+        }) { _,_,body ->
+            assertEquals(1,body["PageNumber"]!!.jsonPrimitive.int)
+            Json.parseToJsonElement("""{"recipes":[{"id":31,"title":"Fruit","energyPerPortion":50}]}""")
+        }
+        val session=buildJsonObject {}
+        val hit=client.search(session,"fruit",Locale.US,1).single()
+        val food=client.detail(session,hit.remoteId!!,"fruit",Locale.US)
+        assertEquals(listOf(number("17"),number("175")),food.options.map { it.grams })
+        assertEquals(number("3.2"),food.product!!.nutrients.extras[5])
+    }
 }

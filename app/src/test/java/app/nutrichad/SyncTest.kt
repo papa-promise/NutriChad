@@ -60,4 +60,45 @@ class SyncTest {
         assertEquals(setOf("protein","fatTotal","kcalConsumed"),changed.conflicts)
         assertEquals(setOf("protein","kcalConsumed"),review.recheck(old).patch.keys)
     }
+
+    @Test fun onlyLocalTodayIsSentAndMidnightCancelsWrite() {
+        val today=LocalDate.parse("2026-12-20")
+        val totals=buildJsonObject { put("kcalConsumed",321);put("protein",12);put("carbohydrates",14);put("fatTotal",24) }
+        var date=today
+        var sent=0
+        fun sync(rollover:Boolean) = syncToday({ date },{ d -> assertEquals(today,d); totals },
+            { d,body -> Review(d,Update(body,emptySet()),buildJsonObject {}) }) { plan,verify ->
+            if(rollover) date=date.plusDays(1)
+            verify()
+            sent++
+            plan.update
+        }
+        assertEquals(nutritionFields.toSet(),sync(false).patch.keys)
+        assertTrue(runCatching { sync(true) }.isFailure)
+        assertEquals(1,sent)
+    }
+
+    @Test fun staleTotalsAreClearedOnlyWhenStillOurs() {
+        val previous=Json.parseToJsonElement("""{"protein":10,"fatTotal":8,"weight":70}""").jsonObject
+        val remote=Json.parseToJsonElement("""{"protein":10,"fatTotal":15,"weight":70}""").jsonObject
+        val update=planNutrition(buildJsonObject {},remote,previous)
+        assertEquals(buildJsonObject { put("protein",JsonNull) },update.patch)
+        val review=Review(LocalDate.parse("2026-01-03"),update,remote)
+        assertEquals(update,review.recheck(remote))
+        assertTrue(review.recheck(buildJsonObject { put("protein",22) }).patch.isEmpty())
+        assertTrue(review.recheck(buildJsonObject {}).patch.isEmpty())
+    }
+
+    @Test fun concurrentEditPreventsOldTotalsBeingSent() {
+        var kcal=123
+        val result=runCatching {
+            syncToday({ LocalDate.parse("2026-01-03") },{ buildJsonObject { put("kcalConsumed",kcal) } },
+                { d,body -> Review(d,Update(body,emptySet()),buildJsonObject {}) }) { plan,verify ->
+                kcal=321
+                verify()
+                plan.update
+            }
+        }
+        assertEquals("day_changed",result.exceptionOrNull()?.message)
+    }
 }

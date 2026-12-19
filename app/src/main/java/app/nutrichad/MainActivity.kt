@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val store = (application as NutriApp).store
+        (application as NutriApp).scheduleToday()
         val files = Files(contentResolver,store)
         fun asset(name: String) = assets.open("$name.json").bufferedReader().use { it.readText() }
         val themes = Themes(asset("AMOLED"),asset("Gruvbox"))
@@ -262,7 +263,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         },{ mode ->
                             val updated=data.settings.copy(grouping=mode)
                             work({ store.apply(updated) }) { data=data.copy(settings=updated) }
-                        },{ entry -> s=s.copy(page="entry",id=entry.id) }) { item,quick ->
+                        },{ entry -> s=s.copy(page="entry",id=entry.id) },sync=api.connected("icu")) { item,quick ->
                         val p = data.products.firstOrNull { it.id == item.snapshot.id }
                         if (!quick || (p != null && p.revision != item.snapshot.revision)) repeat = item
                         else commit(diary.open(day).copy(items = listOf(item)))
@@ -318,7 +319,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
 @Composable fun Day(day: LocalDate, data: ViewData, undoId: String?, pick: (LocalDate) -> Unit,
                     settings: () -> Unit, calendar: () -> Unit, add: () -> Unit,
                     undo: (String) -> Unit, toggle: (Boolean) -> Unit,
-                    navigate: (String) -> Unit, mode: (Int) -> Unit, edit: (Entry) -> Unit, use: (Item,Boolean) -> Unit) {
+                    navigate: (String) -> Unit, mode: (Int) -> Unit, edit: (Entry) -> Unit, sync:Boolean=false, use: (Item,Boolean) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth().background(colors[Role.headerBg]),verticalAlignment = Alignment.CenterVertically,
@@ -335,12 +336,17 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             }) { _,dx -> distance+=dx }
         }) { Week(day,data.days,pick) }
         val rows = data.rows
+        val cards=remember(data.products) {
+            val available=data.products.asSequence().filterNot { it.compressed }
+            (available.filter { it.pinned } + available.filterNot { it.pinned }).take(12).toList()
+        }
         LazyColumn(Modifier.weight(1f)) {
             item { Summary(remember(rows) { rows.map { it.second.item } },data.settings,day.toString(),toggle) }
+            if(sync) item { TodaySync() }
             val workouts = data.settings.workouts.filter { it.date == day.toString() }
             item {
-                Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-                    listOf("workouts" to R.string.workouts,"search" to R.string.search,"report" to R.string.report,
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+                    listOf("workouts" to R.string.workouts,"search" to R.string.search,"report" to R.string.stats_title,
                         "schedule" to R.string.groups).forEach { (page,label) ->
                         Label(tr(label),if (page=="workouts") Role.workout else Role.active,12,true,
                             Modifier.clickable { navigate(page) }.padding(vertical=8.dp))
@@ -374,7 +380,6 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     FoodRow(row.second.item,time,"+",{ edit(row.second) },{ use(row.second.item,true) })
                 }
             }
-            val cards=data.products.filterNot { it.compressed }.sortedWith(compareByDescending<Product> { it.pinned }).take(12)
             if (cards.isNotEmpty()) item {
                 Label(tr(R.string.fast),Role.headerText,15,true,Modifier.padding(vertical=6.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {

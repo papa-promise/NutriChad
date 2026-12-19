@@ -6,7 +6,19 @@ import kotlinx.serialization.json.*
 
 internal fun isGtin(text: String) = text.length in listOf(8,12,13,14) && text.all { it in '0'..'9' }
 
-data class FoodHit(val label: String, val product: Product? = null)
+data class ServingOption(val title:String,val grams:Long)
+data class FoodHit(val label: String, val product: Product? = null,val remoteId:Long?=null,
+    val options:List<ServingOption> = emptyList(),val image:String?=null,val detailed:Boolean=false)
+
+fun Product.comparison():String? {
+    val unit=when {
+        factor("г",base.unit)!=null -> "г"
+        factor("мл",base.unit)!=null -> "мл"
+        else -> return null
+    }
+    val sample=Item(this,Portion(100*SCALE,unit,requireNotNull(factor(unit,base.unit))))
+    return (0..3).joinToString(" / ") { listOf(sample).total(it) }
+}
 
 private fun servingBase(grams: Long?, description: String?): Portion {
     if (grams != null && grams > 0) return Portion(grams,"г")
@@ -51,14 +63,30 @@ internal class FatSecret(
         }
     }
 
-    fun search(session: JsonObject,query: String,locale: Locale): List<FoodHit> {
-        val text = query.trim()
-        require(text.length in 1..256)
+    private fun headers(session:JsonObject,text:String,locale:Locale):Map<String,String> {
         val market = if (text.any { it in 'А'..'я' || it == 'ё' || it == 'Ё' }) Locale.forLanguageTag("ru-RU") else locale
-        val headers = base + session.mapValues { it.value.jsonPrimitive.content } + mapOf(
+        return base + session.mapValues { it.value.jsonPrimitive.content } + mapOf(
             "Authorization" to "FatSecret",
             "fs_language_locale" to market.language.ifEmpty { "en" },
             "fs_market_locale" to market.country.ifEmpty { if (market.language == "ru") "RU" else "US" })
+    }
+    fun detail(session:JsonObject,id:Long,query:String,locale:Locale): FoodHit {
+        require(id>0)
+        val xml=recipeXml(details(id,headers(session,query,locale)))
+        val options=xml["options"]!!.jsonArray.mapNotNull {
+            val row=it.jsonObject
+            val weight=runCatching { number(row.getValue("gramWeight").jsonPrimitive.content) }.getOrNull() ?: return@mapNotNull null
+            val name=row["description"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            if(weight>0) ServingOption(name.take(100),weight) else null
+        }.distinct()
+        val food=foodRows(xml).withCode(query).first()
+        check(food.remoteId==null || food.remoteId==id)
+        return food.copy(options=options,detailed=true,image=xml["photoUrl"]?.jsonPrimitive?.content)
+    }
+    fun search(session: JsonObject,query: String,locale: Locale,page:Int=0): List<FoodHit> {
+        val text=query.trim()
+        require(text.length in 1..256 && page>=0)
+        val headers=headers(session,text,locale)
         val result = if (isGtin(text)) {
             post("barcode-verification/v1/scan",headers,buildJsonObject {
                 put("barcode",text)
@@ -66,7 +94,7 @@ internal class FatSecret(
             })
         } else post("food/v1/search",headers,buildJsonObject {
             put("SearchExpression",text)
-            put("PageNumber",0)
+            put("PageNumber",page)
             put("PageSize",20)
         })
         if (isGtin(text) && result is JsonObject && "foodId" in result) {
@@ -74,7 +102,7 @@ internal class FatSecret(
             val id = result.getValue("foodId").jsonPrimitive
             if (id == JsonNull || id.long == 0L) return emptyList()
             require(id.long > 0)
-            return foodRows(recipeXml(details(id.long,headers))).withCode(text)
+            return listOf(detail(session,id.long,text,locale))
         }
         return foodRows(result).take(20).withCode(text)
     }
@@ -112,13 +140,17 @@ private fun foodRows(node: JsonElement,depth: Int = 0): List<FoodHit> {
             display("proteinperportion","protein")?.let { "P $it" },
             display("fatperportion","fat")?.let { "F $it" },
             display("carbohydrateperportion","carbohydrate","carbs")?.let { "C $it" })
+        val extras=mapOf(4 to "alcohol",5 to "fiber",6 to "sugar",7 to "salt",8 to "sodium",
+            9 to "saturatedfat",11 to "potassium",12 to "calcium",13 to "magnesium",14 to "iron",
+            15 to "vitamind",16 to "vitaminc",17 to "vitaminb12",18 to "caffeine")
+            .mapNotNull { (index,key) -> value(key+"perportion")?.let { index to it } }.toMap()
         val nutrients = Nutrients(value("energyperportion","calories","kcal"),value("proteinperportion","protein"),
-            value("fatperportion","fat"),value("carbohydrateperportion","carbohydrate","carbs"))
+            value("fatperportion","fat"),value("carbohydrateperportion","carbohydrate","carbs"),extras)
         val base = servingBase(value("gramsperportion"),portion)
         val title = listOfNotNull(name,field("brandname","brand") ?: metadata["mname"],
             portion.takeIf { base.unit == "порц." }).joinToString(" · ").take(180)
         val product = if (nutrients.values().all { it == null }) null else Product("",title,base,nutrients)
-        return listOf(FoodHit(details.joinToString(" · ").take(500),product))
+        return listOf(FoodHit(details.joinToString(" · ").take(500),product,field("id","foodid","recipeid")?.toLongOrNull()))
     }
     for (key in listOf("foods","food","results","items","recipes","recipe","data","result","searchresults")) {
         val child = fields[key] ?: continue
@@ -136,11 +168,31 @@ private fun recipeXml(xml: String): JsonObject {
     val root = parser.parse(org.xml.sax.InputSource(xml.reader())).documentElement
     require(root.tagName == "recipe")
     return buildJsonObject {
+        val options=mutableListOf<JsonObject>()
         val children = root.childNodes
         for (i in 0 until children.length) {
             val child = children.item(i)
+            if (child.nodeName=="recipeportion") {
+                val parts=child.childNodes
+                options+=buildJsonObject {
+                    for (j in 0 until parts.length) {
+                        val part=parts.item(j)
+                        if (part.nodeName in listOf("description","gramWeight")) put(part.nodeName,part.textContent.trim())
+                    }
+                }
+            }
             if (child.nodeType == org.w3c.dom.Node.ELEMENT_NODE && child.childNodes.length == 1)
                 put(child.nodeName,child.textContent)
+        }
+        put("options",JsonArray(options))
+        val all=root.getElementsByTagName("*")
+        for(i in 0 until all.length) {
+            val el=all.item(i)
+            if(el.nodeName.lowercase() in listOf("imageurl","thumbnailurl","image","photo","url") &&
+                el.textContent.trim().startsWith("https://")) {
+                put("photoUrl",el.textContent.trim())
+                break
+            }
         }
     }
 }

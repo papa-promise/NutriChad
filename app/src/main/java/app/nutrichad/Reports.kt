@@ -63,32 +63,81 @@ fun shareDay(ctx: Context,day: LocalDate,data: ViewData,json: Boolean) {
 
 @Composable fun Report(day: LocalDate,data: ViewData,store: Store,back: () -> Unit,pick: (LocalDate) -> Unit) {
     val ctx=LocalContext.current
-    val week by produceState<Map<LocalDate,List<Item>>>(emptyMap(),day) {
-        value=withContext(Dispatchers.IO) { (6 downTo 0).associate { n ->
-            val d=day.minusDays(n.toLong())
-            d to store.load(d.toString()).rows.map { it.second.item }
-        } }
+    var from by rememberSaveable(day) { mutableStateOf(day.minusDays(6).toString()) }
+    var to by rememberSaveable(day) { mutableStateOf(day.toString()) }
+    var metric by rememberSaveable { mutableIntStateOf(0) }
+    val start=runCatching { LocalDate.parse(from) }.getOrNull()
+    val end=runCatching { LocalDate.parse(to) }.getOrNull()
+    val valid=start!=null && end!=null && start<=end && from.length==10 && to.length==10
+    val fields=listOf(tr(R.string.kcal),tr(R.string.protein_g),tr(R.string.fat_g),tr(R.string.carbs_g))+ctx.resources.getStringArray(R.array.extra_names)
+    val role=listOf(Role.energy,Role.protein,Role.fat,Role.carbs).getOrElse(metric) { Role.active }
+    val color=colors[role]
+    val result by produceState<Map<String,List<Item>>?>(null,from,to) {
+        value=null
+        if(valid) {
+            delay(180)
+            value=withContext(Dispatchers.IO) { store.range(from,to) }
+        }
     }
-    val max=week.values.maxOfOrNull { rows -> rows.mapNotNull { it.value(0) }.sumOf { it } }?.toFloat()?.coerceAtLeast(1f) ?: 1f
-    Panel(tr(R.string.report),back) {
-        week.forEach { (d,items) ->
-            Column(Modifier.fillMaxWidth().clickable { pick(d) }.padding(vertical=5.dp)) {
-                Label(d.label("EEE dd.MM")+"     "+ctx.localized(items.total(0))+" kcal",if (day==d) Role.energy else Role.text)
-                LinearProgressIndicator(progress={ items.mapNotNull { it.value(0) }.sumOf { it }.toFloat()/max },
-                    modifier=Modifier.fillMaxWidth(),color=colors[Role.energy],trackColor=colors[Role.track])
+    val days=result.orEmpty()
+    val stats=remember(days,metric) { days.mapValues { (_,items) ->
+        val known=items.mapNotNull { it.value(metric) }
+        val sum=if(known.isEmpty()) null else known.sumOf { it }
+        sum to (items.size!=known.size || items.any { metric in it.snapshot.partial })
+    } }
+    val values=stats.values.mapNotNull { it.first }
+    val max=values.maxOrNull()?.toFloat()?.coerceAtLeast(1f) ?: 1f
+    LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+        item { Action("‹  "+tr(R.string.stats_title),Modifier.fillMaxWidth(),click=back) }
+        item {
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                Field(tr(R.string.from_date),from,Modifier.weight(1f)) { from=it.take(10) }
+                Field(tr(R.string.to_date),to,Modifier.weight(1f)) { to=it.take(10) }
+            }
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                listOf(7,30,90,365).forEach { n ->
+                    Action(n.toString(),Modifier.weight(1f),from==day.minusDays(n-1L).toString() && to==day.toString()) {
+                        from=day.minusDays(n-1L).toString(); to=day.toString()
+                    }
+                }
+            }
+            Chips(fields,metric) { metric=it }
+            when {
+                !valid -> Label(tr(R.string.empty_range),Role.warning)
+                result==null -> LinearProgressIndicator()
+                days.isEmpty() -> Label(tr(R.string.empty_range),Role.warning)
+                else -> {
+                    Label(tr(R.string.logged_days)+" · "+days.size,Role.hint)
+                    if(values.isNotEmpty()) {
+                        val sum=values.sumOf { it }
+                        val partial=stats.values.any { it.second }
+                        val suffix=if(partial) "*" else ""
+                        Label(tr(R.string.range_sum)+" · "+ctx.localized(sum.display())+suffix,role,17,true)
+                        val avg=sum.divide(values.size.toBigDecimal(),1,java.math.RoundingMode.HALF_UP)
+                        Label(tr(R.string.mean_day)+" · "+ctx.localized(avg.display())+suffix+" ("+values.size+")")
+                        if(partial) Label(tr(R.string.partial),Role.warning,12)
+                    } else Label(tr(R.string.incomplete),Role.hint)
+                }
             }
         }
-        val items=data.rows.map { it.second.item }
-        Label(day.toString(),Role.headerText,17,true)
-        val fields=listOf(tr(R.string.kcal),tr(R.string.protein_g),tr(R.string.fat_g),tr(R.string.carbs_g))+ctx.resources.getStringArray(R.array.extra_names)
-        fields.forEachIndexed { i,label ->
-            if (i<4 || items.any { it.value(i)!=null }) Label("$label · "+ctx.localized(items.total(i)))
+        items(stats.entries.toList(),key={it.key}) { (date,row) ->
+            Column(Modifier.fillMaxWidth().clickable { pick(LocalDate.parse(date)) }.padding(vertical=4.dp)) {
+                Label(date+"     "+(row.first?.let { ctx.localized(it.display())+if(row.second) "*" else "" } ?: "—"),Role.text)
+                LinearProgressIndicator(progress={ (row.first?.toFloat() ?: 0f)/max },
+                    modifier=Modifier.fillMaxWidth(),color=color,trackColor=colors[Role.track])
+            }
         }
-        if (fields.indices.any { items.total(it).endsWith("*") }) Label(tr(R.string.partial),Role.warning,12)
-        Label(tr(R.string.share),Role.headerText,16,true)
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            Action(tr(R.string.text_day),Modifier.weight(1f)) { shareDay(ctx,day,data,false) }
-            Action("JSON",Modifier.weight(1f)) { shareDay(ctx,day,data,true) }
+        item {
+            val items=data.rows.map { it.second.item }
+            Label(day.toString(),Role.headerText,17,true)
+            fields.forEachIndexed { i,label ->
+                if(i<4 || items.any { it.value(i)!=null }) Label("$label · "+ctx.localized(items.total(i)))
+            }
+            Label(tr(R.string.share),Role.headerText,16,true)
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                Action(tr(R.string.text_day),Modifier.weight(1f)) { shareDay(ctx,day,data,false) }
+                Action("JSON",Modifier.weight(1f)) { shareDay(ctx,day,data,true) }
+            }
         }
     }
 }

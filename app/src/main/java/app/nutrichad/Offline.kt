@@ -43,13 +43,27 @@ private fun String.latin() = lowercase().replace('й','y').key().map { ch ->
     translit.getOrNull("абвгдежзийклмнопрстуфхцчшщъыьэюя".indexOf(ch)) ?: ch.toString()
 }.joinToString("").replace("_","")
 private fun String.swap() = lowercase().map { keys.getOrNull(rus.indexOf(it)) ?: rus.getOrNull(keys.indexOf(it)) ?: it }.joinToString("")
+private fun terms(text: String) = text.split(Regex("""\s+""")).map { token ->
+    listOf(token.latin(),token.swap().latin()).filter { it.isNotBlank() }.distinct()
+}
+private fun matchesTerms(text: String, words: List<List<String>>) = words.all { options -> options.any { it in text } }
 fun Product.matches(query: String): Boolean {
-    val q = query.trim()
-    if (q.isEmpty()) return true
-    if (q.all(Char::isDigit)) return q in codes
-    val text = name.latin()
-    return q.split(Regex("\\s+")).all { token ->
-        listOf(token,token.swap()).any { it.latin().let { part -> part.isNotBlank() && part in text } }
+    val q=query.trim()
+    return when {
+        q.isEmpty() -> true
+        q.all(Char::isDigit) -> q in codes
+        else -> matchesTerms(name.latin(),terms(q))
+    }
+}
+class ProductIndex(private val products: List<Product>) {
+    private val names=products.map { it.name.latin() }
+    private val codes=products.flatMapIndexed { i,p -> p.codes.map { it to i } }.groupBy({it.first},{it.second})
+    fun find(query:String):List<Int> {
+        val q=query.trim()
+        if(q.isEmpty()) return products.indices.toList()
+        if(q.all(Char::isDigit)) return codes[q].orEmpty()
+        val words=terms(q)
+        return names.indices.filter { matchesTerms(names[it],words) }
     }
 }
 

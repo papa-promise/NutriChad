@@ -56,11 +56,20 @@ import kotlinx.coroutines.*
     var secret by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     val ready = api.connected(code)
+    if(food && ready) {
+        val prefs=context.getSharedPreferences("lookup",android.content.Context.MODE_PRIVATE)
+        var auto by remember { mutableStateOf(prefs.getBoolean("auto",true)) }
+        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+            Label(stringResource(R.string.auto_food),Role.text,14,false,Modifier.weight(1f))
+            Switch(auto,{ auto=it; prefs.edit().putBoolean("auto",it).apply() })
+        }
+        if(auto) Label(stringResource(R.string.search_notice),Role.hint,12)
+    }
     Label(if (food) "FatSecret" else "Intervals.icu",Role.headerText,20,true)
     if (ready) {
         Label(stringResource(R.string.connected),Role.energy)
         Action(stringResource(R.string.disconnect)) {
-            run { api.disconnect(code); "" }
+            run { api.disconnect(code); if(!food) (context.applicationContext as NutriApp).scheduleToday(); "" }
         }
     } else {
         if (food) Chips(listOf(stringResource(R.string.fs_direct),"HTTPS Proxy"),mode) {
@@ -81,7 +90,7 @@ import kotlinx.coroutines.*
             val origin = if (direct) url.trim() else url.trim().trimEnd('/')
             secret = ""
             run {
-                if (direct) api.connectMobile(origin,value,fid) else if (food) api.connectFood(origin,value) else api.connect(value)
+                if (direct) api.connectMobile(origin,value,fid) else if (food) api.connectFood(origin,value) else { api.connect(value); (context.applicationContext as NutriApp).scheduleToday() }
                 context.getString(R.string.connected)
             }
         }
@@ -94,8 +103,6 @@ import kotlinx.coroutines.*
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    var review by remember { mutableStateOf<Review?>(null) }
-    val desired = remember(data) { nutrition(data.rows.map { it.second.item }) }
     fun run(block: () -> String) {
         if (busy) return
         busy = true
@@ -122,20 +129,7 @@ import kotlinx.coroutines.*
                         ctx.getString(R.string.loaded,rows.size)
                     }
                 }
-                Action(stringResource(R.string.send_day),Modifier.fillMaxWidth()) {
-                    if (desired.isEmpty()) status = ctx.getString(R.string.no_totals)
-                    else if (!busy) {
-                        busy = true
-                        scope.launch {
-                            try {
-                                review = withContext(Dispatchers.IO) { api.review(day,desired) }
-                                status = ""
-                            } catch (e: Exception) {
-                                status = ctx.getString(R.string.provider_error)
-                            } finally { busy = false }
-                        }
-                    }
-                }
+                TodaySync(settings=true)
             }
             data.settings.workouts.filter { it.date == day.toString() }.forEach { w ->
                 key(w.id) {
@@ -155,65 +149,5 @@ import kotlinx.coroutines.*
             HorizontalDivider(color = colors[Role.divider])
             key(busy) { Connection(api,true,::run) }
         }
-    }
-    val check = review
-    if (check != null) AlertDialog(onDismissRequest = { review = null },
-        title = { Text(stringResource(R.string.send_day)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val fields = mapOf("kcalConsumed" to R.string.kcal,"protein" to R.string.protein_g,
-                    "fatTotal" to R.string.fat_g,"carbohydrates" to R.string.carbs_g)
-                Text(if (check.update.patch.isEmpty()) stringResource(R.string.no_updates)
-                     else stringResource(R.string.send_details,day.toString()))
-                fields.forEach { (name,label) ->
-                    val value = check.update.patch[name]
-                    val description = when {
-                        value != null -> ctx.localized(value.toString())
-                        name in check.update.conflicts -> stringResource(R.string.changed_elsewhere)
-                        name !in desired -> stringResource(R.string.incomplete)
-                        else -> stringResource(R.string.unchanged)
-                    }
-                    Label(stringResource(label)+" · "+description,
-                        if (value != null) Role.energy else Role.hint)
-                }
-            }
-        },
-        dismissButton = { TextButton({ review = null }) { Text(stringResource(R.string.close)) } },
-        confirmButton = {
-            if (check.update.patch.isNotEmpty()) TextButton({
-                review = null
-                run {
-                    val result = api.upload(check)
-                    ctx.getString(R.string.sent,result.patch.size,result.conflicts.size)
-                }
-            }) { Text(stringResource(R.string.send_confirm)) }
-        })
-}
-
-@Composable fun FoodSearch(api: FoodLookup,query: String,choose: (Product) -> Unit) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var results by remember(query) { mutableStateOf(emptyList<FoodHit>()) }
-    var busy by remember(query) { mutableStateOf(false) }
-    if (!api.connected("food") || query.isBlank()) return
-    if (busy) LinearProgressIndicator() else Action(stringResource(R.string.provider_search),Modifier.fillMaxWidth()) {
-        busy = true
-        scope.launch {
-            results = try {
-                withContext(Dispatchers.IO) { api.search(query) }.ifEmpty { listOf(FoodHit(ctx.getString(R.string.no_results))) }
-            } catch (_: Exception) { listOf(FoodHit(ctx.getString(R.string.provider_error))) }
-            busy = false
-        }
-    }
-    if (results.isNotEmpty()) Label(stringResource(R.string.food_source),Role.energy)
-    results.forEach { hit ->
-        val product = hit.product
-        if (product == null) Label(hit.label,Role.foodText,13)
-        else Row(Modifier.fillMaxWidth().clickable { choose(product) }.padding(vertical=6.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Label(hit.label,Role.foodText,14,false,Modifier.weight(1f))
-            Action("+ "+ctx.localized(product.base.amount.raw())+" "+ctx.unitName(product.base.unit)) { choose(product) }
-        }
-        HorizontalDivider(color = colors[Role.divider])
     }
 }
