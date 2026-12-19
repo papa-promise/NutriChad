@@ -70,6 +70,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     }
     LaunchedEffect(s.date) {
         val date = s.date
+        data = data.copy(rows = emptyList())
         data = withContext(Dispatchers.IO) { store.load(date) }
     }
     LaunchedEffect(s.draft?.id) {
@@ -120,6 +121,8 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     }
     val input = rememberLauncherForActivityResult(OpenDocument()) { pending = it }
     BackHandler(s.page != "day" || busy) { back() }
+    val addState = rememberSaveableStateHolder()
+    LaunchedEffect(s.draft == null) { if (s.draft == null) addState.removeState("add") }
     val active = preview ?: data.settings.active ?: themes.black
     val palette = remember(active) { themes.resolve(active) }
     CompositionLocalProvider(LocalPalette provides palette) {
@@ -133,11 +136,6 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                 val draft = s.draft
                 val candidate = preview
                 when {
-                    busy -> {
-                        Label(if (gate == null) "Сохранение…" else "Импорт дневника…",Role.headerText,20,true)
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        if (gate != null) Action("× Отменить") { confirmStop = true }
-                    }
                     candidate != null -> key(candidate) {
                         Preview(themes.parse(candidate).name,store,day,{ preview = null }) {
                             val settings = Settings((data.settings.themes+candidate).distinct(),candidate)
@@ -168,13 +166,18 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         { photoPicker.launch(arrayOf("image/*")) },::back) { item,changed ->
                         val list = draft.items.toMutableList()
                         if (s.index < 0) list.add(item) else list[s.index] = item
-                        val changes = if (changed) draft.changes.filterNot { it.id == s.id }+item.snapshot else draft.changes
+                        val current = (data.products + draft.changes).lastOrNull { it.id == s.id }
+                        val updated = if (changed && current != null) {
+                            item.copy(snapshot = item.snapshot.copy(revision = current.revision+1))
+                        } else item
+                        list[if (s.index < 0) list.lastIndex else s.index] = updated
+                        val changes = if (changed) draft.changes.filterNot { it.id == s.id }+updated.snapshot else draft.changes
                         s = s.copy(page = "add",draft = draft.copy(items = list,changes = changes),edit = null)
                     }
-                    draft != null -> Add(draft,data.products,history,store,{ s = s.copy(draft = it) },{ item,i ->
+                    draft != null -> addState.SaveableStateProvider("add") { Add(draft,data.products,history,store,{ s = s.copy(draft = it) },{ item,i ->
                         s = s.copy(page = "editor",edit = item,index = i,id = item?.snapshot?.id ?: diary.id(),
                             photo = item?.snapshot?.photoId)
-                    },{ commit(draft) },::back)
+                    },{ commit(draft) },::back) }
                     else -> Day(day,data,s.undo,{ s = Session(it.toString()) },
                         { s = s.copy(page = "settings") },{ s = s.copy(page = "calendar") },
                         { s = Session(s.date,"add",diary.open(day)) },::undo) { item,quick ->
@@ -184,6 +187,12 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     }
                 }
             }
+            if (busy) AlertDialog(
+                onDismissRequest = { if (gate != null) confirmStop = true },
+                title = { Text(if (gate == null) "Сохранение…" else "Импорт дневника…") },
+                text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
+                confirmButton = { if (gate != null) TextButton({ confirmStop = true }) { Text("× Отменить") } }
+            )
             repeat?.let { old ->
                 val latest = data.products.first { it.id == old.snapshot.id }
                 AlertDialog(onDismissRequest = { repeat = null },title = { Text(old.snapshot.name) },
@@ -242,8 +251,10 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                 FoodRow(e.item,time,"+",{ use(e.item,false) },{ use(e.item,true) })
             }
         }
-        if (undoId != null) Action("Отменить добавление",Modifier.fillMaxWidth()) { undo(undoId) }
-        Action("＋  Добавить",Modifier.fillMaxWidth(),true,add)
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (undoId != null) Action("Отменить") { undo(undoId) }
+            Action("＋  Добавить",Modifier.weight(1f),true,add)
+        }
     }
 }
 

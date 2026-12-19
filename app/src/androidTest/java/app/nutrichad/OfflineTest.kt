@@ -44,7 +44,11 @@ class OfflineTest {
             restarted.export(file)
             assertTrue(runCatching { restarted.restore(file,{},{}) }.isFailure)
             assertEquals(before,restarted.load(draft.day))
-            restarted.confirm(draft.copy(id = "other",items = draft.items.take(1)))
+            val revised = p.copy(nutrients = p.nutrients.copy(kcal = number("200")),revision = 2)
+            restarted.confirm(draft.copy(id = "other",items = listOf(Item(revised)),changes = listOf(revised)))
+            val updated = restarted.load(draft.day)
+            assertEquals(12,updated.rows.count { it.second.item.snapshot.nutrients == p.nutrients })
+            assertEquals(revised,updated.products.single())
             restarted.undo(draft.id)
             assertEquals("other",restarted.load(draft.day).rows.single().first.id)
             db.close()
@@ -82,11 +86,18 @@ class FlowTest {
         rule.onNodeWithText("Ккал").performTextInput("500")
         rule.onNodeWithText("В набор").performScrollTo().performClick()
         rule.activityRule.scenario.recreate()
-        rule.onNodeWithText("Тест").assertExists()
+        rule.onAllNodesWithText("Тест").assertCountEquals(2)
+        rule.onNodeWithText("Название").performTextInput("тес")
+        repeat(11) { tap("+ 100 г") }
+        rule.onNodeWithText("Выбрано · 12",substring = true).assertExists()
         tap("Готово")
-        rule.waitUntil(10000) { rule.onAllNodesWithText("Отменить добавление").fetchSemanticsNodes().isNotEmpty() }
-        tap("Отменить добавление")
-        rule.waitUntil(10000) { rule.onAllNodesWithText("⋯").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(10000) { rule.onAllNodesWithText("Отменить").fetchSemanticsNodes().isNotEmpty() }
+        tap("Отменить")
+        rule.waitUntil(10000) { rule.onAllNodesWithText("Отменить").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithText("Выбрано · 12",substring = true).assertExists()
+        tap("Готово")
+        rule.waitUntil(10000) { rule.onAllNodesWithText("Отменить").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("6000,0").assertExists()
         tap("⋯")
         tap("Тема")
         tap("Gruvbox")

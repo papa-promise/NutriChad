@@ -57,11 +57,12 @@ fun InputStream.limited(max: Int): ByteArray {
 }
 data class Restore(val data: Archive, val missing: Int)
 object Transfer {
+    private val format = Json { encodeDefaults = true }
     fun write(file: File, data: Archive, photo: (String) -> ByteArray) {
         data.checkData()
         ZipOutputStream(file.outputStream().buffered()).use { z ->
             z.putNextEntry(ZipEntry("nutrichad.json"))
-            z.write(Json.encodeToString(data).encodeToByteArray())
+            z.write(format.encodeToString(data).encodeToByteArray())
             for (p in data.photos) {
                 z.putNextEntry(ZipEntry("photos/${p.id}.jpg"))
                 z.write(photo(p.id))

@@ -22,8 +22,9 @@ import kotlinx.coroutines.*
 val colors: Palette @Composable get() = LocalPalette.current
 val rounded = RoundedCornerShape(14.dp)
 fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPattern(pattern,Locale.forLanguageTag("ru")))
-@Composable fun Label(s: String, role: Role = Role.text, size: Int = 14, bold: Boolean = false,
-                      modifier: Modifier = Modifier) {
+@Composable fun Label(s: String, role: Role = Role.text, size: Int = 14, bold: Boolean = false) =
+    Label(s,role,size,bold,Modifier)
+@Composable fun Label(s: String, role: Role, size: Int, bold: Boolean, modifier: Modifier) {
     Text(s,modifier,color = colors[role],fontSize = size.sp,lineHeight = (size+3).sp,
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
 }
@@ -53,14 +54,14 @@ fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPattern(patter
 }
 @Composable fun FoodRow(item: Item, time: String, symbol: String, open: () -> Unit, click: () -> Unit) {
     Row(Modifier.fillMaxWidth().background(colors[Role.rowBg]).clickable(onClick = open)
-        .heightIn(min = 31.dp),verticalAlignment = Alignment.CenterVertically,
+        .heightIn(min = 25.dp),verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         if (time.isNotEmpty()) Label(time,Role.time,11)
         Label(item.snapshot.name.ifBlank { "Неизвестен - $time" },Role.itemName,13,true,Modifier.weight(1f))
         Label("${item.portion.amount.raw()} ${item.portion.unit}",Role.portion,11)
         Label(listOf(item).total(0),Role.itemKcal,12,true)
         Label(symbol,if (symbol == "+") Role.repeat else Role.remove,18,true,
-            Modifier.clickable(onClick = click).padding(horizontal = 8.dp, vertical = 4.dp))
+            Modifier.clickable(onClick = click).padding(horizontal = 8.dp, vertical = 1.dp))
     }
     HorizontalDivider(color = colors[Role.divider])
 }

@@ -49,12 +49,22 @@ class Files(private val resolver: ContentResolver,private val store: Store) {
                         val n = source.read(buffer)
                         if (n < 0) break
                         size += n
-                        require(size <= 536870912 && store.cache.usableSpace > 2*size + 16777216) {
+                        require(size <= 536870912 && android.os.StatFs(store.cache.path).availableBytes > 2*size + 16777216) {
                             "Лимит ZIP 512 МБ. Для копии требуется ещё ${2*size/1048576+16} МБ"
                         }
                         out.write(buffer,0,n)
                     }
                 }
+            }
+            val expanded = java.util.zip.ZipFile(file).use { zip ->
+                zip.entries().asSequence().sumOf { entry ->
+                    require(entry.size in 0..67108864L)
+                    entry.size
+                }
+            }
+            val reserve = 3*expanded + 16777216
+            require(android.os.StatFs(store.cache.path).availableBytes > reserve) {
+                "Для восстановления требуется ${reserve/1048576+1} МБ свободного места"
             }
             return store.restore(file,{ themes.resolve(it) },gate::commit)
         } finally { file.delete() }

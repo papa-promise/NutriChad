@@ -33,7 +33,7 @@ data class PhotoInfo(val id: String, val size: Int)
     @Query("SELECT id, length(bytes) AS size FROM Media") fun photos(): List<PhotoInfo>
     @Query("SELECT body FROM Card ORDER BY search") fun cards(): List<String>
     @Query("SELECT body FROM GroupRow ORDER BY ms,id") fun batches(): List<String>
-    @Query("SELECT body FROM Line ORDER BY batch,position") fun entries(): List<String>
+    @Query("SELECT l.body FROM Line l JOIN GroupRow g ON l.batch=g.id ORDER BY g.ms,g.id,l.position") fun entries(): List<String>
     @Query("SELECT DISTINCT day FROM GroupRow") fun days(): List<String>
     @Query("""SELECT g.body AS time,l.body AS body FROM GroupRow g JOIN Line l ON l.batch=g.id
         WHERE g.day=:day ORDER BY g.ms DESC,g.id,l.position""") fun day(day: String): List<Row>
@@ -108,5 +108,16 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
     }
 }
 class NutriApp : android.app.Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // Only discard abandoned previews after the Saved State recovery window.
+        Thread {
+            val cutoff = System.currentTimeMillis() - 86400000
+            cacheDir.listFiles()?.filter { file ->
+                file.name.matches(Regex("preview-[0-9a-f]{64}|(restore|out)[0-9]+[.]zip")) &&
+                    file.lastModified() < cutoff
+            }?.forEach { it.delete() }
+        }.start()
+    }
     val store by lazy { Store(Room.databaseBuilder(this,Local::class.java,"diary.db").build(),cacheDir) }
 }
