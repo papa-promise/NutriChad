@@ -30,7 +30,11 @@ Find the debug APK at `app/build/outputs/apk/debug/app-debug.apk`. Debug uses th
 
 ## Goals and integrations
 
-Open **⋯** to set a daily calorie goal. **Integrations** uses the day selected in the diary. Connect an Intervals.icu account with an API key from [Settings](https://intervals.icu/settings). Keys are encrypted with Android Keystore and excluded from backups. Loading completed activities is separate from sending nutrition. Choose a workout percentage in settings. The initial value is zero. Each completed activity gets a suggested adjustment that you can edit and confirm. Subsequent imports keep the confirmed amount, including zero.
+Open **⋯** to enter daily targets for calories, protein, fat and carbohydrates. Enter macros in grams. Each goal is optional. Clear its field and save to disable it.
+
+On the diary card, switch between **kcal / g** and **%**. Each percentage compares the consumed amount with its own daily target. Percentages can exceed 100%. A dash means the target or amount is unknown. An asterisk marks a partial sum. Confirmed workouts adjust only the calorie target. The diary saves your display mode and goals in the backup.
+
+**Integrations** uses the day selected in the diary. Connect an Intervals.icu account with an API key from [Settings](https://intervals.icu/settings). Keys are encrypted with Android Keystore and excluded from backups. Loading completed activities is separate from sending nutrition. Choose a workout percentage in settings. The initial value is zero. Each completed activity gets a suggested adjustment that you can edit and confirm. Subsequent imports keep the confirmed amount, including zero.
 
 Choose **Review Wellness changes** to see proposed values, conflicts and incomplete fields. Sending requires a separate confirmation and a second check of remote values. NutriChad sends only complete daily totals, skips conflicting fields and leaves unrelated metrics untouched. A local receipt records previously written values. A concurrent change between reading and writing can still race the update. Disconnecting removes credentials and receipts. Imported activities remain in the diary.
 

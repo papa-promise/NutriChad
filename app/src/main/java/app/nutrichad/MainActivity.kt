@@ -189,7 +189,9 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     },{ commit(draft) },::back,api) }
                     else -> Day(day,data,s.undo,{ s = Session(it.toString()) },
                         { s = s.copy(page = "settings") },{ s = s.copy(page = "calendar") },
-                        { s = Session(s.date,"add",diary.open(day)) },::undo) { item,quick ->
+                        { s = Session(s.date,"add",diary.open(day)) },::undo,{ percent ->
+                            work({ store.displayMode(percent) }) { data = data.copy(settings = it) }
+                        }) { item,quick ->
                         val p = data.products.firstOrNull { it.id == item.snapshot.id }
                         if (!quick || (p != null && p.revision != item.snapshot.revision)) repeat = item
                         else commit(diary.open(day).copy(items = listOf(item)))
@@ -238,7 +240,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
 
 @Composable fun Day(day: LocalDate, data: ViewData, undoId: String?, pick: (LocalDate) -> Unit,
                     settings: () -> Unit, calendar: () -> Unit, add: () -> Unit,
-                    undo: (String) -> Unit, use: (Item,Boolean) -> Unit) {
+                    undo: (String) -> Unit, toggle: (Boolean) -> Unit, use: (Item,Boolean) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth().background(colors[Role.headerBg]),verticalAlignment = Alignment.CenterVertically,
@@ -251,7 +253,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         Week(day,data.days,pick)
         val rows = data.rows
         LazyColumn(Modifier.weight(1f)) {
-            item { Summary(remember(rows) { rows.map { it.second.item } },data.settings.target(day.toString())) }
+            item { Summary(remember(rows) { rows.map { it.second.item } },data.settings,day.toString(),toggle) }
             val workouts = data.settings.workouts.filter { it.date == day.toString() }
             if (workouts.isNotEmpty()) item {
                 Label(ctx.getString(R.string.workout_summary,workouts.size,workouts.sumOf { it.extra.toLong() }),Role.workout,12)
@@ -279,6 +281,8 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     val product = remember(ctx) { Product("sample",ctx.getString(R.string.pear),Portion(number("100"),"г"),
         Nutrients(number("57"),number("0.4"),number("0.1"),number("15"))) }
     var draft by remember { mutableStateOf(store.diary.open(date)) }
+    var demoSettings by remember { mutableStateOf(Settings(goal = 2250,proteinGoal = 150*SCALE,
+        fatGoal = 75*SCALE,carbsGoal = 300*SCALE)) }
     val sample = remember { store.diary.confirm(draft.copy(items = listOf(Item(product)))) }
     BackHandler { cancel() }
     Label(name,Role.headerText,17,true)
@@ -292,8 +296,8 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         Label(ctx.getString(R.string.contrast),Role.warning)
     Column(Modifier.weight(1f)) {
         when (page) {
-            0 -> Day(date,ViewData(listOf(product),listOf(sample.first to sample.second.first()),listOf(day.toString())),
-                null,{ date = it },cancel,{ page = 2 },{ page = 1 },{}) { _,_ -> page = 1 }
+            0 -> Day(date,ViewData(listOf(product),listOf(sample.first to sample.second.first()),listOf(day.toString()),demoSettings),
+                null,{ date = it },cancel,{ page = 2 },{ page = 1 },{},{ demoSettings = demoSettings.copy(showPercent = it) }) { _,_ -> page = 1 }
             1 -> Add(draft,listOf(product),sample.second,store,{ draft = it },{ item,_ ->
                 draft = draft.copy(items = draft.items+(item ?: Item(product)))
             },{ page = 0 },{ page = 0 })

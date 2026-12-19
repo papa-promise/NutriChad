@@ -67,37 +67,64 @@ val rounded = RoundedCornerShape(14.dp)
     }
     HorizontalDivider(color = colors[Role.divider])
 }
-@Composable fun Summary(items: List<Item>,goal: Long?) {
+@Composable private fun GoalBar(stat: GoalProgress,role: Role) {
+    val ratio = stat.percent?.movePointLeft(2)?.toFloat()?.coerceIn(0f,1f) ?: return
+    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(4.dp).clip(rounded)
+        .background(colors[Role.track])) {
+        Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(colors[role]))
+    }
+}
+
+@Composable fun Summary(items: List<Item>,settings: Settings,day: String,toggle: (Boolean) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val stats = remember(items,settings,day) { items.progress(settings,day) }
+    val percent = settings.showPercent
+    val energy = stats.first()
+    val goal = settings.target(day)
     Column(Modifier.fillMaxWidth().clip(rounded).background(colors[Role.summaryBg]).padding(10.dp)) {
-        Label(ctx.getString(R.string.consumed),Role.summaryText,12)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label(ctx.localized(items.total(0)),Role.energy,26,true,Modifier.weight(1f))
-            if (goal != null) Label(ctx.getString(R.string.goal_value,goal),Role.remaining,13,true)
-        }
-        if (goal != null) {
-            val values = items.mapNotNull { it.value(0) }
-            val sum = values.sumOf { it }
-            val progress = sum.toFloat()/goal
-            if (values.size == items.size) {
-                val left = goal.toBigDecimal() - sum
-                Label(ctx.getString(if (left.signum() < 0) R.string.over_goal else R.string.left_goal,
-                    ctx.localized(left.abs().display())),if (left.signum() < 0) Role.warning else Role.remaining,12)
-            }
-            LinearProgressIndicator(progress = { progress.coerceIn(0f,1f) },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                color = colors[Role.energy],trackColor = colors[Role.track])
-        }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
-            listOf(ctx.getString(R.string.protein),ctx.getString(R.string.fat),ctx.getString(R.string.carbs)).forEachIndexed { i,name ->
-                val role = listOf(Role.protein,Role.fat,Role.carbs)[i]
-                Column {
-                    Label(name,role,12)
-                    Label(ctx.localized(items.total(i+1))+ctx.getString(R.string.grams),role,14,true)
+            Label(ctx.getString(if (percent) R.string.goal_progress else R.string.consumed),
+                Role.summaryText,12,false,Modifier.weight(1f))
+            Row(Modifier.clip(rounded).background(colors[Role.modeBg]).padding(2.dp)) {
+                listOf(R.string.amount_mode,R.string.percent_mode).forEachIndexed { index,id ->
+                    val selected = (index == 1) == percent
+                    Label(ctx.getString(id),if (selected) Role.activeText else Role.modeText,12,true,
+                        Modifier.clip(rounded).background(colors[if (selected) Role.active else Role.modeBg])
+                            .clickable { if (!selected) toggle(!percent) }.padding(horizontal = 12.dp,vertical = 7.dp))
                 }
             }
         }
-        if ((0..3).any { ctx.localized(items.total(it)).endsWith("*") }) Label(ctx.getString(R.string.partial),Role.warning,11)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label(ctx.localized(energy.value(percent)),Role.energy,26,true,Modifier.weight(1f))
+            if (goal != null) Label(ctx.getString(R.string.goal_value,goal),Role.remaining,13,true)
+        }
+        if (goal != null && !energy.partial && energy.amount != null) {
+            val left = goal.toBigDecimal() - energy.amount
+            Label(ctx.getString(if (left.signum() < 0) R.string.over_goal else R.string.left_goal,
+                ctx.localized(left.abs().display())),if (left.signum() < 0) Role.warning else Role.remaining,12)
+        }
+        GoalBar(energy,Role.energy)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(R.string.protein,R.string.fat,R.string.carbs).forEachIndexed { i,name ->
+                val role = listOf(Role.protein,Role.fat,Role.carbs)[i]
+                val stat = stats[i+1]
+                Column(Modifier.weight(1f)) {
+                    Label(ctx.getString(name),role,12)
+                    val target = stat.target?.stripTrailingZeros()?.toPlainString()
+                    val value = ctx.localized(stat.value(percent))
+                    val suffix = when {
+                        percent -> ""
+                        target != null -> " / "+ctx.localized(target)+ctx.getString(R.string.grams)
+                        stat.amount != null -> ctx.getString(R.string.grams)
+                        else -> ""
+                    }
+                    Label(value+suffix,role,13,true)
+                    GoalBar(stat,role)
+                }
+            }
+        }
+        if (stats.any { it.partial }) Label(ctx.getString(R.string.partial),Role.warning,11)
+        if (percent && stats.any { it.target == null }) Label(ctx.getString(R.string.missing_goal),Role.hint,11)
     }
 }
 @Composable fun Week(day: LocalDate, days: List<String>, pick: (LocalDate) -> Unit) {

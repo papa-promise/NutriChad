@@ -15,15 +15,35 @@ import kotlinx.coroutines.*
 
 @Composable fun Goal(settings: Settings,save: (Settings) -> Unit) {
     var value by rememberSaveable(settings.goal) { mutableStateOf(settings.goal?.toString().orEmpty()) }
-    Field(stringResource(R.string.goal),value,Modifier.fillMaxWidth(),true) { value = it }
+    val ctx = LocalContext.current
+    var macros by rememberSaveable(settings.macros()) {
+        mutableStateOf(settings.macros().map { ctx.localized(it?.raw().orEmpty()) })
+    }
+    val targets = macros.map { runCatching { number(it.trim()) }.getOrNull()?.takeIf { n -> n > 0 } }
+    val labels = listOf(R.string.protein_g,R.string.fat_g,R.string.carbs_g)
+    repeat(2) { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(2) { column ->
+                val i = row*2+column-1
+                if (i < 0) Field(stringResource(R.string.goal),value,Modifier.weight(1f),true) { value = it }
+                else Field(stringResource(labels[i]),macros[i],Modifier.weight(1f),true) { text ->
+                    macros = macros.toMutableList().apply { set(i,text) }
+                }
+            }
+        }
+    }
+    Label(stringResource(R.string.optional_goals),Role.hint,12)
     var percent by rememberSaveable(settings.workoutPercent) { mutableStateOf(settings.workoutPercent.toString()) }
     Field(stringResource(R.string.share_workout),percent,Modifier.fillMaxWidth(),true) { percent = it }
     Label(stringResource(R.string.share_hint),Role.hint,12)
     val share = percent.toIntOrNull()
     val n = value.toIntOrNull()
     if (share == null || share !in 0..100) Label(stringResource(R.string.share_invalid),Role.warning,12)
-    else if (n != null && n in 1..99999) {
-        Action(stringResource(R.string.save_goal),Modifier.fillMaxWidth(),true) { save(settings.copy(goal = n,workoutPercent = share)) }
+    else if (macros.indices.any { macros[it].isNotBlank() && targets[it] == null })
+        Label(stringResource(R.string.invalid_macro),Role.warning,12)
+    else if (value.isBlank() || (n != null && n in 1..99999)) {
+        Action(stringResource(R.string.save_goal),Modifier.fillMaxWidth(),true) { save(settings.copy(goal = n,workoutPercent = share,
+            proteinGoal = targets[0],fatGoal = targets[1],carbsGoal = targets[2])) }
     } else Label(stringResource(R.string.goal_hint),Role.hint,12)
 }
 

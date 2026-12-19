@@ -123,4 +123,10 @@
     <string name="changed_elsewhere">Conflict, skipped</string>
     <string name="incomplete">Incomplete, skipped</string>
     <string name="unchanged">Already matches</string>
+    <string name="optional_goals">Leave a goal blank to turn it off.</string>
+    <string name="invalid_macro">Enter a positive amount in grams.</string>
+    <string name="amount_mode">kcal / g</string>
+    <string name="percent_mode">%</string>
+    <string name="goal_progress">Daily progress</string>
+    <string name="missing_goal">Set goals in Settings to see percentages.</string>
 </resources>

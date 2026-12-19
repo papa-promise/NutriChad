@@ -10,8 +10,12 @@ import kotlinx.serialization.json.Json
 
 @Serializable data class Photo(val id: String, val size: Int, val format: String = "jpg")
 @Serializable data class Settings(val themes: List<String> = emptyList(), val active: String? = null,
-    val goal: Int? = null, val workouts: List<Workout> = emptyList(), val workoutPercent: Int = 0) {
+    val goal: Int? = null, val workouts: List<Workout> = emptyList(), val workoutPercent: Int = 0,
+    val proteinGoal: Long? = null, val fatGoal: Long? = null, val carbsGoal: Long? = null,
+    val showPercent: Boolean = false) {
+    fun macros() = listOf(proteinGoal,fatGoal,carbsGoal)
     init {
+        require(macros().all { it == null || it in 1 until SCALE*100000000 })
         require(workoutPercent in 0..100)
         require(goal == null || goal in 1..99999)
         require(workouts.distinctBy { it.id }.size == workouts.size)

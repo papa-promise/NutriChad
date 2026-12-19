@@ -123,4 +123,10 @@
     <string name="changed_elsewhere">Конфликт, пропущено</string>
     <string name="incomplete">Неполные данные</string>
     <string name="unchanged">Уже совпадает</string>
+    <string name="optional_goals">Оставьте поле пустым, чтобы отключить цель.</string>
+    <string name="invalid_macro">Укажите положительное количество в граммах.</string>
+    <string name="amount_mode">ккал / г</string>
+    <string name="percent_mode">%</string>
+    <string name="goal_progress">Выполнение целей</string>
+    <string name="missing_goal">Для процентов задайте цели в настройках.</string>
 </resources>

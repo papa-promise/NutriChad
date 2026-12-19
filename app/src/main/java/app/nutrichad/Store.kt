@@ -84,6 +84,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary()) 
     }
     @Synchronized fun undo(id: String) { check(q.undo(id) == 1) }
     @Synchronized fun apply(s: Settings) = q.pref(Preference(1,Json.encodeToString(s)))
+    @Synchronized fun displayMode(percent: Boolean) = settings().copy(showPercent = percent).also { apply(it) }
     @Synchronized fun mergeActivities(rows: List<Workout>) = apply(settings().merge(rows))
     @Synchronized fun allowance(id: String,extra: Int) {
         val s = settings()

@@ -82,3 +82,23 @@ class Diary(val clock: Clock = Clock.systemUTC(), val zone: () -> ZoneId = { Zon
         }
     }
 }
+
+data class GoalProgress(val amount: BigDecimal?, val target: BigDecimal?, val partial: Boolean) {
+    val percent: BigDecimal? = if (amount == null || target == null) null
+        else amount.movePointRight(2).divide(target,1,HALF_UP)
+
+    fun value(asPercent: Boolean): String {
+        val n = (if (asPercent) percent else amount) ?: return "—"
+        return n.display() + (if (asPercent) "%" else "") + (if (partial) "*" else "")
+    }
+}
+
+fun List<Item>.progress(settings: Settings,day: String): List<GoalProgress> {
+    val targets = listOf(settings.target(day)?.toBigDecimal()) +
+        settings.macros().map { it?.let { n -> BigDecimal.valueOf(n,6) } }
+    return targets.mapIndexed { i,target ->
+        val known = mapNotNull { it.value(i) }
+        val sum = if (known.isEmpty() && isNotEmpty()) null else known.sumOf { it }
+        GoalProgress(sum,target,known.isNotEmpty() && known.size < size)
+    }
+}
