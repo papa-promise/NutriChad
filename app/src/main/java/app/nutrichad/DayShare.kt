@@ -1,6 +1,7 @@
 package app.nutrichad
 
 import android.content.*
+import android.os.SystemClock
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -17,6 +18,9 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -30,6 +34,10 @@ import androidx.core.graphics.withTranslation
 import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.*
 import java.time.LocalDate
+
+// The system clipboard overlay survives closing one format and opening another.
+// Keep only its expiry, never the clipboard contents.
+private var clipboardOverlayUntil by mutableLongStateOf(0L)
 
 @Composable fun DayShare(day:LocalDate,data:ViewData,format:String,close:()->Unit) {
     val ctx=LocalContext.current
@@ -49,77 +57,114 @@ import java.time.LocalDate
         catch(_:Exception) { failed=true }
     }
     Dialog(close,DialogProperties(usePlatformDefaultWidth=false)) {
-        Column(Modifier.fillMaxSize().background(colors[Role.bg]).safeDrawingPadding().padding(12.dp),
+        Column(Modifier.fillMaxSize().background(colors[Role.bg]).safeDrawingPadding().padding(horizontal=if(format=="png") 3.dp else 12.dp,vertical=12.dp),
             verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            Action("‹  $day  ·  "+format.uppercase(),Modifier.fillMaxWidth(),click=close)
+            val controls=Modifier.fillMaxWidth().padding(horizontal=if(format=="png") 9.dp else 0.dp)
+            Action("‹  $day  ·  "+format.uppercase(),controls,click=close)
             val poster=image
-            if(poster!=null) {
-                LazyColumn(Modifier.weight(1f)) {
-                    items(poster.count) { i ->
-                        val part by produceState<Bitmap?>(null,poster,i) {
-                            value=withContext(Dispatchers.Default) { poster.render(i) }
+            var barHeight by remember { mutableIntStateOf(0) }
+            val bottom=with(LocalDensity.current) { barHeight.toDp() } + 12.dp
+            val expiry=clipboardOverlayUntil
+            LaunchedEffect(expiry) {
+                if(expiry!=0L) {
+                    delay((expiry-SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+                    if(clipboardOverlayUntil==expiry) clipboardOverlayUntil=0L
+                    copied=false
+                }
+            }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                if(poster!=null) {
+                    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=bottom)) {
+                        items(poster.count) { i ->
+                            val part by produceState<Bitmap?>(null,poster,i) {
+                                value=withContext(Dispatchers.Default) { poster.render(i) }
+                            }
+                            val size=Modifier.fillMaxWidth().aspectRatio(1080f/poster.heightAt(i))
+                            part?.let { Image(it.asImageBitmap(),tr(R.string.day_image),size,filterQuality=androidx.compose.ui.graphics.FilterQuality.Medium) } ?: Spacer(size)
                         }
-                        val size=Modifier.fillMaxWidth().aspectRatio(1080f/poster.heightAt(i))
-                        part?.let { Image(it.asImageBitmap(),tr(R.string.day_image),size) } ?: Spacer(size)
+                    }
+                } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom=bottom)) {
+                    if(!failed && text==null) LinearProgressIndicator()
+                    text?.let { SelectionContainer { Text(it,Modifier.fillMaxWidth()
+                        .background(colors[Role.field],rounded).padding(12.dp),color=colors[Role.fieldText]) } }
+                }
+                fun deliver(copy:Boolean) {
+                    if(sending) return
+                    sending=true
+                    failed=false
+                    scope.launch {
+                        try {
+                            val content=text?.text
+                            val mime=when(format) {
+                                "png" -> "image/png"
+                                "json" -> "application/json"
+                                else -> "text/plain"
+                            }
+                            val stream=content==null || (!copy && content.length>100000)
+                            val uri=if(!stream) null else cached ?: withContext(Dispatchers.IO) {
+                                val dir=File(ctx.cacheDir,"day-images").apply { mkdirs() }
+                                dir.listFiles()?.filter { it.lastModified()<System.currentTimeMillis()-86400000 }?.forEach { it.delete() }
+                                val file=File.createTempFile("NutriChad-$day-", ".$format",dir)
+                                file.outputStream().buffered().use { out ->
+                                    if(content!=null) out.write(content.toByteArray())
+                                    else requireNotNull(poster).writeTo(out)
+                                }
+                                FileProvider.getUriForFile(ctx,ctx.packageName+".days",file)
+                            }.also { cached=it }
+                            val title="NutriChad $day"
+                            val clip=if(uri!=null) ClipData.newUri(ctx.contentResolver,title,uri)
+                                else ClipData.newPlainText(title,content)
+                            if(copy) {
+                                ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                                clipboardOverlayUntil=SystemClock.elapsedRealtime()+5000L
+                                copied=true
+                            } else {
+                                val send=Intent(Intent.ACTION_SEND).apply {
+                                    type=if(uri==null) "text/plain" else mime
+                                    putExtra(Intent.EXTRA_TITLE,title)
+                                    if(uri!=null) {
+                                        putExtra(Intent.EXTRA_STREAM,uri)
+                                        clipData=clip
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    } else putExtra(Intent.EXTRA_TEXT,content)
+                                }
+                                ctx.startActivity(Intent.createChooser(send,null))
+                            }
+                        } catch(e:CancellationException) { throw e }
+                        catch(_:Exception) { failed=true }
+                        finally { sending=false }
                     }
                 }
-            } else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                if(!failed && text==null) LinearProgressIndicator()
-                text?.let { SelectionContainer { Text(it,Modifier.fillMaxWidth()
-                    .background(colors[Role.field],rounded).padding(12.dp),color=colors[Role.fieldText]) } }
-            }
-            if(failed) Label(tr(R.string.failed),Role.warning)
-            fun deliver(copy:Boolean) {
-                if(sending) return
-                sending=true
-                failed=false
-                scope.launch {
-                    try {
-                        val content=text?.text
-                        val mime=when(format) {
-                            "png" -> "image/png"
-                            "json" -> "application/json"
-                            else -> "text/plain"
+                if(text!=null || poster!=null || failed) {
+                    // Android 13+ places its own clipboard preview above the navigation bar.
+                    val lift=if(expiry>SystemClock.elapsedRealtime() && android.os.Build.VERSION.SDK_INT>=33) 142.dp else 12.dp
+                    Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { barHeight=it.height }
+                        .padding(bottom=lift).widthIn(max=420.dp).padding(horizontal=14.dp),
+                        verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        if(failed) Label(tr(R.string.failed),Role.warning)
+                        if(sending) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if(text!=null || poster!=null) Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                            ShareButton(tr(if(copied) R.string.day_copied else R.string.copy_day),Glyph.copy,
+                                Modifier.weight(1f),false) { deliver(true) }
+                            ShareButton(tr(R.string.share_action),Glyph.share,Modifier.weight(1f),true) { deliver(false) }
                         }
-                        val stream=content==null || (!copy && content.length>100000)
-                        val uri=if(!stream) null else cached ?: withContext(Dispatchers.IO) {
-                            val dir=File(ctx.cacheDir,"day-images").apply { mkdirs() }
-                            dir.listFiles()?.filter { it.lastModified()<System.currentTimeMillis()-86400000 }?.forEach { it.delete() }
-                            val file=File.createTempFile("NutriChad-$day-", ".$format",dir)
-                            file.outputStream().buffered().use { out ->
-                                if(content!=null) out.write(content.toByteArray())
-                                else requireNotNull(poster).writeTo(out)
-                            }
-                            FileProvider.getUriForFile(ctx,ctx.packageName+".days",file)
-                        }.also { cached=it }
-                        val title="NutriChad $day"
-                        val clip=if(uri!=null) ClipData.newUri(ctx.contentResolver,title,uri)
-                            else ClipData.newPlainText(title,content)
-                        if(copy) {
-                            ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-                            copied=true
-                        } else {
-                            val send=Intent(Intent.ACTION_SEND).apply {
-                                type=if(uri==null) "text/plain" else mime
-                                putExtra(Intent.EXTRA_TITLE,title)
-                                if(uri!=null) {
-                                    putExtra(Intent.EXTRA_STREAM,uri)
-                                    clipData=clip
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                } else putExtra(Intent.EXTRA_TEXT,content)
-                            }
-                            ctx.startActivity(Intent.createChooser(send,null))
-                        }
-                    } catch(e:CancellationException) { throw e }
-                    catch(_:Exception) { failed=true }
-                    finally { sending=false }
+                    }
                 }
             }
-            if(sending) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if(text!=null || poster!=null) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Action(tr(if(copied) R.string.day_copied else R.string.copy_day),Modifier.weight(1f)) { deliver(true) }
-                Action(tr(R.string.share_action),Modifier.weight(1f),true) { deliver(false) }
-            }
+        }
+    }
+}
+
+@Composable private fun ShareButton(title:String,icon:Glyph,modifier:Modifier,primary:Boolean,click:()->Unit) {
+    val ink=if(primary) Role.buttonText else Role.text
+    Surface(onClick=click,modifier=modifier,shape=rounded,shadowElevation=8.dp,
+        border=BorderStroke(1.dp,colors[if(primary) Role.button else Role.dim]),
+        color=colors[if(primary) Role.button else Role.card],contentColor=colors[ink]) {
+        Row(Modifier.heightIn(min=56.dp).padding(horizontal=6.dp,vertical=8.dp),
+            horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+            icon.draw(ink,19)
+            Spacer(Modifier.width(6.dp))
+            Label(title,ink,14,true)
         }
     }
 }
@@ -189,7 +234,7 @@ internal fun dayImage(ctx:Context,day:LocalDate,data:ViewData,palette:Palette):D
     val titlePaint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color=palette[Role.itemName].toArgb()
         typeface=Typeface.DEFAULT_BOLD
-        textSize=32f
+        textSize=36f
     }
     val titles=rows.map { row ->
         val title=row.second.item.snapshot.name.ifBlank { ctx.getString(R.string.unnamed,row.time().toLocalTime().toString().take(5)) }
@@ -203,7 +248,7 @@ internal fun dayImage(ctx:Context,day:LocalDate,data:ViewData,palette:Palette):D
         val p=TextPaint(Paint.ANTI_ALIAS_FLAG)
         fun ink(role:Role)=palette[role].toArgb()
         fun box(x:Int,y:Int,w:Int,h:Int,role:Role,r:Float=18f) {
-            p.color=ink(role)
+            p.color=if(role==Role.foodBg) palette.foodSurface(chad!=null).toArgb() else ink(role)
             c.drawRoundRect(x.toFloat(),y.toFloat(),(x+w).toFloat(),(y+h).toFloat(),r,r,p)
         }
         fun label(value:String,x:Int,y:Int,size:Int,role:Role,width:Int,end:Boolean=false,bold:Boolean=false) {
@@ -219,29 +264,25 @@ internal fun dayImage(ctx:Context,day:LocalDate,data:ViewData,palette:Palette):D
         val order=listOf(1,2,3,0)
         val ends=listOf(618,746,874,1018)
         c.drawColor(ink(Role.bg))
-        rows.indices.forEach { index ->
-            val y=offsets[index]
-            val h=offsets[index+1]-y-10
-            if(y<end && y+h>=start) box(32,y,1016,h,Role.foodBg)
-        }
         val span=offsets.last()-172
         if(span<180) chad?.draw(c,570f,80f,150f)
         else chad?.draw(c,540f,172f+span/2f,minOf(900f,span*0.94f))
         label("NutriChad",48,78,50,Role.active,540,bold=true)
         label(day.toString(),1032,76,36,Role.headerText,440,true,true)
-        label(ctx.getString(R.string.product_column),60,149,28,Role.dim,410)
-        order.forEachIndexed { j,i -> label(names[i],ends[j],149,28,macroRoles[i],120,true,true) }
+        label(ctx.getString(R.string.product_column),60,149,33,Role.dim,410)
+        order.forEachIndexed { j,i -> label(names[i],ends[j],149,33,macroRoles[i],120,true,true) }
         rows.forEachIndexed { index,row ->
             val item=row.second.item
             val y=offsets[index]
             val h=offsets[index+1]-y-10
             if(y>=end || y+h<start) return@forEachIndexed
+            box(32,y,1016,h,Role.foodBg)
             c.withTranslation(60f,y+11f) { titles[index].draw(this) }
             val amount=ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit)
-            label(row.time().toLocalTime().toString().take(5)+"   ·   "+amount,60,y+h-18,26,Role.portion,430)
+            label(row.time().toLocalTime().toString().take(5)+"   ·   "+amount,60,y+h-16,31,Role.portion,430)
             order.forEachIndexed { j,i ->
                 val value=ctx.localized(listOf(item).total(i)).removeSuffix(",0").removeSuffix(".0")
-                label(value,ends[j],y+h/2+12,if(value.length>6) 23 else 32,macroRoles[i],124,true,true)
+                label(value,ends[j],y+h/2+13,38,macroRoles[i],124,true,true)
             }
         }
         val top=height-292
@@ -253,7 +294,7 @@ internal fun dayImage(ctx:Context,day:LocalDate,data:ViewData,palette:Palette):D
             val role=macroRoles[i]
             val target=stat.target?.let { " / "+ctx.localized(it.stripTrailingZeros().toPlainString()) }.orEmpty()
             val unit=if(i==0) "" else ctx.getString(R.string.grams)
-            label(names[i]+"  "+ctx.localized(stat.value(false))+target+unit,x,y,if(i==0) 42 else 28,role,w,bold=true)
+            label(names[i]+"  "+ctx.localized(stat.value(false))+target+unit,x,y,if(i==0) 46 else 33,role,w,bold=true)
             box(x,y+21,w,14,Role.track)
             val filled=((stat.percent?.toFloat() ?: 0f).coerceIn(0f,100f)*w/100).toInt()
             if(filled>0) box(x,y+21,filled,14,role)

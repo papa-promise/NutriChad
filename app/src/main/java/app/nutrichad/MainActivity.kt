@@ -157,6 +157,15 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     LaunchedEffect(s.draft == null) { if (s.draft == null) addState.removeState("add") }
     val active = preview ?: data.settings.active ?: themes.black
     val palette = remember(active) { themes.resolve(active) }
+    val view=androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(view,palette) {
+        val window=(view.context as? ComponentActivity)?.window ?: return@LaunchedEffect
+        val darkIcons=palette[Role.bg].luminance()>0.18f
+        androidx.core.view.WindowCompat.getInsetsController(window,view).apply {
+            isAppearanceLightStatusBars=darkIcons
+            isAppearanceLightNavigationBars=darkIcons
+        }
+    }
     CompositionLocalProvider(LocalPalette provides palette) {
         MaterialTheme(colorScheme = darkColorScheme(primary = colors[Role.a],onPrimary = colors[Role.ink],
             background = colors[Role.bg],surface = colors[Role.dialog],onSurface = colors[Role.dialogText],
@@ -401,7 +410,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                 if(rows.isEmpty()) item { Label(tr(R.string.empty_day),Role.dim,15) }
                 groups.forEach { (i,group) ->
                     if(current.grouping!=0) item {
-                        DiaryCells(remember(group) { group.map { it.second.item } }) {
+                        DiaryCells(remember(group) { group.map { it.second.item } },watermark=chad!=null) {
                             listOf(Glyph.morning,Glyph.noon,Glyph.evening).getOrNull(i)?.let {
                                 it.draw(Role.dim,15)
                                 Spacer(Modifier.width(4.dp))

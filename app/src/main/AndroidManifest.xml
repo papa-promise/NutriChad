@@ -2,13 +2,13 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
-    <application android:localeConfig="@xml/locales" android:icon="@mipmap/ic_launcher" android:name=".NutriApp" android:label="NutriChad" android:allowBackup="false" android:fullBackupContent="false"
+    <application android:localeConfig="@xml/locales" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:name=".NutriApp" android:label="NutriChad" android:allowBackup="false" android:fullBackupContent="false"
         android:dataExtractionRules="@xml/backup" android:theme="@android:style/Theme.Material.NoActionBar">
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.days" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/day_paths"/>
         </provider>
         <service android:name=".TodayJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
-        <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name=".MainActivity" android:icon="@mipmap/ic_launcher" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

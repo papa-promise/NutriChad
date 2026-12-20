@@ -71,7 +71,7 @@ The app loads the base palette, applies shared overrides, then applies explicit 
 | summaryText | text |
 | errorText | text |
 | hint | dim |
-| portion | dim |
+| portion | 65% dim mixed with 35% text for small time and serving labels |
 | time | dim |
 | remove | dim |
 | chad | Portrait tint on the diary and shared image. Hide Chad disables both. |

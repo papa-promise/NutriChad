@@ -115,9 +115,14 @@ class Themes(val black: String, val gruvbox: String) {
     fun resolve(source: String): Palette {
         val t = parse(source)
         val colors = parse(if (t.base == "black") black else gruvbox).colors + t.colors
-        return Palette(Role.entries.associateWith { role ->
+        val resolved=Role.entries.associateWithTo(mutableMapOf()) { role ->
             val h = (colors[role.name] ?: colors.getValue(requireNotNull(role.parent).name)).drop(1)
             Color(((if (h.length == 8) h.takeLast(2) else "ff")+h.take(6)).toLong(16))
-        })
+        }
+        if(Role.portion.name !in colors) {
+            resolved[Role.portion]=androidx.compose.ui.graphics.lerp(
+                resolved.getValue(Role.dim),resolved.getValue(Role.text),0.35f)
+        }
+        return Palette(resolved)
     }
 }

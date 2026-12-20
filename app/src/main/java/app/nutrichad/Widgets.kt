@@ -183,13 +183,14 @@ val macroRoles=listOf(Role.energy,Role.protein,Role.fat,Role.carbs)
     }
     val tall=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>=700
     val shape=RoundedCornerShape(10.dp)
-    val bg=colors[Role.foodBg]
+    val bg=colors.foodSurface(watermark)
     val card=if(open==null) Modifier else Modifier.padding(bottom=4.dp).clip(shape)
-        .background(if(watermark) bg.copy(alpha=bg.alpha*0.54f) else bg).then(if(selected) Modifier.border(1.dp,colors[Role.active],shape) else Modifier)
+        .background(bg).then(if(selected) Modifier.border(1.dp,colors[Role.active],shape) else Modifier)
         .clickable(onClick=open)
     val thumb=if(tall) 48.dp else 40.dp
     val inset=if(photo==null) 0.dp else thumb-3.dp
-    Box(Modifier.fillMaxWidth().then(card)) {
+    val meal=if(!isFood && watermark) Modifier.background(colors[Role.bg].copy(alpha=0.76f)) else Modifier
+    Box(Modifier.fillMaxWidth().then(meal).then(card)) {
         if(photo!=null) Box(Modifier.matchParentSize()) {
             PhotoView(photo,(ctx.applicationContext as NutriApp).store,thumb,Modifier.width(thumb).fillMaxHeight())
         }
@@ -229,7 +230,7 @@ val macroRoles=listOf(Role.energy,Role.protein,Role.fat,Role.carbs)
             DropdownMenuItem({ Label(tr(R.string.delete),Role.danger,15,true) },{ menu=false;ask=true },leadingIcon={ Glyph.bin.draw(Role.danger) })
         }
     }) {
-        Text("$time · $portion",color=colors[Role.portion],fontSize=12.sp,lineHeight=15.sp)
+        Text("$time · $portion",color=colors[Role.portion],fontSize=12.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium)
     }
     if(ask) Confirm(tr(R.string.remove_line),"$name · $portion · $time",tr(R.string.delete),{ask=false}) {
         ask=false; delete()

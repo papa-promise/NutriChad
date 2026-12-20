@@ -37,8 +37,9 @@ class DiaryScreenTest {
             val n=macros[i].split(" ").map(::number)
             Product("fixture$i",name,Portion(100*SCALE,"г"),Nutrients(n[0],n[1],n[2],n[3]),if(i==2) photo else null)
         }
-        val gruvbox=app.assets.open("Gruvbox.json").bufferedReader().use { it.readText() }
-        store.apply(Settings(themes=listOf(gruvbox),active=gruvbox,goal=1800,proteinGoal=120*SCALE,fatGoal=65*SCALE,carbsGoal=220*SCALE,grouping=2,
+        val themeName=InstrumentationRegistry.getArguments().getString("theme","Gruvbox")
+        val selected=app.assets.open("$themeName.json").bufferedReader().use { it.readText() }
+        store.apply(Settings(themes=listOf(selected),active=selected,goal=1800,proteinGoal=120*SCALE,fatGoal=65*SCALE,carbsGoal=220*SCALE,grouping=2,
             workouts=listOf(Workout("ride",day.toString(),"Ride",1800,300,300,true))))
         store.confirm(store.diary.open(day).copy(changes=products,items=products.mapIndexed { i,p -> Item(p,meal=i/3) }))
         store.load(day.toString()).rows.forEachIndexed { i,(_,e) -> store.edit(e,e.item.portion,480+300*(i/3),i/3) }
@@ -81,9 +82,19 @@ class DiaryScreenTest {
             rule.onNodeWithText("$ext · $day").performClick()
             val copy=app.getString(R.string.copy_day)
             waitFor(copy)
+            val initialTop=rule.onNodeWithText(copy).assertIsDisplayed().getUnclippedBoundsInRoot().top
+            rule.onNodeWithText(share).assertIsDisplayed()
             if(ext=="IMG") screenshot("share.png")
+            if(ext=="JSON") {
+                rule.onNode(hasScrollAction() and hasAnyAncestor(isDialog())).performTouchInput { swipeUp() }
+                rule.waitForIdle()
+                check(rule.onNodeWithText(copy).assertIsDisplayed().getUnclippedBoundsInRoot().top==initialTop)
+                rule.onNodeWithText(share).assertIsDisplayed()
+                screenshot("scroll.png")
+            }
             rule.onNodeWithText(copy).performClick()
             waitFor(app.getString(R.string.day_copied))
+            if(ext=="IMG") screenshot("copied.png")
             val clip=checkNotNull(app.getSystemService(android.content.ClipboardManager::class.java).primaryClip)
             if(ext=="IMG") {
                 check(clip.description.hasMimeType("image/png"))
@@ -126,7 +137,7 @@ class DiaryScreenTest {
         val data=store.load(day.toString())
         val theme=Themes(app.assets.open("AMOLED.json").bufferedReader().use { it.readText() },
             app.assets.open("Gruvbox.json").bufferedReader().use { it.readText() })
-        val palette=theme.resolve(theme.gruvbox)
+        val palette=theme.resolve(selected)
         val started=System.nanoTime()
         val small=dayImage(app,day,data,palette)
         val marked=small.render(0)

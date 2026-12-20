@@ -19,6 +19,7 @@ enum class Glyph(val path:String) {
     evening("M20.5 14A9 9 0 0 1 10 3.5a9 9 0 1 0 10.5 10.5Z"),
     workout("M3 9v6m3-9v12m12-12v12m3-9v6M1 12h2m3 0h12m3 0h2"),
     meals("M3 3v6a3 3 0 0 0 6 0V3M6 3v18M19 21V3c-3 1-5 5-5 10h5"),
+    share("M8 11L16 6M8 13l8 5M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0"),
     copy("M10 8h9q2 0 2 2v10q0 2-2 2h-9q-2 0-2-2V10q0-2 2-2M5 16H4q-2 0-2-2V4q0-2 2-2h10q2 0 2 2v1"),
     bin("M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7"),
     add("M4 12h16M12 4v16"),

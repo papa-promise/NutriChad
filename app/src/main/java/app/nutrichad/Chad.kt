@@ -8,6 +8,12 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.PathParser
 import androidx.core.graphics.withSave
 
+// Keep the same separation between the portrait and food text in the diary and PNG.
+internal fun Palette.foodSurface(watermark:Boolean):androidx.compose.ui.graphics.Color {
+    val surface=this[Role.foodBg]
+    return if(watermark) surface.copy(alpha=surface.alpha*0.88f) else surface
+}
+
 // Same path and even-odd cutouts as the adaptive launcher foreground.
 internal class Chad(ctx:Context,palette:Palette) {
     private val face=PathParser.createPathFromPathData(ctx.getString(R.string.chad_path))!!.apply {
