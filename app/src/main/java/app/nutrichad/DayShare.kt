@@ -38,6 +38,7 @@ import java.time.LocalDate
     var text by remember { mutableStateOf<AnnotatedString?>(null) }
     var image by remember { mutableStateOf<DayPoster?>(null) }
     var copied by remember { mutableStateOf(false) }
+    var cached by remember(day,data,format,palette) { mutableStateOf<android.net.Uri?>(null) }
     var sending by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(day,format,data,palette) {
@@ -68,38 +69,56 @@ import java.time.LocalDate
                     .background(colors[Role.field],rounded).padding(12.dp),color=colors[Role.fieldText]) } }
             }
             if(failed) Label(tr(R.string.failed),Role.warning)
-            text?.let { content ->
-                Action(tr(if(copied) R.string.day_copied else R.string.copy_day),Modifier.fillMaxWidth(),true) {
+            fun deliver(copy:Boolean) {
+                if(sending) return
+                sending=true
+                failed=false
+                scope.launch {
                     try {
-                        ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("NutriChad $day",content.text))
-                        copied=true
-                    } catch(_:Exception) { failed=true }
+                        val content=text?.text
+                        val mime=when(format) {
+                            "png" -> "image/png"
+                            "json" -> "application/json"
+                            else -> "text/plain"
+                        }
+                        val stream=content==null || (!copy && content.length>100000)
+                        val uri=if(!stream) null else cached ?: withContext(Dispatchers.IO) {
+                            val dir=File(ctx.cacheDir,"day-images").apply { mkdirs() }
+                            dir.listFiles()?.filter { it.lastModified()<System.currentTimeMillis()-86400000 }?.forEach { it.delete() }
+                            val file=File.createTempFile("NutriChad-$day-", ".$format",dir)
+                            file.outputStream().buffered().use { out ->
+                                if(content!=null) out.write(content.toByteArray())
+                                else requireNotNull(poster).writeTo(out)
+                            }
+                            FileProvider.getUriForFile(ctx,ctx.packageName+".days",file)
+                        }.also { cached=it }
+                        val title="NutriChad $day"
+                        val clip=if(uri!=null) ClipData.newUri(ctx.contentResolver,title,uri)
+                            else ClipData.newPlainText(title,content)
+                        if(copy) {
+                            ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                            copied=true
+                        } else {
+                            val send=Intent(Intent.ACTION_SEND).apply {
+                                type=if(uri==null) "text/plain" else mime
+                                putExtra(Intent.EXTRA_TITLE,title)
+                                if(uri!=null) {
+                                    putExtra(Intent.EXTRA_STREAM,uri)
+                                    clipData=clip
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                } else putExtra(Intent.EXTRA_TEXT,content)
+                            }
+                            ctx.startActivity(Intent.createChooser(send,null))
+                        }
+                    } catch(e:CancellationException) { throw e }
+                    catch(_:Exception) { failed=true }
+                    finally { sending=false }
                 }
             }
-            image?.let { poster ->
-                if(sending) LinearProgressIndicator()
-                else Action(tr(R.string.send_image),Modifier.fillMaxWidth(),true) {
-                    sending=true
-                    scope.launch {
-                        try {
-                            val uri=withContext(Dispatchers.IO) {
-                                val dir=File(ctx.cacheDir,"day-images").apply { mkdirs() }
-                                dir.listFiles()?.filter { it.lastModified()<System.currentTimeMillis()-86400000 }?.forEach { it.delete() }
-                                val file=File.createTempFile("NutriChad-$day-", ".png",dir)
-                                file.outputStream().buffered().use { poster.writeTo(it) }
-                                FileProvider.getUriForFile(ctx,ctx.packageName+".days",file)
-                            }
-                            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                                type="image/png"
-                                putExtra(Intent.EXTRA_STREAM,uri)
-                                clipData=ClipData.newUri(ctx.contentResolver,"NutriChad",uri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            },null))
-                        } catch(e:CancellationException) { throw e }
-                        catch(_:Exception) { failed=true }
-                        finally { sending=false }
-                    }
-                }
+            if(sending) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(text!=null || poster!=null) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Action(tr(if(copied) R.string.day_copied else R.string.copy_day),Modifier.weight(1f)) { deliver(true) }
+                Action(tr(R.string.share_action),Modifier.weight(1f),true) { deliver(false) }
             }
         }
     }
@@ -179,6 +198,7 @@ internal fun dayImage(ctx:Context,day:LocalDate,data:ViewData,palette:Palette):D
     val offsets=titles.runningFold(172) { y,title -> y+title.height+70 }
     val height=offsets.last()+318
     val stats=rows.map { it.second.item }.progress(data.settings,day.toString())
+    val chad=if(data.settings.hideChad) null else Chad(ctx,palette)
     return DayPoster(height) { c,start,end ->
         val p=TextPaint(Paint.ANTI_ALIAS_FLAG)
         fun ink(role:Role)=palette[role].toArgb()
@@ -199,6 +219,14 @@ internal fun dayImage(ctx:Context,day:LocalDate,data:ViewData,palette:Palette):D
         val order=listOf(1,2,3,0)
         val ends=listOf(618,746,874,1018)
         c.drawColor(ink(Role.bg))
+        rows.indices.forEach { index ->
+            val y=offsets[index]
+            val h=offsets[index+1]-y-10
+            if(y<end && y+h>=start) box(32,y,1016,h,Role.foodBg)
+        }
+        val span=offsets.last()-172
+        if(span<180) chad?.draw(c,570f,80f,150f)
+        else chad?.draw(c,540f,172f+span/2f,minOf(900f,span*0.94f))
         label("NutriChad",48,78,50,Role.active,540,bold=true)
         label(day.toString(),1032,76,36,Role.headerText,440,true,true)
         label(ctx.getString(R.string.product_column),60,149,28,Role.dim,410)
@@ -208,7 +236,6 @@ internal fun dayImage(ctx:Context,day:LocalDate,data:ViewData,palette:Palette):D
             val y=offsets[index]
             val h=offsets[index+1]-y-10
             if(y>=end || y+h<start) return@forEachIndexed
-            box(32,y,1016,h,Role.foodBg)
             c.withTranslation(60f,y+11f) { titles[index].draw(this) }
             val amount=ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit)
             label(row.time().toLocalTime().toString().take(5)+"   ·   "+amount,60,y+h-18,26,Role.portion,430)

@@ -37,7 +37,8 @@ class DiaryScreenTest {
             val n=macros[i].split(" ").map(::number)
             Product("fixture$i",name,Portion(100*SCALE,"г"),Nutrients(n[0],n[1],n[2],n[3]),if(i==2) photo else null)
         }
-        store.apply(Settings(goal=1800,proteinGoal=120*SCALE,fatGoal=65*SCALE,carbsGoal=220*SCALE,grouping=2,
+        val gruvbox=app.assets.open("Gruvbox.json").bufferedReader().use { it.readText() }
+        store.apply(Settings(themes=listOf(gruvbox),active=gruvbox,goal=1800,proteinGoal=120*SCALE,fatGoal=65*SCALE,carbsGoal=220*SCALE,grouping=2,
             workouts=listOf(Workout("ride",day.toString(),"Ride",1800,300,300,true))))
         store.confirm(store.diary.open(day).copy(changes=products,items=products.mapIndexed { i,p -> Item(p,meal=i/3) }))
         store.load(day.toString()).rows.forEachIndexed { i,(_,e) -> store.edit(e,e.item.portion,480+300*(i/3),i/3) }
@@ -57,6 +58,13 @@ class DiaryScreenTest {
         }
         rule.onNodeWithText(app.getString(R.string.last_meal)+" 18:00").assertIsDisplayed()
         screenshot("diary.png")
+        val icon=app.packageManager.getApplicationIcon(app.packageName)
+        icon.setBounds(0,0,256,256)
+        val rendered=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888)
+        icon.draw(Canvas(rendered))
+        app.openFileOutput("icon.png",0).use { rendered.compress(Bitmap.CompressFormat.PNG,100,it) }
+        val photoBounds=rule.onNodeWithContentDescription(app.getString(R.string.photo),useUnmergedTree=true).getUnclippedBoundsInRoot()
+        check((photoBounds.bottom-photoBounds.top).value>=40 && photoBounds.right<rule.onNodeWithText("Apple",useUnmergedTree=true).getUnclippedBoundsInRoot().left)
         rule.onNodeWithText("⋯").performClick()
         rule.onNodeWithText(app.getString(R.string.stats_title)).performClick()
         waitFor(app.getString(R.string.logged_days))
@@ -65,29 +73,37 @@ class DiaryScreenTest {
         rule.onNodeWithText(app.getString(R.string.metric)).assertIsDisplayed()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         waitFor("Apple")
-        for(ext in listOf("JSON","TXT")) {
+        val share=app.getString(R.string.share_action)
+        for(ext in listOf("IMG","JSON","TXT")) {
             rule.onNodeWithText("⋯").performClick()
+            rule.onNodeWithText(share).performClick()
+            if(ext=="IMG") screenshot("formats.png")
             rule.onNodeWithText("$ext · $day").performClick()
             val copy=app.getString(R.string.copy_day)
             waitFor(copy)
-            val expected=dayContent(app,day,store.load(day.toString()),ext=="JSON")
-            rule.onNodeWithText(expected).assertExists()
+            if(ext=="IMG") screenshot("share.png")
             rule.onNodeWithText(copy).performClick()
             waitFor(app.getString(R.string.day_copied))
-            check(app.getSystemService(android.content.ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text.toString()==expected)
-            rule.onNodeWithText("‹  $day  ·  $ext").performClick()
+            val clip=checkNotNull(app.getSystemService(android.content.ClipboardManager::class.java).primaryClip)
+            if(ext=="IMG") {
+                check(clip.description.hasMimeType("image/png"))
+                app.contentResolver.openInputStream(clip.getItemAt(0).uri)!!.use {
+                    check(android.graphics.BitmapFactory.decodeStream(it).width==1080)
+                }
+            } else {
+                val expected=dayContent(app,day,store.load(day.toString()),ext=="JSON")
+                rule.onNodeWithText(expected).assertExists()
+                check(clip.getItemAt(0).text.toString()==expected)
+            }
+            rule.onNodeWithText(share).performClick()
+            rule.waitUntil(10000) {
+                auto.rootInActiveWindow?.packageName?.toString()?.let { it=="android" || it.contains("intentresolver") }==true
+            }
+            auto.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+            val title="‹  $day  ·  "+if(ext=="IMG") "PNG" else ext
+            waitFor(title)
+            rule.onNodeWithText(title).performClick()
         }
-        rule.onNodeWithText("⋯").performClick()
-        rule.onNodeWithText(app.getString(R.string.day_image)).performClick()
-        waitFor(app.getString(R.string.send_image))
-        screenshot("share.png")
-        rule.onNodeWithText(app.getString(R.string.send_image)).performClick()
-        rule.waitUntil(10000) {
-            auto.rootInActiveWindow?.packageName?.toString()?.let { it=="android" || it.contains("intentresolver") }==true
-        }
-        auto.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
-        waitFor(app.getString(R.string.send_image))
-        rule.onNodeWithText("‹  $day  ·  PNG").performClick()
         rule.onAllNodesWithText("⋮")[0].performClick()
         rule.onNodeWithText(app.getString(R.string.duplicate)).performClick()
         rule.waitUntil(5000) { store.load(day.toString()).rows.size==9 }
@@ -98,12 +114,14 @@ class DiaryScreenTest {
         rule.waitUntil(5000) { store.load(day.toString()).rows.size==8 }
         rule.onNodeWithText("Apple").performClick()
         rule.onNodeWithText(app.getString(R.string.time_local)).performTextReplacement("21:45")
-        rule.onNodeWithText(app.getString(R.string.save)).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.save)).performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         waitFor(app.getString(R.string.last_meal)+" 21:45")
         val long=products.first().copy(id="long",name="Whole grain bread with sunflower seeds and walnuts",photoId=photo)
         store.confirm(store.diary.open(day).copy(changes=listOf(long),items=listOf(Item(long,meal=0))))
         rule.activityRule.scenario.recreate()
         waitFor(long.name)
+        rule.waitUntil(8000) { auto.rootInActiveWindow?.packageName?.toString()==app.packageName }
         screenshot("long.png")
         val data=store.load(day.toString())
         val theme=Themes(app.assets.open("AMOLED.json").bufferedReader().use { it.readText() },
@@ -111,8 +129,9 @@ class DiaryScreenTest {
         val palette=theme.resolve(theme.gruvbox)
         val started=System.nanoTime()
         val small=dayImage(app,day,data,palette)
-        small.render(0)
+        val marked=small.render(0)
         android.util.Log.i("DiaryRender","Preview ms="+(System.nanoTime()-started)/1000000)
+        check(!marked.sameAs(dayImage(app,day,data.copy(settings=data.settings.copy(hideChad=true)),palette).render(0)))
         app.openFileOutput("poster.png",0).use { small.writeTo(it) }
         val large=dayImage(app,day,data.copy(rows=List(5) { data.rows }.flatten()),palette)
         check(large.height==490+5*(small.height-490))
@@ -124,6 +143,19 @@ class DiaryScreenTest {
             val tile=large.render(i)
             check(Bitmap.createBitmap(decoded,0,i*2048,1080,tile.height).sameAs(tile))
         }
+        rule.onNodeWithText("⋯").performClick()
+        rule.onNodeWithText(app.getString(R.string.settings)).performClick()
+        rule.onNodeWithText(app.getString(R.string.style_menu)).performClick()
+        val hide=app.getString(R.string.hide_chad)
+        waitFor(hide)
+        screenshot("style.png")
+        rule.onNodeWithText(hide).performClick()
+        rule.waitUntil(5000) { store.load(day.toString()).settings.hideChad }
+        rule.activityRule.scenario.recreate()
+        waitFor(hide)
+        repeat(2) { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
+        waitFor(long.name)
+        screenshot("hidden.png")
         rule.onNodeWithText("›").performClick()
         waitFor(app.getString(R.string.empty_day))
         rule.onNodeWithContentDescription(app.getString(R.string.add)).performClick()

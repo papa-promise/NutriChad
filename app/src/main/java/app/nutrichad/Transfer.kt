@@ -15,7 +15,7 @@ import kotlinx.serialization.json.Json
     val showPercent: Boolean = false, val pounds:Boolean=false, val goalPercent:Boolean=false,
     val grouping: Int = 0, val mealNames: List<String> = List(4) { "" },
     val starts: List<Int> = listOf(0,720,1080,1320),val retention: Int = 5,
-    val removed: Set<String> = emptySet()) {
+    val removed: Set<String> = emptySet(), val hideChad:Boolean=false) {
     fun macros() = listOf(proteinGoal,fatGoal,carbsGoal)
     init {
         require(grouping in 0..2 && starts.size == 4 && mealNames.size == 4 && retention in 1..365)

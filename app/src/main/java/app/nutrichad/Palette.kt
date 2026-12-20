@@ -68,6 +68,7 @@ enum class Role(val parent: Role? = null) {
     portion(dim),
     time(dim),
     remove(dim),
+    chad(a),
     energy(a),
     remaining(a),
     syncSuccess(a),

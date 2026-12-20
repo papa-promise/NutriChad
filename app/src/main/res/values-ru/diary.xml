@@ -18,7 +18,9 @@
     <string name="duplicate">Дублировать</string>
     <string name="entry_menu">Действия с записью</string>
     <string name="day_image">Картинка дня</string>
-    <string name="copy_day">Копировать всё</string>
     <string name="day_copied">Скопировано</string>
-    <string name="send_image">Поделиться картинкой</string>
+    <string name="style_menu">Стиль</string>
+    <string name="hide_chad">Скрыть Чада</string>
+    <string name="share_action">Поделиться</string>
+    <string name="copy_day">Копировать</string>
 </resources>

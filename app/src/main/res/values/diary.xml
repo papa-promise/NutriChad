@@ -18,7 +18,9 @@
     <string name="duplicate">Duplicate</string>
     <string name="entry_menu">Entry actions</string>
     <string name="day_image">Day image</string>
-    <string name="copy_day">Copy all</string>
     <string name="day_copied">Copied</string>
-    <string name="send_image">Share image</string>
+    <string name="style_menu">Style</string>
+    <string name="hide_chad">Hide Chad</string>
+    <string name="share_action">Share</string>
+    <string name="copy_day">Copy</string>
 </resources>

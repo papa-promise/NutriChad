@@ -18,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import java.time.*
@@ -116,7 +118,8 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             s.page=="workouts" && s.draft!=null -> s=s.copy(page="add")
             s.page == "editor" -> s = s.copy(page = "add",edit = null)
             s.page=="add" && s.draft?.items?.isNotEmpty()==true -> discard=true
-            s.page in listOf("themes","integrations","storage","journal","compact","schedule") -> s = s.copy(page = "settings")
+            s.page=="themes" -> s=s.copy(page="style")
+            s.page in listOf("style","integrations","storage","journal","compact","schedule") -> s = s.copy(page = "settings")
             else -> home()
         }
     }
@@ -167,7 +170,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                 val candidate = preview
                 when {
                     candidate != null -> key(candidate) {
-                        Preview(themes.parse(candidate).name,store,day,{ preview = null }) {
+                        Preview(themes.parse(candidate).name,store,day,data.settings.hideChad,{ preview = null }) {
                             val settings = data.settings.copy(themes = (data.settings.themes+candidate).distinct(),active = candidate)
                             work({ store.apply(settings) }) { data = data.copy(settings = settings); preview = null }
                         }
@@ -200,7 +203,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Action("‹  NutriChad",click = ::back)
                         Label(ctx.getString(R.string.settings),Role.headerText,24,true)
-                        Action(ctx.getString(R.string.theme),Modifier.fillMaxWidth()) { s = s.copy(page = "themes") }
+                        Action(tr(R.string.style_menu),Modifier.fillMaxWidth()) { s=s.copy(page="style") }
                         Action(ctx.getString(R.string.integrations),Modifier.fillMaxWidth()) { s = s.copy(page = "integrations") }
                         Goal(data.settings) { updated ->
                             work({ store.apply(updated) }) {
@@ -217,9 +220,24 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         Action(tr(R.string.compress),Modifier.fillMaxWidth()) { s=s.copy(page="compact") }
                         Action(tr(R.string.journal),Modifier.fillMaxWidth()) { s=s.copy(page="journal") }
                     }
+                    s.page=="style" -> Column(Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Action(tr(R.string.back_settings),click=::back)
+                        Label(tr(R.string.style_menu),Role.headerText,24,true)
+                        Action(tr(R.string.theme),Modifier.fillMaxWidth()) { s=s.copy(page="themes") }
+                        val hidden=data.settings.hideChad
+                        Row(Modifier.fillMaxWidth().background(colors[Role.card],rounded)
+                            .clickable {
+                                val updated=data.settings.copy(hideChad=!hidden)
+                                work({ store.apply(updated) }) { data=data.copy(settings=updated) }
+                            }.padding(horizontal=14.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Label(tr(R.string.hide_chad),Role.text,16,true,Modifier.weight(1f))
+                            Switch(hidden,onCheckedChange=null)
+                        }
+                    }
                     s.page == "themes" -> Column(Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Action(ctx.getString(R.string.back_settings),click = ::back)
+                        Action("‹  "+tr(R.string.style_menu),click=::back)
                         Label(ctx.getString(R.string.theme),Role.headerText,24,true)
                         (listOf(themes.black,themes.gruvbox)+data.settings.themes).distinct().forEach { theme ->
                             Action(remember(theme) { themes.parse(theme).name },Modifier.fillMaxWidth(),theme == active) { preview = theme }
@@ -327,6 +345,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     val rows=data.rows
     val current=data.settings
     var menu by remember { mutableStateOf(false) }
+    var formats by remember { mutableStateOf(false) }
     Column(Modifier.pointerInput(day) {
         var distance=0f
         detectHorizontalDragGestures(onDragStart={distance=0f},onDragEnd={
@@ -356,9 +375,16 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     option(tr(R.string.goal_progress)+" · "+tr(if(current.showPercent) R.string.amount_mode else R.string.percent_mode),Glyph.pct) { toggle(!current.showPercent) }
                     option(tr(R.string.settings),Glyph.gear,settings)
                     HorizontalDivider(color=colors[Role.line])
-                    option("JSON · $day") { navigate("json") }
-                    option(tr(R.string.day_image)) { navigate("png") }
-                    option("TXT · $day") { navigate("txt") }
+                    option(tr(R.string.share_action)) { formats=true }
+                }
+                DropdownMenu(formats,{formats=false},shape=rounded,containerColor=colors[Role.card]) {
+                    DropdownMenuItem({ Label("‹  "+tr(R.string.share_action),Role.active,15,true) },
+                        { formats=false; menu=true })
+                    HorizontalDivider(color=colors[Role.line])
+                    listOf("JSON" to "json","TXT" to "txt","IMG" to "png").forEach { (label,format) ->
+                        DropdownMenuItem({ Label("$label · $day",Role.text,15,true) },
+                            { formats=false; navigate(format) })
+                    }
                 }
             }
         }
@@ -367,7 +393,11 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         val groups=remember(rows,current) { rows.groupBy { it.group(current) }.toSortedMap() }
         DiaryCells(null) { Label(tr(R.string.product_column),Role.dim,13,true) }
         key(day) {
-            LazyColumn(Modifier.weight(1f)) {
+            val palette=colors
+            val chad=remember(palette,current.hideChad) { if(current.hideChad) null else Chad(ctx,palette) }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().drawBehind {
+                chad?.draw(drawContext.canvas.nativeCanvas,size.width/2,size.height/2,minOf(size.width,size.height)*0.94f)
+            }) {
                 if(rows.isEmpty()) item { Label(tr(R.string.empty_day),Role.dim,15) }
                 groups.forEach { (i,group) ->
                     if(current.grouping!=0) item {
@@ -381,7 +411,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     }
                     items(group,key={it.second.id}) { row ->
                         val item=row.second.item
-                        DiaryLine(item,row.time().toLocalTime().toString().take(5),{edit(row.second)},{use(item)},{delete(row.second)})
+                        DiaryLine(item,row.time().toLocalTime().toString().take(5),{edit(row.second)},{use(item)},{delete(row.second)},watermark=chad!=null)
                     }
                 }
             }
@@ -397,14 +427,14 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     }
 }
 
-@Composable fun ColumnScope.Preview(name: String,store: Store,day: LocalDate,cancel: () -> Unit,apply: () -> Unit) {
+@Composable fun ColumnScope.Preview(name: String,store: Store,day: LocalDate,hideChad:Boolean,cancel: () -> Unit,apply: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var page by remember { mutableStateOf(0) }
     var date by remember { mutableStateOf(day) }
     val product = remember(ctx) { Product("sample",ctx.getString(R.string.pear),Portion(number("100"),"г"),
         Nutrients(number("57"),number("0.4"),number("0.1"),number("15"))) }
     var draft by remember { mutableStateOf(store.diary.open(date)) }
-    var demoSettings by remember { mutableStateOf(Settings(goal = 2250,proteinGoal = 150*SCALE,
+    var demoSettings by remember { mutableStateOf(Settings(hideChad=hideChad,goal = 2250,proteinGoal = 150*SCALE,
         fatGoal = 75*SCALE,carbsGoal = 300*SCALE)) }
     val sample = remember { store.diary.confirm(draft.copy(items = listOf(Item(product)))) }
     BackHandler { cancel() }

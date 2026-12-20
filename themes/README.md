@@ -1,6 +1,6 @@
 # Custom themes
 
-Copy [Minimal.json](Minimal.json), change `name` and the accent color `a`, and save the file as UTF-8. Go to Settings → Theme → Import JSON. Preview the diary, calendar and food picker, then choose Apply. To revise a theme, edit the original file and import it again.
+Copy [Minimal.json](Minimal.json), change `name` and the accent color `a`, and save the file as UTF-8. Go to Settings → Style → Theme → Import JSON. Preview the diary, calendar and food picker, then choose Apply. To revise a theme, edit the original file and import it again.
 
 [Polar.json](Polar.json) is a sample palette. [AMOLED.json](AMOLED.json) and [Gruvbox.json](Gruvbox.json) define the built-in palettes. [All-Tokens.json](All-Tokens.json) lists every role. To change only the protein color, keep only `protein` in the colors object.
 
@@ -74,6 +74,7 @@ The app loads the base palette, applies shared overrides, then applies explicit 
 | portion | dim |
 | time | dim |
 | remove | dim |
+| chad | Portrait tint on the diary and shared image. Hide Chad disables both. |
 | energy | a |
 | remaining | a |
 | active | a |

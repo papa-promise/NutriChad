@@ -1,5 +1,7 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="@color/launcher_accent"
-        android:pathData="M33,32H43L65,57V48H75V76H65L43,51V76H33Z M56,43Q56,27 77,28Q76,44 56,43Z"/>
+    android:width="108dp" android:height="108dp" android:viewportWidth="2400" android:viewportHeight="2400">
+    <group android:translateX="695" android:translateY="554">
+        <path android:fillColor="@color/launcher_accent" android:fillType="evenOdd"
+            android:pathData="@string/chad_path"/>
+    </group>
 </vector>

@@ -5,6 +5,7 @@
   "base": "black",
   "colors": {
     "a": "#cbff67",
+    "chad": "#CBFF67",
     "energy": "#CBFF67",
     "protein": "#74E0C9",
     "fat": "#FFC473",

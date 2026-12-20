@@ -135,6 +135,14 @@ class FlowTest {
         rule.onNodeWithText(rule.activity.localized(expected)).assertExists()
         tap("⋯")
         tap(rule.activity.getString(R.string.settings))
+        tap(rule.activity.getString(R.string.style_menu))
+        val hide=rule.activity.getString(R.string.hide_chad)
+        tap(hide)
+        rule.waitUntil(5000) { app.store.load(app.store.diary.today().toString()).settings.hideChad }
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        tap(hide)
+        rule.waitUntil(5000) { !app.store.load(app.store.diary.today().toString()).settings.hideChad }
         tap(rule.activity.getString(R.string.theme))
         tap("Gruvbox")
         tap(rule.activity.getString(R.string.cancel))
