@@ -1,6 +1,9 @@
 <resources>
     <string name="dose">Caffeine for this portion, mg</string>
-    <string name="dose_hint">Leave blank to calculate from the food. An entered value replaces the calculation.</string>
+    <string name="auto_dose">Calculated caffeine · %1$s mg</string>
+    <string name="manual_dose">Set caffeine manually</string>
+    <string name="auto_restore">Use calculated amount</string>
+    <string name="dose_hint">This value replaces the calculation for this entry only.</string>
     <string name="recent_portion">Last · %1$s %2$s</string>
     <string name="save_locally">Save locally</string>
     <string name="pick_image">Choose file</string>

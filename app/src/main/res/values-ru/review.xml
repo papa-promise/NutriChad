@@ -1,6 +1,9 @@
 <resources>
     <string name="dose">Кофеин на порцию, мг</string>
-    <string name="dose_hint">Оставьте пустым для расчёта по продукту. Введённое значение заменяет расчёт.</string>
+    <string name="auto_dose">Кофеин по расчёту · %1$s мг</string>
+    <string name="manual_dose">Указать кофеин вручную</string>
+    <string name="auto_restore">Вернуть расчёт</string>
+    <string name="dose_hint">Это значение заменяет расчёт только для этой записи.</string>
     <string name="recent_portion">Последние · %1$s %2$s</string>
     <string name="save_locally">Сохранить локально</string>
     <string name="pick_image">Выбрать файл</string>

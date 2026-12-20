@@ -161,6 +161,7 @@ fun Context.meals(s: Settings): List<String> {
     val original=item.portion
     var date by rememberSaveable { mutableStateOf(row.first.diaryDay) }
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var manual by rememberSaveable { mutableStateOf(item.caffeineMg!=null) }
     var dose by rememberSaveable { mutableStateOf(item.caffeineMg?.raw().orEmpty()) }
     val caffeine=runCatching { number(dose) }.getOrNull()?.takeIf { it in 0 until SCALE*100000000 }
     var amount by rememberSaveable { mutableStateOf(original.amount.raw()) }
@@ -188,15 +189,34 @@ fun Context.meals(s: Settings): List<String> {
         UnitChooser(unit) { unit=it; ratio="" }
         Action(tr(R.string.extras)+(if(expanded) " ▴" else " ▾")) { expanded=!expanded }
         if(expanded) {
-            Field(tr(R.string.dose),dose,Modifier.fillMaxWidth(),true) { dose=it }
-            Label(tr(R.string.dose_hint),Role.hint,12)
+            val portion=next?.let { item.copy(portion=it,caffeineMg=null) }
+            val labels=ctx.resources.getStringArray(R.array.extra_names)
+            fun value(index:Int):String {
+                val n=portion?.value(index) ?: return "—"
+                return ctx.localized(n.setScale(6,java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString())
+            }
+            Column(Modifier.fillMaxWidth().background(colors[Role.card],rounded).padding(12.dp),
+                verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Label(tr(R.string.portion_estimate),Role.hint,13)
+                Label(tr(R.string.auto_dose,value(18)),if(manual) Role.dim else Role.active,16,true)
+                if(manual) {
+                    Field(tr(R.string.dose),dose,Modifier.fillMaxWidth(),true) { dose=it }
+                    Label(tr(R.string.dose_hint),Role.hint,12)
+                    Action(tr(R.string.auto_restore),Modifier.fillMaxWidth()) { manual=false; dose="" }
+                } else {
+                    Action(tr(R.string.manual_dose),Modifier.fillMaxWidth()) { manual=true }
+                }
+                for(index in 4..17) {
+                    if(item.value(index)!=null) Label(labels[index-4]+" · "+value(index))
+                }
+            }
         }
         if (unit!=original.unit && factor(unit,item.snapshot.base.unit)==null) {
             Field(tr(R.string.equivalent)+" · "+ctx.unitName(item.snapshot.base.unit),ratio,Modifier.fillMaxWidth(),true) { ratio=it }
             Action(tr(R.string.manual_ratio)) { ratio="1" }
         }
         Chips(ctx.meals(s)+tr(R.string.free),group) { group=it }
-        if (next!=null && minute!=null && (dose.isBlank() || caffeine!=null)) {
+        if (next!=null && minute!=null && (!manual || caffeine!=null)) {
             NutrientLine(item.copy(portion=next))
             Action(tr(R.string.save),Modifier.fillMaxWidth(),true) { save(next,minute,group.takeIf { it<4 },date,caffeine) }
         } else Label(tr(R.string.check_entry),Role.warning)
