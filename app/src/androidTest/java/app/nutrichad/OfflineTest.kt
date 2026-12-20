@@ -89,7 +89,7 @@ class OfflineTest {
         fun read(name: String) = context.assets.open("$name.json").bufferedReader().use { it.readText() }
         val themes = Themes(read("AMOLED"),read("Gruvbox"))
         listOf("AMOLED","Gruvbox","Minimal","All-Tokens","Polar").forEach { themes.resolve(read(it)) }
-        val raw = read("Minimal")
+        val raw = """{"format":"nutrichad.theme","version":1,"name":"Test","base":"black","colors":{"a":"#cbff67"}}"""
         val one = themes.resolve(raw.replace("\"a\"","\"protein\""))
         val black = themes.resolve(themes.black)
         assertNotEquals(one[Role.protein],black[Role.protein])
@@ -107,7 +107,7 @@ class FlowTest {
         val initial=app.store.load(app.store.diary.today().toString()).rows.map { it.second.item }
         val expected=(initial.mapNotNull { it.value(0) }.sumOf { it } + 6000.toBigDecimal()).display()
         fun tap(s: String) = rule.onNodeWithText(s).performClick()
-        tap(rule.activity.getString(R.string.add))
+        rule.onNodeWithContentDescription(rule.activity.getString(R.string.add)).performClick()
         tap(rule.activity.getString(R.string.new_food))
         rule.onNodeWithText(rule.activity.getString(R.string.name)).performTextInput("Тест")
         rule.onNodeWithText(rule.activity.getString(R.string.kcal)).performTextInput("500")
@@ -141,7 +141,7 @@ class WorkoutFlowTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     @Test fun manualWorkoutOnDiary() {
         fun label(id: Int) = rule.activity.getString(id)
-        rule.onNodeWithText("⋯").performClick()
+        rule.onNodeWithContentDescription(label(R.string.add)).performClick()
         rule.onNodeWithText(label(R.string.workouts)).performClick()
         rule.onNodeWithText("＋ "+label(R.string.manual)).performClick()
         rule.onNodeWithText(label(R.string.manual_name)).performTextInput("RideTest")
@@ -155,7 +155,6 @@ class WorkoutFlowTest {
         awaitRide()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.activityRule.scenario.recreate()
-        rule.onNodeWithText("⋯").performClick()
         rule.onNodeWithText(label(R.string.workouts)).performClick()
         awaitRide()
     }

@@ -186,7 +186,7 @@ fun shareDay(ctx: Context,day: LocalDate,data: ViewData,json: Boolean) {
 @Composable private fun ReportValue(name:String,value:String,role:Role) {
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),
         verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-        Label(name,Role.text,14,false,Modifier.weight(1f))
+        Label(name,role,14,false,Modifier.weight(1f))
         Label(value,role,15,true)
     }
 }

@@ -15,4 +15,7 @@
     <string name="next_day">Следующий день</string>
     <string name="day_menu">Меню дня</string>
     <string name="metric">Показатель</string>
+    <string name="food_tab">Еда</string>
+    <string name="duplicate">Дублировать</string>
+    <string name="entry_menu">Действия с записью</string>
 </resources>

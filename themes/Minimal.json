@@ -4,6 +4,12 @@
   "name": "Lime",
   "base": "black",
   "colors": {
-    "a": "#cbff67"
+    "a": "#cbff67",
+    "energy": "#CBFF67",
+    "protein": "#74E0C9",
+    "fat": "#FFC473",
+    "carbs": "#F49DC4",
+    "remaining": "#CBFF67",
+    "itemKcal": "#CBFF67"
   }
 }

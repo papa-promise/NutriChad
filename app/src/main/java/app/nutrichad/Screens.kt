@@ -54,7 +54,7 @@ fun Context.meals(s: Settings): List<String> {
 }
 
 @Composable fun Workouts(day: LocalDate,s: Settings,store: Store,api: WorkoutSource,back: () -> Unit,
-                         connect: () -> Unit,refresh: (ViewData) -> Unit) {
+                         connect: () -> Unit,refresh: (ViewData) -> Unit,embedded:Boolean=false) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -86,9 +86,12 @@ fun Context.meals(s: Settings): List<String> {
         store.changeSettings(f)
         ctx.getString(R.string.done_changes)
     }
-    Panel(tr(R.string.workouts)+" · "+day.label("dd.MM.yy"),back) {
+    if(!embedded) Action("‹  "+tr(R.string.workouts)+" · "+day.label("dd.MM.yy"),Modifier.fillMaxWidth(),click=back)
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical=10.dp),
+        verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Action("＋ "+tr(R.string.manual),Modifier.fillMaxWidth(),true) { manual=!manual }
         if (api.connected("icu")) {
-            Action(tr(R.string.load_week),Modifier.fillMaxWidth(),true) {
+            Action(tr(R.string.load_week),Modifier.fillMaxWidth()) {
                 execute {
                     val workouts=api.download(day,first)
                     store.mergeActivities(workouts)
@@ -99,7 +102,6 @@ fun Context.meals(s: Settings): List<String> {
         } else Action("Intervals.icu · "+tr(R.string.connect),Modifier.fillMaxWidth(),click=connect)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (status.isNotBlank()) Label(status,Role.warning)
-        Action("＋ "+tr(R.string.manual),Modifier.fillMaxWidth()) { manual=!manual }
         if (manual) {
             var name by rememberSaveable { mutableStateOf("") }
             var duration by rememberSaveable { mutableStateOf("") }
@@ -107,7 +109,7 @@ fun Context.meals(s: Settings): List<String> {
             Field(tr(R.string.manual_name),name,Modifier.fillMaxWidth()) { name=it.take(80) }
             AdaptiveCells(2, 354.dp) { column, modifier ->
                 if (column == 0) Field(tr(R.string.minutes),duration,modifier,true) { duration=it }
-                else Field(tr(R.string.burn),burn,modifier,true) { burn=it }
+                else Field(tr(R.string.burn),burn,modifier,true,Role.energy) { burn=it }
             }
             val min=duration.toIntOrNull()
             val kcal=burn.toIntOrNull()
@@ -122,19 +124,20 @@ fun Context.meals(s: Settings): List<String> {
         if (rows.none { it.date==day.toString() }) Label(tr(R.string.empty_workouts),Role.hint,13)
         Label(tr(R.string.recent_workouts,day.toString()),Role.headerText,15,true)
         rows.forEach { w -> key(w.id) {
-            HorizontalDivider(color=colors[Role.divider])
-            Label(w.date+" · "+tr(R.string.activity_detail,w.kind,w.seconds/60,w.calories?.toString() ?: "—"),Role.workout,14,true)
-            Label(tr(R.string.applied_extra,w.extra),Role.hint,12)
-            var amount by remember(w,s.workoutPercent) { mutableStateOf(w.suggested(s.workoutPercent).toString()) }
-            AdaptiveCells(2, 374.dp) { column, modifier ->
-                if (column == 0) Field(tr(R.string.allowance),amount,modifier,true) { amount=it }
-                else Action(tr(R.string.confirm_extra),modifier) {
-                    amount.toIntOrNull()?.takeIf { it in 0..99999 }?.let { n ->
-                        execute { store.allowance(w.id,n); ctx.getString(R.string.done_changes) }
+            Column(Modifier.fillMaxWidth().background(colors[Role.card],rounded).padding(12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                Label(w.date+" · "+tr(R.string.activity_detail,w.kind,w.seconds/60,w.calories?.toString() ?: "—"),Role.energy,14,true)
+                Label(tr(R.string.applied_extra,w.extra),Role.energy,12)
+                var amount by remember(w,s.workoutPercent) { mutableStateOf(w.suggested(s.workoutPercent).toString()) }
+                AdaptiveCells(2, 374.dp) { column, modifier ->
+                    if (column == 0) Field(tr(R.string.allowance),amount,modifier,true,Role.energy) { amount=it }
+                    else Action(tr(R.string.confirm_extra),modifier) {
+                        amount.toIntOrNull()?.takeIf { it in 0..99999 }?.let { n ->
+                            execute { store.allowance(w.id,n); ctx.getString(R.string.done_changes) }
+                        }
                     }
                 }
+                Action(tr(R.string.delete)) { link=w to w }
             }
-            Action(tr(R.string.delete)) { link=w to w }
             if (!w.id.startsWith("manual-")) rows.filter { it.id.startsWith("manual-") && it.date==w.date }.forEach { m ->
                 Action(tr(R.string.link_manual)+" · "+m.kind) { link=w to m }
             }
@@ -180,7 +183,7 @@ fun Context.meals(s: Settings): List<String> {
         }
         Chips(ctx.meals(s)+tr(R.string.free),group) { group=it }
         if (next!=null && minute!=null) {
-            Label((0..3).joinToString(" / ") { ctx.localized(listOf(item.copy(portion=next)).total(it)) },Role.energy)
+            NutrientLine(item.copy(portion=next))
             Action(tr(R.string.save),Modifier.fillMaxWidth(),true) { save(next,minute,group.takeIf { it<4 }) }
         } else Label(tr(R.string.check_entry),Role.warning)
         Action(tr(R.string.repeat_food),Modifier.fillMaxWidth()) { repeatItem(item) }

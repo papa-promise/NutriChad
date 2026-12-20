@@ -1,6 +1,8 @@
 package app.nutrichad
 
 import android.os.Bundle
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.enableEdgeToEdge
@@ -110,6 +112,8 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             gate != null -> confirmStop = true
             busy -> Unit
             preview != null -> preview = null
+            s.page=="integrations" && s.draft!=null -> s=s.copy(page="workouts")
+            s.page=="workouts" && s.draft!=null -> s=s.copy(page="add")
             s.page == "editor" -> s = s.copy(page = "add",edit = null)
             s.page=="add" && s.draft?.items?.isNotEmpty()==true -> discard=true
             s.page in listOf("themes","integrations","storage","journal","compact","schedule") -> s = s.copy(page = "settings")
@@ -184,8 +188,13 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                             work({ store.apply(settings) }) { data = data.copy(settings = settings); preview = null }
                         }
                     }
-                    s.page=="workouts" -> Workouts(day,data.settings,store,api,::back,
-                        { s=s.copy(page="integrations") },{ data=it })
+                    s.page=="workouts" -> {
+                        if(draft!=null) AddHeader(day,true,::back) {
+                            if(draft.items.isEmpty()) home() else back()
+                        }
+                        Workouts(day,data.settings,store,api,::back,
+                            { s=s.copy(page="integrations") },{ data=it },draft!=null)
+                    }
                     s.page=="report" -> Report(day,data,store,::back) { s=Session(it.toString()) }
                     s.page=="schedule" -> Schedule(data.settings,::back) { reload { store.apply(it) } }
                     s.page=="journal" -> Journal(store,data.settings,::back) { updated ->
@@ -259,7 +268,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                             s = s.copy(page = "editor",seed="",edit=item.copy(snapshot=item.snapshot.copy(id=id)),index=-1,id=id,photo=null)
                         } else s = s.copy(page = "editor",seed="",edit = item,index = i,id = item?.snapshot?.id ?: diary.id(),
                             photo = item?.snapshot?.photoId)
-                    },{ commit(draft) },::back,api,s.tab,data.settings) { seed ->
+                    },{ commit(draft) },::back,api,s.tab,data.settings,{s=s.copy(page="workouts")}) { seed ->
                         s=s.copy(page="editor",edit=null,photo=null,index=-1,id=diary.id(),seed=seed)
                     } }
                     else -> Day(day,data,s.undo,{ s = Session(it.toString()) },
@@ -278,11 +287,9 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         },{ mode ->
                             val updated=data.settings.copy(grouping=mode)
                             work({ store.apply(updated) }) { data=data.copy(settings=updated) }
-                        },{ entry -> s=s.copy(page="entry",id=entry.id) },sync=api.connected("icu")) { item,quick ->
-                        val p = data.products.firstOrNull { it.id == item.snapshot.id }
-                        if (!quick || (p != null && p.revision != item.snapshot.revision)) repeat = item
-                        else commit(diary.open(day).copy(items = listOf(item)))
-                    }
+                        },{ entry -> s=s.copy(page="entry",id=entry.id) },sync=api.connected("icu"),delete={ entry ->
+                            reload { store.update("delete") { it.discard("entry",setOf(entry.id)) } }
+                        }) { item -> commit(diary.open(day).copy(items=listOf(item))) }
                 }
             }
             if (busy) AlertDialog(
@@ -299,7 +306,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         listOf(old,Item(latest)).distinctBy { it.snapshot.revision }.forEachIndexed { i,item ->
                             val desc = if (i == 0) ctx.getString(R.string.original) else ctx.getString(R.string.current)
                             Label("$desc · ${ctx.localized(item.portion.amount.raw())} ${ctx.unitName(item.portion.unit)}")
-                            Label((0..3).joinToString(" / ") { ctx.localized(listOf(item).total(it)) },Role.energy)
+                            NutrientLine(item)
                             Action(ctx.getString(R.string.repeat_food)) { repeat = null; commit(diary.open(day).copy(items = listOf(item))) }
                         }
                     } },confirmButton = { TextButton({ repeat = null }) { Text(ctx.getString(R.string.close)) } })
@@ -334,7 +341,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
 @Composable fun Day(day: LocalDate, data: ViewData, undoId: String?, pick: (LocalDate) -> Unit,
                     settings: () -> Unit, calendar: () -> Unit, add: () -> Unit,
                     undo: (String) -> Unit, toggle: (Boolean) -> Unit,
-                    navigate: (String) -> Unit, mode: (Int) -> Unit, edit: (Entry) -> Unit, sync:Boolean=false, use: (Item,Boolean) -> Unit) {
+                    navigate: (String) -> Unit, mode: (Int) -> Unit, edit: (Entry) -> Unit, sync:Boolean=false, delete:(Entry)->Unit={}, use: (Item) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val rows=data.rows
     val current=data.settings
@@ -348,30 +355,29 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         Row(verticalAlignment=Alignment.CenterVertically) {
             HeaderButton("‹",description=tr(R.string.prev_day)) { pick(day.minusDays(1)) }
             Box(Modifier.weight(1f).clickable(onClickLabel=tr(R.string.open_calendar),onClick=calendar).heightIn(min=42.dp),contentAlignment=Alignment.Center) {
-                Label(day.label("dd.MM.yy"),Role.headerText,15,true)
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Glyph.calendar.draw(Role.dim,17)
+                    Label(day.label("EE, d MMMM"),Role.headerText,16,true)
+                }
             }
             HeaderButton("›",description=tr(R.string.next_day)) { pick(day.plusDays(1)) }
             if(sync) TodaySync(day=day.toString(),revision=data.revision)
             Box {
                 HeaderButton("⋯",description=tr(R.string.day_menu)) { menu=true }
-                DropdownMenu(menu,{menu=false}) {
-                    @Composable fun option(name:String,click:()->Unit) {
-                        DropdownMenuItem({ Text(name) },{ menu=false; click() })
+                DropdownMenu(menu,{menu=false},shape=rounded,containerColor=colors[Role.card]) {
+                    @Composable fun option(name:String,glyph:Glyph?=null,click:()->Unit) {
+                        DropdownMenuItem({ Text(name) },{ menu=false; click() },leadingIcon=glyph?.let { { it.draw(Role.dim) } })
                     }
-                    option(tr(R.string.settings),settings)
-                    option(tr(R.string.search)) { navigate("search") }
-                    option(tr(R.string.workouts)) { navigate("workouts") }
-                    option(tr(R.string.stats_title)) { navigate("report") }
-                    option(tr(R.string.goal_progress)+" · "+tr(if(current.showPercent) R.string.amount_mode else R.string.percent_mode)) { toggle(!current.showPercent) }
-                    option(tr(R.string.groups)) { navigate("schedule") }
+                    option(tr(R.string.stats_title),Glyph.stats) { navigate("report") }
+                    option(tr(R.string.groups),Glyph.meals) { navigate("schedule") }
                     Box(Modifier.width(280.dp).padding(horizontal=8.dp)) { GroupModes(current.grouping,mode={ menu=false; mode(it) }) }
+                    HorizontalDivider(color=colors[Role.line])
+                    option(tr(R.string.goal_progress)+" · "+tr(if(current.showPercent) R.string.amount_mode else R.string.percent_mode),Glyph.pct) { toggle(!current.showPercent) }
+                    option(tr(R.string.settings),Glyph.gear,settings)
+                    HorizontalDivider(color=colors[Role.line])
                     option("JSON · $day") { navigate("json") }
                     option("TXT · $day") { navigate("txt") }
                 }
-            }
-            Box(Modifier.clip(rounded).background(colors[Role.button]).clickable(onClick=add)
-                .heightIn(min=38.dp).padding(horizontal=8.dp),contentAlignment=Alignment.Center) {
-                Label(tr(R.string.add),Role.buttonText,13,true)
             }
         }
         Summary(rows,current,day.toString(),toggle) { navigate("workouts") }
@@ -384,18 +390,30 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                 groups.forEach { (i,group) ->
                     if(current.grouping!=0) item {
                         DiaryCells(remember(group) { group.map { it.second.item } }) {
-                            Label(names[i],Role.groupText,14,true)
+                            listOf(Glyph.morning,Glyph.noon,Glyph.evening).getOrNull(i)?.let {
+                                it.draw(Role.dim,15)
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Label(names[i],Role.dim,13,true,Modifier.weight(1f))
                         }
                     }
                     items(group,key={it.second.id}) { row ->
                         val item=row.second.item
-                        DiaryLine(item,row.time().toLocalTime().toString().take(5),{edit(row.second)},{use(item,true)})
+                        DiaryLine(item,row.time().toLocalTime().toString().take(5),{edit(row.second)},{use(item)},{delete(row.second)})
                     }
                 }
             }
         }
-        if(undoId!=null) Label(tr(R.string.undo),Role.active,13,true,
-            Modifier.fillMaxWidth().clickable { undo(undoId) }.padding(vertical=3.dp))
+        Box(Modifier.fillMaxWidth().height(54.dp),contentAlignment=Alignment.Center) {
+            if(undoId!=null) Label(tr(R.string.undo),Role.active,13,true,
+                Modifier.align(Alignment.CenterStart).clickable { undo(undoId) }.padding(6.dp))
+            val title=tr(R.string.add)
+            Box(Modifier.size(114.dp,50.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(colors[Role.button]).clickable(onClickLabel=title,onClick=add)
+                .semantics { contentDescription=title },contentAlignment=Alignment.Center) {
+                Glyph.add.draw(Role.buttonText,34)
+            }
+        }
     }
 }
 
@@ -422,7 +440,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     Column(Modifier.weight(1f)) {
         when (page) {
             0 -> Day(date,ViewData(listOf(product),listOf(sample.first to sample.second.first()),listOf(day.toString()),demoSettings),
-                null,{ date = it },cancel,{ page = 2 },{ page = 1 },{},{ demoSettings = demoSettings.copy(showPercent = it) },{page=1},{demoSettings=demoSettings.copy(grouping=it)},{page=1}) { _,_ -> page = 1 }
+                null,{ date = it },cancel,{ page = 2 },{ page = 1 },{},{ demoSettings = demoSettings.copy(showPercent = it) },{page=1},{demoSettings=demoSettings.copy(grouping=it)},{page=1}) { page = 1 }
             1 -> Add(draft,listOf(product),sample.second.map { sample.first.diaryDay to it.item },store,{ draft = it },{ item,_ ->
                 draft = draft.copy(items = draft.items+(item ?: Item(product)))
             },{ page = 0 },{ page = 0 })

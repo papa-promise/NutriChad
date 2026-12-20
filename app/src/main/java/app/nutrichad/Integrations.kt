@@ -43,12 +43,12 @@ import kotlinx.coroutines.*
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             repeat(2) { column ->
                 val i = row*2+column-1
-                if (i < 0) Field(stringResource(R.string.goal),value,Modifier.weight(1f),true) { text ->
+                if (i < 0) Field(stringResource(R.string.goal),value,Modifier.weight(1f),true,Role.energy) { text ->
                     needGoal=false
                     value=text
                     if(mode==2) targets=macros.mapIndexed { j,m -> macroGrams(m,j,mode,text.toIntOrNull()) }
                 }
-                else Field(stringResource(labels[i])+" "+units[mode],macros[i],Modifier.weight(1f),true) { text ->
+                else Field(stringResource(labels[i])+" "+units[mode],macros[i],Modifier.weight(1f),true,macroRoles[i+1]) { text ->
                     if(mode==2) editedShares=true
                     macros=macros.toMutableList().apply { set(i,text) }
                     targets=targets.toMutableList().apply { set(i,macroGrams(text,i,mode,value.toIntOrNull())) }
@@ -160,7 +160,7 @@ import kotlinx.coroutines.*
             }
             data.settings.workouts.filter { it.date == day.toString() }.forEach { w ->
                 key(w.id) {
-                    Label(stringResource(R.string.activity_detail,w.kind,w.seconds/60,w.calories?.toString() ?: "—"),Role.workout)
+                    Label(stringResource(R.string.activity_detail,w.kind,w.seconds/60,w.calories?.toString() ?: "—"),Role.energy)
                     val share = data.settings.workoutPercent
                     var extra by remember(w,share) { mutableStateOf(w.suggested(share).toString()) }
                     Label(stringResource(R.string.applied_extra,w.extra),Role.hint,12)

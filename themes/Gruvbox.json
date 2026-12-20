@@ -39,6 +39,12 @@
     "illustration14": "#ecf1f8",
     "illustration15": "#7fa8f7",
     "illustration16": "#ffffff",
-    "illustration17": "#eefaff"
+    "illustration17": "#eefaff",
+    "energy": "#FABD2F",
+    "protein": "#9FC7AD",
+    "fat": "#FE8D38",
+    "carbs": "#E69AAE",
+    "remaining": "#FABD2F",
+    "itemKcal": "#FABD2F"
   }
 }

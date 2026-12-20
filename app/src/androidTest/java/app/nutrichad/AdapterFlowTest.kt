@@ -46,6 +46,8 @@ class AdapterFlowTest {
         assertTrue(calls.isEmpty())
         fun type(text:String) { rule.runOnIdle { input=text }; rule.waitForIdle() }
         type("o")
+        rule.mainClock.advanceTimeBy(500)
+        assertTrue(calls.isEmpty())
         type("ol")
         type("old")
         rule.waitUntil(3000) { calls.contains("old") }

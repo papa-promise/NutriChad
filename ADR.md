@@ -73,3 +73,9 @@ A local revision token changes inside the Room transaction for each affected dat
 Keep macro targets in the archive's fixed-point grams. Display conversions never feed back into storage on unit switches. Absolute macro edits calculate whole kcal when all three targets exist. Share edits use the base energy goal. Confirmed workout allowances are separate, date-specific additions to the energy target. Preserve explicit zeroes. The activities parser accepts decimal calorie fields and rounds once to whole kcal.
 
 Debounce typed queries for 350 ms, serialize in-flight lookups on the search screen, and ignore results after cancellation. The Platform proxy accepts a single page of up to 15 descriptions and queries up to 120 characters. No authentication changes.
+
+## 0.4.3 · Diary actions and remote search
+
+The diary keeps eight ordinary rows on a 320×640 mdpi display. Add opens food first and preserves the draft across workout navigation. Each entry menu duplicates its snapshot or confirms deletion by entry ID. Macro colors come from the theme's energy, protein, fat and carbs roles.
+
+Automatic FatSecret search waits for 900 ms of inactivity. Local matches, explicit retries and pagination do not wait. Clearing the query cancels pending work. A mutex serializes remote searches while the screen remains open.

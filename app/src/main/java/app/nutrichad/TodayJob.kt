@@ -132,7 +132,9 @@ class TodayJob: JobService() {
         if(lines.size==1) Label(result,Role.warning,12)
         else Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Action(lines.first()+if(expanded) "  ▴" else "  ▾",Modifier.fillMaxWidth()) { expanded=!expanded }
-            if(expanded) Label(lines.drop(1).joinToString("\n"),Role.hint,13)
+            if(expanded) lines.drop(1).forEachIndexed { index,line ->
+                Label(line,macroRoles.getOrElse(index) { Role.hint },13)
+            }
         }
     }
 }

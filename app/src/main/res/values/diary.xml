@@ -15,4 +15,7 @@
     <string name="next_day">Next day</string>
     <string name="day_menu">Day menu</string>
     <string name="metric">Metric</string>
+    <string name="food_tab">Food</string>
+    <string name="duplicate">Duplicate</string>
+    <string name="entry_menu">Entry actions</string>
 </resources>

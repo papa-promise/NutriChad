@@ -74,13 +74,13 @@ val rounded = RoundedCornerShape(14.dp)
 }
 
 @Composable fun Field(label: String, value: String, modifier: Modifier = Modifier,
-                      numeric: Boolean = false, change: (String) -> Unit) {
+                      numeric: Boolean = false, tone:Role?=null, change: (String) -> Unit) {
     OutlinedTextField(value,change,modifier,singleLine = true,label = { Text(label) },shape = rounded,
         keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text),
         colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colors[Role.field],
-            unfocusedContainerColor = colors[Role.field],focusedTextColor = colors[Role.fieldText],
-            unfocusedTextColor = colors[Role.fieldText],focusedBorderColor = colors[Role.focus],
-            unfocusedBorderColor = colors[Role.line],unfocusedLabelColor = colors[Role.hint]))
+            unfocusedContainerColor = colors[Role.field],focusedTextColor = colors[tone ?: Role.fieldText],
+            unfocusedTextColor = colors[tone ?: Role.fieldText],focusedBorderColor = colors[Role.focus],
+            unfocusedBorderColor = colors[Role.line],focusedLabelColor=colors[tone ?: Role.active],unfocusedLabelColor = colors[tone ?: Role.hint]))
 }
 @Composable fun PhotoView(id: String?, store: Store, size:Dp=44.dp) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -117,7 +117,7 @@ val rounded = RoundedCornerShape(14.dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (time.isNotEmpty()) Label(time, Role.time, 11)
                         Label(portion, Role.portion, 11, false, Modifier.weight(1f))
-                        Label(kcal, Role.itemKcal, 12, true)
+                        Label(kcal, Role.energy, 12, true)
                     }
                 }
             } else {
@@ -125,7 +125,7 @@ val rounded = RoundedCornerShape(14.dp)
                     if (time.isNotEmpty()) Label(time, Role.time, 11)
                     Label(name, Role.itemName, 13, true, Modifier.weight(1f))
                     Label(portion, Role.portion, 11)
-                    Label(kcal, Role.itemKcal, 12, true)
+                    Label(kcal, Role.energy, 12, true)
                 }
             }
         }
@@ -152,8 +152,24 @@ val rounded = RoundedCornerShape(14.dp)
     }
 }
 
-@Composable fun DiaryCells(items:List<Item>?,open:(()->Unit)?=null,repeat:(()->Unit)?=null,
-                          product:@Composable RowScope.()->Unit) {
+val macroRoles=listOf(Role.energy,Role.protein,Role.fat,Role.carbs)
+
+@Composable fun NutrientLine(item:Item) {
+    val ctx=androidx.compose.ui.platform.LocalContext.current
+    val labels=listOf(R.string.short_kcal,R.string.short_p,R.string.short_f,R.string.short_c)
+    Text(androidx.compose.ui.text.buildAnnotatedString {
+        for(i in listOf(1,2,3,0)) {
+            val value=ctx.localized(listOf(item).total(i))
+            val title=ctx.getString(labels[i])
+            pushStyle(androidx.compose.ui.text.SpanStyle(color=colors[macroRoles[i]]))
+            append(if(i==0) "$value $title" else "$title $value   ")
+            pop()
+        }
+    },fontSize=12.sp,lineHeight=16.sp)
+}
+
+@Composable fun DiaryCells(items:List<Item>?,open:(()->Unit)?=null,selected:Boolean=false,
+                          actions:(@Composable ()->Unit)?=null,product:@Composable RowScope.()->Unit) {
     val ctx=androidx.compose.ui.platform.LocalContext.current
     val isFood=open!=null
     val titles=listOf(R.string.short_p,R.string.short_f,R.string.short_c,R.string.short_kcal)
@@ -163,45 +179,49 @@ val rounded = RoundedCornerShape(14.dp)
         } }
     }
     val tall=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>=700
-    val height=if(tall) 54.dp else 46.dp
-    val large=LocalDensity.current.fontScale>1.18f
-    Row(Modifier.fillMaxWidth().background(colors[when {
-        isFood -> Role.rowBg
-        items==null -> Role.headerBg
-        else -> Role.groupBg
-    }]).then(if(open!=null) Modifier.clickable(onClick=open) else Modifier)
-        .heightIn(min=if(isFood) height else 25.dp),verticalAlignment=Alignment.CenterVertically) {
-        Row(Modifier.weight(if(large) 3f else 3.65f),verticalAlignment=Alignment.CenterVertically,content=product)
+    val shape=RoundedCornerShape(10.dp)
+    val card=if(open==null) Modifier else Modifier.padding(bottom=4.dp).clip(shape)
+        .background(colors[Role.foodBg]).then(if(selected) Modifier.border(1.dp,colors[Role.active],shape) else Modifier)
+        .clickable(onClick=open)
+    Row(Modifier.fillMaxWidth().then(card).padding(start=7.dp)
+        .heightIn(min=if(isFood) { if(tall) 52.dp else 40.dp } else 22.dp),
+        verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.weight(3.55f),verticalAlignment=Alignment.CenterVertically,content=product)
         titles.forEachIndexed { i,id ->
-            val role=when {
-                items==null -> Role.dim
-                i==3 -> Role.itemKcal
-                !isFood -> Role.groupText
-                else -> Role.text
-            }
-            Text(values?.get(i)?.let { ctx.localized(it) } ?: tr(id),Modifier.weight(if(i==3) 1.35f else 1f),
-                color=colors[role],fontSize=if(isFood) 14.sp else 13.sp,lineHeight=17.sp,textAlign=TextAlign.End,
-                fontWeight=if(i==3 || !isFood) FontWeight.Bold else FontWeight.Normal)
+            Text(values?.get(i)?.let { ctx.localized(it) } ?: tr(id),Modifier.weight(if(i==3) 1.3f else 1f),
+                color=colors[macroRoles[(i+1)%4]],fontSize=if(isFood) 14.sp else 13.sp,lineHeight=17.sp,textAlign=TextAlign.End,
+                fontWeight=if(i==3 || !isFood) FontWeight.Bold else FontWeight.Medium)
         }
-        if(repeat==null) Spacer(Modifier.width(30.dp))
-        else Box(Modifier.width(30.dp).height(height).clickable(onClickLabel=tr(R.string.repeat_food),onClick=repeat),
-            contentAlignment=Alignment.Center) { Label("+",Role.repeat,21,true) }
+        Box(Modifier.width(36.dp),contentAlignment=Alignment.Center) { actions?.invoke() }
     }
 }
 
-@Composable fun DiaryLine(item:Item,time:String,open:()->Unit,repeat:()->Unit) {
+@Composable fun DiaryLine(item:Item,time:String,open:()->Unit,repeat:()->Unit,delete:()->Unit) {
     val ctx=androidx.compose.ui.platform.LocalContext.current
-    DiaryCells(listOf(item),open,repeat) {
+    var menu by remember { mutableStateOf(false) }
+    var ask by remember { mutableStateOf(false) }
+    val name=item.snapshot.name.ifBlank { tr(R.string.unnamed,time) }
+    val portion=ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit)
+    DiaryCells(listOf(item),open,menu,actions={
+        Box(Modifier.size(36.dp,40.dp).clickable(role=UiRole.Button,onClickLabel=tr(R.string.entry_menu)) { menu=true },
+            contentAlignment=Alignment.Center) { Label("⋮",if(menu) Role.active else Role.dim,23,true) }
+        DropdownMenu(menu,{menu=false},modifier=Modifier.widthIn(min=194.dp),shape=rounded,containerColor=colors[Role.card]) {
+            DropdownMenuItem({ Label(tr(R.string.duplicate),Role.text,15,true) },{ menu=false;repeat() },leadingIcon={ Glyph.copy.draw(Role.active) })
+            HorizontalDivider(color=colors[Role.line])
+            DropdownMenuItem({ Label(tr(R.string.delete),Role.danger,15,true) },{ menu=false;ask=true },leadingIcon={ Glyph.bin.draw(Role.danger) })
+        }
+    }) {
         if(item.snapshot.photoId!=null) {
-            PhotoView(item.snapshot.photoId,(ctx.applicationContext as NutriApp).store,32.dp)
+            PhotoView(item.snapshot.photoId,(ctx.applicationContext as NutriApp).store,30.dp)
             Spacer(Modifier.width(4.dp))
         }
-        Column(Modifier.weight(1f).padding(top=3.dp,bottom=3.dp,end=3.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-            Text(item.snapshot.name.ifBlank { tr(R.string.unnamed,time) },color=colors[Role.itemName],
-                fontSize=18.sp,lineHeight=21.sp,fontWeight=FontWeight.SemiBold)
-            Text("$time · "+ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit),
-                color=colors[Role.portion],fontSize=13.sp,lineHeight=16.sp)
+        Column(Modifier.weight(1f).padding(end=2.dp)) {
+            Text(name,color=colors[Role.itemName],fontSize=18.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
+            Text("$time · $portion",color=colors[Role.portion],fontSize=12.5.sp,lineHeight=15.sp)
         }
+    }
+    if(ask) Confirm(tr(R.string.remove_line),"$name · $portion · $time",tr(R.string.delete),{ask=false}) {
+        ask=false; delete()
     }
 }
 
@@ -214,7 +234,7 @@ val rounded = RoundedCornerShape(14.dp)
     val extra=settings.workouts.filter { it.date==day }.sumOf { it.extra.toLong() }
     val last=rows.firstOrNull()?.time()?.toLocalTime()?.toString()?.take(5) ?: "—"
     Column(Modifier.background(colors[Role.summaryBg],rounded).padding(horizontal=6.dp,vertical=5.dp),
-        verticalArrangement=Arrangement.spacedBy(3.dp)) {
+        verticalArrangement=Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Label(ctx.localized(energy.value(percent)),Role.energy,17,true)
             if(!percent) Label(" "+tr(R.string.short_kcal),Role.energy,12,true)
@@ -222,13 +242,13 @@ val rounded = RoundedCornerShape(14.dp)
             if(goal!=null && !energy.partial && energy.amount!=null) {
                 val left=goal.toBigDecimal()-energy.amount
                 Label(tr(if(left.signum()<0) R.string.over_goal else R.string.left_goal,
-                    ctx.localized(left.abs().display())),if(left.signum()<0) Role.warning else Role.remaining,12)
+                    ctx.localized(left.abs().display())),if(left.signum()<0) Role.warning else Role.energy,12)
             }
         }
         GoalBar(energy,Role.energy)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
             Label(tr(R.string.short_goal)+" "+(goal ?: "—")+"  (+"+extra+" "+tr(R.string.workout_kcal)+")",
-                Role.workout,12,true,Modifier.clickable(onClick=workouts))
+                Role.energy,12,true,Modifier.clickable(onClick=workouts))
             Label(tr(R.string.last_meal)+" "+last,Role.summaryText,12)
         }
         Row(Modifier.clickable { toggle(!percent) },horizontalArrangement=Arrangement.spacedBy(5.dp)) {

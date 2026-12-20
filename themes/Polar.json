@@ -15,7 +15,11 @@
     "d": "#d7a4ff",
     "ink": "#06201c",
     "daySelected": "#c6adff",
-    "remaining": "#90edff",
-    "itemKcal": "#ffe19f"
+    "remaining": "#FFE19F",
+    "itemKcal": "#FFE19F",
+    "energy": "#FFE19F",
+    "protein": "#73E4D7",
+    "fat": "#FFA286",
+    "carbs": "#BCA9FF"
   }
 }

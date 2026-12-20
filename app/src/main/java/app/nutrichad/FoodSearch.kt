@@ -28,15 +28,16 @@ internal class SearchState(val auto:Boolean) {
 }
 
 @Composable internal fun rememberSearch(api:FoodLookup?,text:String):SearchState? {
-    if(api==null || text.isBlank() || !api.connected("food")) return null
-    val auto=LocalContext.current.getSharedPreferences("lookup",android.content.Context.MODE_PRIVATE).getBoolean("auto",true)
+    if(api==null) return null
     val requests=remember(api) { Mutex() }
+    if(text.isBlank() || !api.connected("food")) return null
+    val auto=LocalContext.current.getSharedPreferences("lookup",android.content.Context.MODE_PRIVATE).getBoolean("auto",true)
     val state=remember(api,text,auto) { SearchState(auto) }
     if(state.manual) return state
     LaunchedEffect(state,state.page,state.attempt) {
         state.busy=true
         state.error=0
-        if(state.auto && state.page==0 && state.attempt==0) delay(350)
+        if(state.auto && state.page==0 && state.attempt==0) delay(900)
         try {
             val previous=state.rows
             val page=state.page
@@ -144,7 +145,7 @@ private fun thumbnail(url:String):android.graphics.Bitmap? {
             Label(tr(R.string.per,p.base.amount.raw(),ctx.unitName(p.base.unit)),Role.energy)
             labels.forEachIndexed { i,name ->
                 val v=if(i<4) p.nutrients.values()[i] else p.nutrients.extras[i]
-                if(v!=null) Label(name+" · "+ctx.localized(v.raw()))
+                if(v!=null) Label(name+" · "+ctx.localized(v.raw()),macroRoles.getOrElse(i) { Role.text })
             }
             Comparison(p)
             if(p.base.unit=="г" && detail.options.isNotEmpty()) {
