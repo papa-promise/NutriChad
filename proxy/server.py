@@ -15,7 +15,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 http = build_opener(NoRedirect)
-token, expires = None, 0
+tokens = {}
 
 
 def fetch(url, auth, body=None):
@@ -27,16 +27,46 @@ def fetch(url, auth, body=None):
         return data
 
 
-def access():
-    global token, expires
+def access(scope="basic"):
+    token, expires = tokens.get(scope, (None, 0))
     if not token or time.monotonic() >= expires:
         credentials = os.environ["FS_CLIENT_ID"] + ":" + os.environ["FS_CLIENT_SECRET"]
         result = fetch("https://oauth.fatsecret.com/connect/token",
                        "Basic " + base64.b64encode(credentials.encode()).decode(),
-                       b"grant_type=client_credentials&scope=basic")
+                       urlencode(dict(grant_type="client_credentials", scope=scope)).encode())
         token = result["access_token"]
         expires = time.monotonic() + int(result["expires_in"]) - 60
+        tokens[scope] = token, expires
     return "Bearer " + token
+
+
+def barcode_search(code, region):
+    if len(code) == 14 and code.startswith("0"):
+        code = code[1:]
+    if len(code) not in (8, 12, 13) or not code.isascii() or not code.isdigit():
+        raise ValueError("unsupported GTIN")
+    params = {"barcode": code.zfill(13), "format": "json"}
+    scope = "premier barcode"
+    if region != "US":
+        params["region"] = region
+        scope += " localization"
+    result = fetch("https://platform.fatsecret.com/rest/food/barcode/find-by-id/v3?" +
+                   urlencode(params), access(scope))
+    food = result.get("food")
+    if not food:
+        return []
+    servings = food["servings"]["serving"]
+    if isinstance(servings, dict):
+        servings = [servings]
+    if not servings:
+        return []
+    portion = next((s for s in servings if str(s.get("is_default")) == "1"), servings[0])
+    row = {k: portion[k] for k in ("calories", "fat", "protein", "carbohydrate", "serving_description")
+           if k in portion}
+    row.update(food_name=food["food_name"], brand_name=food.get("brand_name"))
+    if portion.get("metric_serving_unit") == "g":
+        row["gramsperportion"] = portion.get("metric_serving_amount")
+    return [row]
 
 
 def search(query):
@@ -75,7 +105,13 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 2048:
                 return self.reply(400, {})
-            query = json.loads(self.rfile.read(size)).get("query")
+            body = json.loads(self.rfile.read(size))
+            if "barcode" in body:
+                region = body.get("region", "US")
+                if not isinstance(region, str) or len(region) != 2 or not region.isascii() or not region.isalpha():
+                    return self.reply(400, {})
+                return self.reply(200, barcode_search(body["barcode"], region.upper()))
+            query = body.get("query")
             if not isinstance(query, str) or not 1 <= len(query.strip()) <= 120:
                 return self.reply(400, {})
             return self.reply(200, search(query.strip()))

@@ -58,6 +58,18 @@ class FatSecretTest {
             client.search(buildJsonObject {},"рис",Locale.US).map { it.label })
     }
 
+    @Test fun russianBarcodeIsNotANameSearch() {
+        val code="4603421355351"
+        assertEquals("""{"barcode":"4603421355351","region":"RU"}""",proxyQuery(code,Locale.US).toString())
+        val client=FatSecret(details={ _,_-> "<recipe><title>Fixture</title><energyPerPortion>50</energyPerPortion></recipe>" }) { path,headers,body ->
+            assertEquals("barcode-verification/v1/scan",path)
+            assertEquals("RU",headers["fs_market_locale"])
+            assertEquals(code,body["barcode"]?.jsonPrimitive?.content)
+            buildJsonObject { put("food_id",42) }
+        }
+        assertEquals(listOf(code),client.search(buildJsonObject {},code,Locale.US).single().product?.codes)
+    }
+
     @Test fun barcodeResolvesOnlyKnownFoods() {
         val client = FatSecret(details = { id,_ ->
             assertEquals(42L,id)

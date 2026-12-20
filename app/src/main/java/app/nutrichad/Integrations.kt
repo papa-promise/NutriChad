@@ -61,7 +61,7 @@ import kotlinx.coroutines.*
     if(mode==2) Label(stringResource(R.string.total_share)+" "+ctx.localized(sum.raw())+"%",Role.hint,12)
     Label(stringResource(R.string.optional_goals),Role.hint,12)
     var percent by rememberSaveable(settings.workoutPercent) { mutableStateOf(settings.workoutPercent.toString()) }
-    Field(stringResource(R.string.share_workout),percent,Modifier.fillMaxWidth(),true) { percent = it }
+    Field(stringResource(R.string.share_workout),percent,Modifier.fillMaxWidth(),true,Role.energy) { percent = it }
     Label(stringResource(R.string.share_hint),Role.hint,12)
     val share = percent.toIntOrNull()
     val n = value.toIntOrNull()

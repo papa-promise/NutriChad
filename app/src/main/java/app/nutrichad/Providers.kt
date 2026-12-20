@@ -187,8 +187,9 @@ class Providers(context: Context,namespace:String="connections",
         if (saved.startsWith("{")) return mobile.search(Json.parseToJsonElement(saved).jsonObject,query,java.util.Locale.getDefault(),page)
         require(query.trim().length<=120 && page==0)
         val (origin,token) = saved.split('\n')
-        val body = buildJsonObject { put("query",query.trim()) }
-        return Json.parseToJsonElement(request("$origin/search","Bearer $token",body,"POST")).jsonArray
-            .take(15).map { FoodHit(it.jsonPrimitive.content.take(500)) }
+        val body = proxyQuery(query.trim(),java.util.Locale.getDefault())
+        val rows=Json.parseToJsonElement(request("$origin/search","Bearer $token",body,"POST")).jsonArray
+        if("barcode" in body) return foodRows(rows).take(1).withCode(query.trim()).map { it.copy(detailed=true) }
+        return rows.take(15).map { FoodHit(it.jsonPrimitive.content.take(500)) }
     }
 }

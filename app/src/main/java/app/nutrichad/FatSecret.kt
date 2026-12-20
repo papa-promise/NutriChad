@@ -6,6 +6,16 @@ import kotlinx.serialization.json.*
 
 internal fun isGtin(text: String) = text.length in listOf(8,12,13,14) && text.all { it in '0'..'9' }
 
+// Region hint for the Russian product range when Android uses an English UI.
+internal fun russianBarcode(text:String) = text.length==13 && isGtin(text) && text.startsWith("46")
+
+internal fun proxyQuery(text:String,locale:Locale):JsonObject = buildJsonObject {
+    if(isGtin(text)) {
+        put("barcode",text)
+        put("region",if(russianBarcode(text)) "RU" else locale.country.ifEmpty { if(locale.language=="ru") "RU" else "US" })
+    } else put("query",text)
+}
+
 data class ServingOption(val title:String,val grams:Long)
 data class FoodHit(val label: String, val product: Product? = null,val remoteId:Long?=null,
     val options:List<ServingOption> = emptyList(),val image:String?=null,val detailed:Boolean=false)
@@ -64,7 +74,7 @@ internal class FatSecret(
     }
 
     private fun headers(session:JsonObject,text:String,locale:Locale):Map<String,String> {
-        val market = if (text.any { it in 'А'..'я' || it == 'ё' || it == 'Ё' }) Locale.forLanguageTag("ru-RU") else locale
+        val market = if (russianBarcode(text) || text.any { it in 'А'..'я' || it == 'ё' || it == 'Ё' }) Locale.forLanguageTag("ru-RU") else locale
         return base + session.mapValues { it.value.jsonPrimitive.content } + mapOf(
             "Authorization" to "FatSecret",
             "fs_language_locale" to market.language.ifEmpty { "en" },
@@ -97,9 +107,11 @@ internal class FatSecret(
             put("PageNumber",page)
             put("PageSize",20)
         })
-        if (isGtin(text) && result is JsonObject && "foodId" in result) {
+        if (isGtin(text) && result is JsonObject) {
+            val idField=result.keys.firstOrNull { it.replace("_","").equals("foodId",ignoreCase=true) }
+                ?: return foodRows(result).take(1).withCode(text)
             check("error" !in result)
-            val id = result.getValue("foodId").jsonPrimitive
+            val id = result.getValue(idField).jsonPrimitive
             if (id == JsonNull || id.long == 0L) return emptyList()
             require(id.long > 0)
             return listOf(detail(session,id.long,text,locale))
@@ -108,11 +120,11 @@ internal class FatSecret(
     }
 }
 
-private fun List<FoodHit>.withCode(text: String) = if (!isGtin(text)) this else map {
+internal fun List<FoodHit>.withCode(text: String) = if (!isGtin(text)) this else map {
     it.copy(product = it.product?.copy(codes = listOf(text)))
 }
 
-private fun foodRows(node: JsonElement,depth: Int = 0): List<FoodHit> {
+internal fun foodRows(node: JsonElement,depth: Int = 0): List<FoodHit> {
     check(depth < 8)
     if (node is JsonArray) return node.take(20).flatMap { foodRows(it,depth+1) }
     val fields = node.jsonObject.mapKeys { it.key.lowercase().replace("_","") }

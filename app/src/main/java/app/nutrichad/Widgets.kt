@@ -1,5 +1,8 @@
 package app.nutrichad
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.*
@@ -32,13 +35,13 @@ val rounded = RoundedCornerShape(14.dp)
     Text(s,modifier,color = colors[role],fontSize = size.sp,lineHeight = (size+3).sp,
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
 }
-@Composable fun Action(s: String, modifier: Modifier = Modifier, primary: Boolean = false,
+@Composable fun Action(s: String, modifier: Modifier = Modifier, primary: Boolean = false, tone:Role?=null,
                        click: () -> Unit) {
     val border = if (primary) Modifier else Modifier.border(1.dp,colors[Role.line],rounded)
     Box(modifier.clip(rounded).background(colors[if (primary) Role.button else Role.card]).then(border)
         .clickable(role = UiRole.Button, onClick = click).sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         .padding(horizontal = 10.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
-        Text(s, color = colors[if (primary) Role.buttonText else Role.text], fontWeight = FontWeight.Bold,
+        Text(s, color = colors[tone ?: if (primary) Role.buttonText else Role.text], fontWeight = FontWeight.Bold,
             fontSize = 14.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
     }
 }
@@ -169,7 +172,7 @@ val macroRoles=listOf(Role.energy,Role.protein,Role.fat,Role.carbs)
 }
 
 @Composable fun DiaryCells(items:List<Item>?,open:(()->Unit)?=null,selected:Boolean=false,
-                          actions:(@Composable ()->Unit)?=null,product:@Composable RowScope.()->Unit) {
+                          name:String?=null,photo:String?=null,actions:(@Composable ()->Unit)?=null,product:@Composable RowScope.()->Unit) {
     val ctx=androidx.compose.ui.platform.LocalContext.current
     val isFood=open!=null
     val titles=listOf(R.string.short_p,R.string.short_f,R.string.short_c,R.string.short_kcal)
@@ -183,14 +186,25 @@ val macroRoles=listOf(Role.energy,Role.protein,Role.fat,Role.carbs)
     val card=if(open==null) Modifier else Modifier.padding(bottom=4.dp).clip(shape)
         .background(colors[Role.foodBg]).then(if(selected) Modifier.border(1.dp,colors[Role.active],shape) else Modifier)
         .clickable(onClick=open)
-    Row(Modifier.fillMaxWidth().then(card).padding(start=7.dp)
-        .heightIn(min=if(isFood) { if(tall) 52.dp else 40.dp } else 22.dp),
+    Row(Modifier.fillMaxWidth().then(card).padding(start=10.dp)
+        .heightIn(min=if(isFood) { if(tall) 54.dp else 40.dp } else 22.dp),
         verticalAlignment=Alignment.CenterVertically) {
-        Row(Modifier.weight(3.55f),verticalAlignment=Alignment.CenterVertically,content=product)
-        titles.forEachIndexed { i,id ->
-            Text(values?.get(i)?.let { ctx.localized(it) } ?: tr(id),Modifier.weight(if(i==3) 1.3f else 1f),
-                color=colors[macroRoles[(i+1)%4]],fontSize=if(isFood) 14.sp else 13.sp,lineHeight=17.sp,textAlign=TextAlign.End,
-                fontWeight=if(i==3 || !isFood) FontWeight.Bold else FontWeight.Medium)
+        Column(Modifier.weight(1f)) {
+            if(name!=null) Row(verticalAlignment=Alignment.CenterVertically) {
+                if(photo!=null) {
+                    PhotoView(photo,(ctx.applicationContext as NutriApp).store,20.dp)
+                    Spacer(Modifier.width(5.dp))
+                }
+                Text(name,color=colors[Role.itemName],fontSize=18.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
+            }
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Row(Modifier.weight(3.55f),verticalAlignment=Alignment.CenterVertically,content=product)
+                titles.forEachIndexed { i,id ->
+                    Text(values?.get(i)?.let { ctx.localized(it) } ?: tr(id),Modifier.weight(if(i==3) 1.3f else 1f),
+                        color=colors[macroRoles[(i+1)%4]],fontSize=if(isFood) 14.sp else 13.sp,lineHeight=17.sp,textAlign=TextAlign.End,
+                        fontWeight=if(i==3 || !isFood) FontWeight.Bold else FontWeight.Medium)
+                }
+            }
         }
         Box(Modifier.width(36.dp),contentAlignment=Alignment.Center) { actions?.invoke() }
     }
@@ -202,7 +216,7 @@ val macroRoles=listOf(Role.energy,Role.protein,Role.fat,Role.carbs)
     var ask by remember { mutableStateOf(false) }
     val name=item.snapshot.name.ifBlank { tr(R.string.unnamed,time) }
     val portion=ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit)
-    DiaryCells(listOf(item),open,menu,actions={
+    DiaryCells(listOf(item),open,menu,name,item.snapshot.photoId,actions={
         Box(Modifier.size(36.dp,40.dp).clickable(role=UiRole.Button,onClickLabel=tr(R.string.entry_menu)) { menu=true },
             contentAlignment=Alignment.Center) { Label("⋮",if(menu) Role.active else Role.dim,23,true) }
         DropdownMenu(menu,{menu=false},modifier=Modifier.widthIn(min=194.dp),shape=rounded,containerColor=colors[Role.card]) {
@@ -211,14 +225,7 @@ val macroRoles=listOf(Role.energy,Role.protein,Role.fat,Role.carbs)
             DropdownMenuItem({ Label(tr(R.string.delete),Role.danger,15,true) },{ menu=false;ask=true },leadingIcon={ Glyph.bin.draw(Role.danger) })
         }
     }) {
-        if(item.snapshot.photoId!=null) {
-            PhotoView(item.snapshot.photoId,(ctx.applicationContext as NutriApp).store,30.dp)
-            Spacer(Modifier.width(4.dp))
-        }
-        Column(Modifier.weight(1f).padding(end=2.dp)) {
-            Text(name,color=colors[Role.itemName],fontSize=18.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
-            Text("$time · $portion",color=colors[Role.portion],fontSize=12.5.sp,lineHeight=15.sp)
-        }
+        Text("$time · $portion",color=colors[Role.portion],fontSize=12.sp,lineHeight=15.sp)
     }
     if(ask) Confirm(tr(R.string.remove_line),"$name · $portion · $time",tr(R.string.delete),{ask=false}) {
         ask=false; delete()
@@ -242,7 +249,7 @@ val macroRoles=listOf(Role.energy,Role.protein,Role.fat,Role.carbs)
             if(goal!=null && !energy.partial && energy.amount!=null) {
                 val left=goal.toBigDecimal()-energy.amount
                 Label(tr(if(left.signum()<0) R.string.over_goal else R.string.left_goal,
-                    ctx.localized(left.abs().display())),if(left.signum()<0) Role.warning else Role.energy,12)
+                    ctx.localized(left.abs().display())),Role.energy,12)
             }
         }
         GoalBar(energy,Role.energy)
@@ -266,4 +273,20 @@ val macroRoles=listOf(Role.energy,Role.protein,Role.fat,Role.carbs)
         if(stats.any { it.partial }) Label(tr(R.string.partial),Role.warning,11)
         if(percent && stats.any { it.target==null }) Label(tr(R.string.missing_goal),Role.hint,11)
     }
+}
+
+private val nutrientPattern=Regex("""(?i)(kcal|calories|protein_g|fat_g|carbs_g|protein|fat|carbs|carbohydrate)"?\s*(?::|·)\s*(?:[0-9.,]+(?:kcal|g)?|null)|[0-9.,*—]+ kcal""")
+
+internal fun tintedNutrients(content:String,palette:Palette):AnnotatedString {
+    val builder=AnnotatedString.Builder(content)
+    for(match in nutrientPattern.findAll(content)) {
+        val role=when(match.groupValues[1].lowercase()) {
+            "protein_g","protein" -> Role.protein
+            "fat_g","fat" -> Role.fat
+            "carbs_g","carbs","carbohydrate" -> Role.carbs
+            else -> Role.energy
+        }
+        builder.addStyle(SpanStyle(color=palette[role]),match.range.first,match.range.last+1)
+    }
+    return builder.toAnnotatedString()
 }

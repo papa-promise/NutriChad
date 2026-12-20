@@ -9,7 +9,6 @@
     <string name="synced">Синхронизировано</string>
     <string name="macro_goals">Цели БЖУ</string>
     <string name="total_share">Всего</string>
-    <string name="day_saved">День сохранён</string>
     <string name="workout_kcal">ккал трен.</string>
     <string name="prev_day">Предыдущий день</string>
     <string name="next_day">Следующий день</string>
@@ -18,4 +17,8 @@
     <string name="food_tab">Еда</string>
     <string name="duplicate">Дублировать</string>
     <string name="entry_menu">Действия с записью</string>
+    <string name="day_image">Картинка дня</string>
+    <string name="copy_day">Копировать всё</string>
+    <string name="day_copied">Скопировано</string>
+    <string name="send_image">Поделиться картинкой</string>
 </resources>

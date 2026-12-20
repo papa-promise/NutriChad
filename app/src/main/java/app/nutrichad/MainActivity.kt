@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
 
 @Serializable data class Session(val date: String, val page: String = "day", val draft: Draft? = null,
     val edit: Item? = null, val index: Int = -1, val id: String = "", val photo: String? = null,
-    val undo: String? = null, val seed: String = "", val tab: Int = 0)
+    val seed: String = "", val tab: Int = 0)
 private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ Json.decodeFromString<Session>(it) })
 
 @Composable fun App(store: Store, files: Files, themes: Themes) {
@@ -100,7 +100,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     }
     fun home() {
         val old = s
-        s = Session(old.date,undo = old.undo)
+        s = Session(old.date)
         scope.launch(Dispatchers.IO) {
             (old.draft?.items.orEmpty().mapNotNull { it.snapshot.photoId } + listOfNotNull(old.photo))
                 .distinct().forEach { store.temp(it).delete() }
@@ -129,14 +129,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         work({ store.confirm(d); store.load(d.day) }) {
             data = it
             home()
-            s = Session(d.day,undo = d.id)
-        }
-    }
-    fun undo(id: String) {
-        val rows = data.rows.filter { it.first.id == id }.map { it.second.item }
-        work({ store.undo(id); store.load(s.date) }) {
-            data = it
-            s = if (rows.size > 1) Session(s.date,"add",diary.open(day).copy(items = rows)) else Session(s.date)
+            s = Session(d.day)
         }
     }
     val photoPicker = rememberLauncherForActivityResult(OpenDocument()) { uri ->
@@ -145,17 +138,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     val themePicker = rememberLauncherForActivityResult(OpenDocument()) { uri ->
         if (uri != null) work({ files.theme(uri).also { themes.resolve(it) } }) { preview = it }
     }
-    var exportDate by rememberSaveable { mutableStateOf(s.date) }
-    @Composable fun dayWriter(json:Boolean) = rememberLauncherForActivityResult(
-        CreateDocument(if(json) "application/json" else "text/plain")) { uri ->
-        val date=exportDate
-        if(uri!=null) work({
-            val text=dayContent(ctx,LocalDate.parse(date),store.load(date),json)
-            checkNotNull(ctx.contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use { it.write(text) }
-        }) { message=ctx.getString(R.string.day_saved) }
-    }
-    val writeJson=dayWriter(true)
-    val writeText=dayWriter(false)
+    var sharing by rememberSaveable(day) { mutableStateOf<String?>(null) }
     val output = rememberLauncherForActivityResult(CreateDocument("application/zip")) { uri ->
         if (uri != null) work({ files.export(uri) }) { message = ctx.getString(R.string.saved) }
     }
@@ -175,6 +158,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         MaterialTheme(colorScheme = darkColorScheme(primary = colors[Role.a],onPrimary = colors[Role.ink],
             background = colors[Role.bg],surface = colors[Role.dialog],onSurface = colors[Role.dialogText],
             onSurfaceVariant = colors[Role.dim],error = colors[Role.danger])) {
+            sharing?.let { DayShare(day,data,it) { sharing=null } }
             Column(Modifier.fillMaxSize().background(colors[Role.bg]).safeDrawingPadding().imePadding()
                 .padding(horizontal = 6.dp, vertical = 2.dp)) {
                 if (message.isNotBlank()) Label("$message   ×",Role.warning,14,true,
@@ -271,16 +255,13 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     },{ commit(draft) },::back,api,s.tab,data.settings,{s=s.copy(page="workouts")}) { seed ->
                         s=s.copy(page="editor",edit=null,photo=null,index=-1,id=diary.id(),seed=seed)
                     } }
-                    else -> Day(day,data,s.undo,{ s = Session(it.toString()) },
+                    else -> Day(day,data,{ s = Session(it.toString()) },
                         { s = s.copy(page = "settings") },{ s = s.copy(page = "calendar") },
-                        { s = Session(s.date,"add",diary.open(day)) },::undo,{ percent ->
+                        { s = Session(s.date,"add",diary.open(day)) },{ percent ->
                             work({ store.displayMode(percent) }) { data = data.copy(settings = it) }
                         },{ page ->
                             when(page) {
-                                "json","txt" -> {
-                                    exportDate=s.date
-                                    (if(page=="json") writeJson else writeText).launch("NutriChad-$day.$page")
-                                }
+                                "json","txt","png" -> sharing=page
                                 "search" -> s=Session(s.date,"add",diary.open(day),tab=1)
                                 else -> s=s.copy(page=page)
                             }
@@ -338,9 +319,9 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     }
 }
 
-@Composable fun Day(day: LocalDate, data: ViewData, undoId: String?, pick: (LocalDate) -> Unit,
+@Composable fun Day(day: LocalDate, data: ViewData, pick: (LocalDate) -> Unit,
                     settings: () -> Unit, calendar: () -> Unit, add: () -> Unit,
-                    undo: (String) -> Unit, toggle: (Boolean) -> Unit,
+                    toggle: (Boolean) -> Unit,
                     navigate: (String) -> Unit, mode: (Int) -> Unit, edit: (Entry) -> Unit, sync:Boolean=false, delete:(Entry)->Unit={}, use: (Item) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val rows=data.rows
@@ -366,7 +347,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                 HeaderButton("⋯",description=tr(R.string.day_menu)) { menu=true }
                 DropdownMenu(menu,{menu=false},shape=rounded,containerColor=colors[Role.card]) {
                     @Composable fun option(name:String,glyph:Glyph?=null,click:()->Unit) {
-                        DropdownMenuItem({ Text(name) },{ menu=false; click() },leadingIcon=glyph?.let { { it.draw(Role.dim) } })
+                        DropdownMenuItem({ Text(name,color=colors[if(glyph==Glyph.pct) Role.energy else Role.text]) },{ menu=false; click() },leadingIcon=glyph?.let { { it.draw(Role.dim) } })
                     }
                     option(tr(R.string.stats_title),Glyph.stats) { navigate("report") }
                     option(tr(R.string.groups),Glyph.meals) { navigate("schedule") }
@@ -376,6 +357,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     option(tr(R.string.settings),Glyph.gear,settings)
                     HorizontalDivider(color=colors[Role.line])
                     option("JSON · $day") { navigate("json") }
+                    option(tr(R.string.day_image)) { navigate("png") }
                     option("TXT · $day") { navigate("txt") }
                 }
             }
@@ -405,8 +387,6 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             }
         }
         Box(Modifier.fillMaxWidth().height(54.dp),contentAlignment=Alignment.Center) {
-            if(undoId!=null) Label(tr(R.string.undo),Role.active,13,true,
-                Modifier.align(Alignment.CenterStart).clickable { undo(undoId) }.padding(6.dp))
             val title=tr(R.string.add)
             Box(Modifier.size(114.dp,50.dp).clip(androidx.compose.foundation.shape.CircleShape)
                 .background(colors[Role.button]).clickable(onClickLabel=title,onClick=add)
@@ -440,7 +420,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     Column(Modifier.weight(1f)) {
         when (page) {
             0 -> Day(date,ViewData(listOf(product),listOf(sample.first to sample.second.first()),listOf(day.toString()),demoSettings),
-                null,{ date = it },cancel,{ page = 2 },{ page = 1 },{},{ demoSettings = demoSettings.copy(showPercent = it) },{page=1},{demoSettings=demoSettings.copy(grouping=it)},{page=1}) { page = 1 }
+                { date = it },cancel,{ page = 2 },{ page = 1 },{ demoSettings = demoSettings.copy(showPercent = it) },{page=1},{demoSettings=demoSettings.copy(grouping=it)},{page=1}) { page = 1 }
             1 -> Add(draft,listOf(product),sample.second.map { sample.first.diaryDay to it.item },store,{ draft = it },{ item,_ ->
                 draft = draft.copy(items = draft.items+(item ?: Item(product)))
             },{ page = 0 },{ page = 0 })
@@ -449,6 +429,6 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     }
     Row(Modifier.padding(top = 8.dp),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Action(ctx.getString(R.string.cancel),Modifier.weight(1f),click = cancel)
-        Action(ctx.getString(R.string.apply_theme),Modifier.weight(1f),true,apply)
+        Action(ctx.getString(R.string.apply_theme),Modifier.weight(1f),true,click=apply)
     }
 }

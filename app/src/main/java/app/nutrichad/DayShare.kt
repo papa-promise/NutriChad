@@ -1,0 +1,235 @@
+package app.nutrichad
+
+import android.content.*
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.text.TextPaint
+import android.text.TextUtils
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import android.text.StaticLayout
+import java.io.*
+import java.util.zip.*
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource as tr
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withTranslation
+import androidx.compose.ui.text.AnnotatedString
+import kotlinx.coroutines.*
+import java.time.LocalDate
+
+@Composable fun DayShare(day:LocalDate,data:ViewData,format:String,close:()->Unit) {
+    val ctx=LocalContext.current
+    val palette=colors
+    val scope=rememberCoroutineScope()
+    var text by remember { mutableStateOf<AnnotatedString?>(null) }
+    var image by remember { mutableStateOf<DayPoster?>(null) }
+    var copied by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(day,format,data,palette) {
+        try {
+            if(format=="png") image=withContext(Dispatchers.Default) { dayImage(ctx,day,data,palette) }
+            else text=withContext(Dispatchers.Default) { tintedNutrients(dayContent(ctx,day,data,format=="json"),palette) }
+        } catch(e:CancellationException) { throw e }
+        catch(_:Exception) { failed=true }
+    }
+    Dialog(close,DialogProperties(usePlatformDefaultWidth=false)) {
+        Column(Modifier.fillMaxSize().background(colors[Role.bg]).safeDrawingPadding().padding(12.dp),
+            verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Action("‹  $day  ·  "+format.uppercase(),Modifier.fillMaxWidth(),click=close)
+            val poster=image
+            if(poster!=null) {
+                LazyColumn(Modifier.weight(1f)) {
+                    items(poster.count) { i ->
+                        val part by produceState<Bitmap?>(null,poster,i) {
+                            value=withContext(Dispatchers.Default) { poster.render(i) }
+                        }
+                        val size=Modifier.fillMaxWidth().aspectRatio(1080f/poster.heightAt(i))
+                        part?.let { Image(it.asImageBitmap(),tr(R.string.day_image),size) } ?: Spacer(size)
+                    }
+                }
+            } else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                if(!failed && text==null) LinearProgressIndicator()
+                text?.let { SelectionContainer { Text(it,Modifier.fillMaxWidth()
+                    .background(colors[Role.field],rounded).padding(12.dp),color=colors[Role.fieldText]) } }
+            }
+            if(failed) Label(tr(R.string.failed),Role.warning)
+            text?.let { content ->
+                Action(tr(if(copied) R.string.day_copied else R.string.copy_day),Modifier.fillMaxWidth(),true) {
+                    try {
+                        ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("NutriChad $day",content.text))
+                        copied=true
+                    } catch(_:Exception) { failed=true }
+                }
+            }
+            image?.let { poster ->
+                if(sending) LinearProgressIndicator()
+                else Action(tr(R.string.send_image),Modifier.fillMaxWidth(),true) {
+                    sending=true
+                    scope.launch {
+                        try {
+                            val uri=withContext(Dispatchers.IO) {
+                                val dir=File(ctx.cacheDir,"day-images").apply { mkdirs() }
+                                dir.listFiles()?.filter { it.lastModified()<System.currentTimeMillis()-86400000 }?.forEach { it.delete() }
+                                val file=File.createTempFile("NutriChad-$day-", ".png",dir)
+                                file.outputStream().buffered().use { poster.writeTo(it) }
+                                FileProvider.getUriForFile(ctx,ctx.packageName+".days",file)
+                            }
+                            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                                type="image/png"
+                                putExtra(Intent.EXTRA_STREAM,uri)
+                                clipData=ClipData.newUri(ctx.contentResolver,"NutriChad",uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            },null))
+                        } catch(e:CancellationException) { throw e }
+                        catch(_:Exception) { failed=true }
+                        finally { sending=false }
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal class DayPoster(val height:Int,private val draw:(Canvas,Int,Int)->Unit) {
+    private val strip=2048
+    val count=(height+strip-1)/strip
+    fun heightAt(i:Int)=minOf(strip,height-i*strip)
+    fun render(i:Int):Bitmap {
+        val bitmap=createBitmap(1080,heightAt(i))
+        val canvas=Canvas(bitmap)
+        canvas.translate(0f,-i*strip.toFloat())
+        draw(canvas,i*strip,i*strip+bitmap.height)
+        return bitmap
+    }
+
+    // One PNG stream, independent of GPU texture limits. Only one strip is encoded at a time.
+    fun writeTo(output:OutputStream) {
+        if(count==1) {
+            check(render(0).compress(Bitmap.CompressFormat.PNG,100,output))
+            return
+        }
+        val out=DataOutputStream(output)
+        fun chunk(type:String,bytes:ByteArray,offset:Int=0,length:Int=bytes.size) {
+            val tag=type.toByteArray(Charsets.US_ASCII)
+            val crc=CRC32().apply { update(tag); update(bytes,offset,length) }
+            out.writeInt(length)
+            out.write(tag)
+            out.write(bytes,offset,length)
+            out.writeInt(crc.value.toInt())
+        }
+        out.writeLong(0x89504E470D0A1A0AuL.toLong())
+        chunk("IHDR",java.nio.ByteBuffer.allocate(13).putInt(1080).putInt(height)
+            .put(byteArrayOf(8,6,0,0,0)).array())
+        val chunks=object:OutputStream() {
+            override fun write(b:Int)=chunk("IDAT",byteArrayOf(b.toByte()))
+            override fun write(b:ByteArray,off:Int,len:Int)=chunk("IDAT",b,off,len)
+        }
+        val pixels=IntArray(1080)
+        val scan=ByteArray(1+1080*4)
+        val compressor=Deflater(Deflater.BEST_SPEED)
+        try {
+            DeflaterOutputStream(chunks,compressor,32768).use { stream ->
+                repeat(count) { i ->
+                    val tile=render(i)
+                    for(y in 0 until tile.height) {
+                        tile.getPixels(pixels,0,1080,0,y,1080,1)
+                        var k=1
+                        for(argb in pixels) {
+                            scan[k++]=(argb ushr 16).toByte()
+                            scan[k++]=(argb ushr 8).toByte()
+                            scan[k++]=argb.toByte()
+                            scan[k++]=(argb ushr 24).toByte()
+                        }
+                        stream.write(scan)
+                    }
+                    tile.recycle()
+                }
+            }
+        } finally { compressor.end() }
+        chunk("IEND",byteArrayOf())
+    }
+}
+
+internal fun dayImage(ctx:Context,day:LocalDate,data:ViewData,palette:Palette):DayPoster {
+    val rows=data.rows.sortedBy { it.time().toLocalTime() }
+    val titlePaint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color=palette[Role.itemName].toArgb()
+        typeface=Typeface.DEFAULT_BOLD
+        textSize=32f
+    }
+    val titles=rows.map { row ->
+        val title=row.second.item.snapshot.name.ifBlank { ctx.getString(R.string.unnamed,row.time().toLocalTime().toString().take(5)) }
+        StaticLayout.Builder.obtain(title,0,title.length,titlePaint,435).setIncludePad(false).build()
+    }
+    val offsets=titles.runningFold(172) { y,title -> y+title.height+70 }
+    val height=offsets.last()+318
+    val stats=rows.map { it.second.item }.progress(data.settings,day.toString())
+    return DayPoster(height) { c,start,end ->
+        val p=TextPaint(Paint.ANTI_ALIAS_FLAG)
+        fun ink(role:Role)=palette[role].toArgb()
+        fun box(x:Int,y:Int,w:Int,h:Int,role:Role,r:Float=18f) {
+            p.color=ink(role)
+            c.drawRoundRect(x.toFloat(),y.toFloat(),(x+w).toFloat(),(y+h).toFloat(),r,r,p)
+        }
+        fun label(value:String,x:Int,y:Int,size:Int,role:Role,width:Int,end:Boolean=false,bold:Boolean=false) {
+            p.color=ink(role)
+            p.typeface=if(bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            p.textSize=size.toFloat()
+            val measured=p.measureText(value)
+            if(measured>width) p.textSize*=maxOf(0.65f,width/measured)
+            p.textAlign=if(end) Paint.Align.RIGHT else Paint.Align.LEFT
+            c.drawText(TextUtils.ellipsize(value,p,width.toFloat(),TextUtils.TruncateAt.END).toString(),x.toFloat(),y.toFloat(),p)
+        }
+        val names=listOf(R.string.short_kcal,R.string.short_p,R.string.short_f,R.string.short_c).map { ctx.getString(it) }
+        val order=listOf(1,2,3,0)
+        val ends=listOf(618,746,874,1018)
+        c.drawColor(ink(Role.bg))
+        label("NutriChad",48,78,50,Role.active,540,bold=true)
+        label(day.toString(),1032,76,36,Role.headerText,440,true,true)
+        label(ctx.getString(R.string.product_column),60,149,28,Role.dim,410)
+        order.forEachIndexed { j,i -> label(names[i],ends[j],149,28,macroRoles[i],120,true,true) }
+        rows.forEachIndexed { index,row ->
+            val item=row.second.item
+            val y=offsets[index]
+            val h=offsets[index+1]-y-10
+            if(y>=end || y+h<start) return@forEachIndexed
+            box(32,y,1016,h,Role.foodBg)
+            c.withTranslation(60f,y+11f) { titles[index].draw(this) }
+            val amount=ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit)
+            label(row.time().toLocalTime().toString().take(5)+"   ·   "+amount,60,y+h-18,26,Role.portion,430)
+            order.forEachIndexed { j,i ->
+                val value=ctx.localized(listOf(item).total(i)).removeSuffix(",0").removeSuffix(".0")
+                label(value,ends[j],y+h/2+12,if(value.length>6) 23 else 32,macroRoles[i],124,true,true)
+            }
+        }
+        val top=height-292
+        box(32,top,1016,250,Role.summaryBg,28f)
+        stats.forEachIndexed { i,stat ->
+            val x=64+if(i==0) 0 else (i-1)*322
+            val y=top+if(i==0) 66 else 177
+            val w=if(i==0) 952 else 305
+            val role=macroRoles[i]
+            val target=stat.target?.let { " / "+ctx.localized(it.stripTrailingZeros().toPlainString()) }.orEmpty()
+            val unit=if(i==0) "" else ctx.getString(R.string.grams)
+            label(names[i]+"  "+ctx.localized(stat.value(false))+target+unit,x,y,if(i==0) 42 else 28,role,w,bold=true)
+            box(x,y+21,w,14,Role.track)
+            val filled=((stat.percent?.toFloat() ?: 0f).coerceIn(0f,100f)*w/100).toInt()
+            if(filled>0) box(x,y+21,filled,14,role)
+        }
+    }
+}

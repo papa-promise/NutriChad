@@ -109,7 +109,18 @@ class FlowTest {
         fun tap(s: String) = rule.onNodeWithText(s).performClick()
         rule.onNodeWithContentDescription(rule.activity.getString(R.string.add)).performClick()
         tap(rule.activity.getString(R.string.new_food))
-        rule.onNodeWithText(rule.activity.getString(R.string.name)).performTextInput("Тест")
+        val instrumentation=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        val result=android.content.Intent().putExtra("SCAN_RESULT","4603421355351").putExtra("SCAN_RESULT_FORMAT","EAN_13")
+        val monitor=instrumentation.addMonitor("com.journeyapps.barcodescanner.CaptureActivity",
+            android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_OK,result),true)
+        try {
+            repeat(2) {
+                rule.onNodeWithContentDescription(rule.activity.getString(R.string.scan)).performScrollTo().performClick()
+                rule.waitForIdle()
+            }
+            rule.onNodeWithText("4603421355351").assertExists()
+        } finally { instrumentation.removeMonitor(monitor) }
+        rule.onNodeWithText(rule.activity.getString(R.string.name)).performScrollTo().performTextInput("Тест")
         rule.onNodeWithText(rule.activity.getString(R.string.kcal)).performTextInput("500")
         rule.onNodeWithText(rule.activity.getString(R.string.add_item)).performScrollTo().performClick()
         rule.activityRule.scenario.recreate()
@@ -119,12 +130,8 @@ class FlowTest {
         repeat(11) { tap("+ 100 "+rule.activity.unitName("г")) }
         rule.waitUntil(3000) { rule.onAllNodesWithText(rule.activity.getString(R.string.selected_foods,12,rule.activity.localized("6000,0"))).fetchSemanticsNodes().isNotEmpty() }
         tap(rule.activity.getString(R.string.done))
-        rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.getString(R.string.undo)).fetchSemanticsNodes().isNotEmpty() }
-        tap(rule.activity.getString(R.string.undo))
-        rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.getString(R.string.undo)).fetchSemanticsNodes().isEmpty() }
-        rule.waitUntil(3000) { rule.onAllNodesWithText(rule.activity.getString(R.string.selected_foods,12,rule.activity.localized("6000,0"))).fetchSemanticsNodes().isNotEmpty() }
-        tap(rule.activity.getString(R.string.done))
-        rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.getString(R.string.undo)).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.localized(expected)).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(rule.activity.getString(R.string.undo)).assertDoesNotExist()
         rule.onNodeWithText(rule.activity.localized(expected)).assertExists()
         tap("⋯")
         tap(rule.activity.getString(R.string.settings))

@@ -1,7 +1,6 @@
 package app.nutrichad
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -58,16 +57,10 @@ fun dayContent(ctx: Context,day: LocalDate,data: ViewData,json: Boolean):String 
     return content
 }
 
-fun shareDay(ctx: Context,day: LocalDate,data: ViewData,json: Boolean) {
-    val content=dayContent(ctx,day,data,json)
-    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-        type=if (json) "application/json" else "text/plain"
-        putExtra(Intent.EXTRA_TEXT,content)
-    },ctx.getString(R.string.share)))
-}
-
 @Composable fun Report(day: LocalDate,data: ViewData,store: Store,back: () -> Unit,pick: (LocalDate) -> Unit) {
     val ctx=LocalContext.current
+    var sharing by rememberSaveable(day) { mutableStateOf<String?>(null) }
+    sharing?.let { DayShare(day,data,it) { sharing=null } }
     var from by rememberSaveable(day) { mutableStateOf(day.minusDays(6).toString()) }
     var to by rememberSaveable(day) { mutableStateOf(day.toString()) }
     var metric by rememberSaveable { mutableIntStateOf(0) }
@@ -124,7 +117,7 @@ fun shareDay(ctx: Context,day: LocalDate,data: ViewData,json: Boolean) {
                 }
                 DropdownMenu(choosing,{ choosing=false }) {
                     fields.forEachIndexed { index,name ->
-                        DropdownMenuItem({ Label(name,if(index==metric) role else Role.text,14,index==metric) },
+                        DropdownMenuItem({ Label(name,macroRoles.getOrElse(index) { if(index==metric) role else Role.text },14,index==metric) },
                             { metric=index; choosing=false })
                     }
                 }
@@ -174,10 +167,11 @@ fun shareDay(ctx: Context,day: LocalDate,data: ViewData,json: Boolean) {
             }
         }
         item { Label(tr(R.string.share),Role.headerText,16,true) }
+        item { Action(tr(R.string.day_image),Modifier.fillMaxWidth()) { sharing="png" } }
         item {
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                Action(tr(R.string.text_day),Modifier.weight(1f)) { shareDay(ctx,day,data,false) }
-                Action("JSON",Modifier.weight(1f)) { shareDay(ctx,day,data,true) }
+                Action(tr(R.string.text_day),Modifier.weight(1f)) { sharing="txt" }
+                Action("JSON",Modifier.weight(1f)) { sharing="json" }
             }
         }
     }

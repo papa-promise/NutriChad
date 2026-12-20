@@ -79,3 +79,9 @@ Debounce typed queries for 350 ms, serialize in-flight lookups on the search scr
 The diary keeps eight ordinary rows on a 320×640 mdpi display. Add opens food first and preserves the draft across workout navigation. Each entry menu duplicates its snapshot or confirms deletion by entry ID. Macro colors come from the theme's energy, protein, fat and carbs roles.
 
 Automatic FatSecret search waits for 900 ms of inactivity. Local matches, explicit retries and pagination do not wait. Clearing the query cancels pending work. A mutex serializes remote searches while the screen remains open.
+
+## 0.4.4 · Day sharing and barcode lookup
+
+TXT and JSON use selectable, read-only previews and copy the original unstyled content. The PNG includes every entry for the selected date, sorted by local time. Product names wrap before height calculation. Render 2048-pixel strips for long lists and stream them into a single PNG to bound bitmap memory. Only the image sharing action writes a temporary file in the private share directory.
+
+The Platform proxy uses a separate barcode endpoint with scoped credentials. Keep text search on its original basic token. For 13-digit codes beginning with 46, try the RU catalog even on an English device. This is a market heuristic for the reported lookup, not proof of country of sale. A real lookup still requires provider access.

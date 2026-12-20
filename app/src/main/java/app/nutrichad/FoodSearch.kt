@@ -1,4 +1,5 @@
 package app.nutrichad
+import androidx.compose.ui.unit.sp
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.*
@@ -59,7 +60,17 @@ internal class SearchState(val auto:Boolean) {
 @Composable fun Comparison(p:Product) {
     val ctx=LocalContext.current
     val unit=if(factor("г",p.base.unit)!=null) "г" else "мл"
-    p.comparison()?.let { Label(tr(R.string.per_hundred,ctx.unitName(unit),ctx.localized(it)),Role.hint,12) }
+    p.comparison()?.let { values ->
+        androidx.compose.material3.Text(androidx.compose.ui.text.buildAnnotatedString {
+            append(tr(R.string.per_hundred,ctx.unitName(unit),""))
+            values.split(" / ").forEachIndexed { index,value ->
+                if(index>0) append(" / ")
+                pushStyle(androidx.compose.ui.text.SpanStyle(color=colors[macroRoles[index]]))
+                append(ctx.localized(value))
+                pop()
+            }
+        },color=colors[Role.hint],fontSize=12.sp)
+    }
 }
 
 internal fun LazyListScope.remoteResults(state:SearchState,choose:(FoodHit)->Unit) {
@@ -71,11 +82,14 @@ internal fun LazyListScope.remoteResults(state:SearchState,choose:(FoodHit)->Uni
     }
     items(state.rows) { hit ->
         val p=hit.product
-        if(p==null) Label(hit.label,Role.foodText,13)
+        if(p==null) Text(tintedNutrients(hit.label,colors),color=colors[Role.foodText],fontSize=13.sp)
         else Row(Modifier.fillMaxWidth().clickable { choose(hit) }.padding(vertical=6.dp),
             verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Label(hit.label,Role.foodText,14,true)
+                Label(p.name,Role.foodText,14,true)
+                val ctx=LocalContext.current
+                Label(tr(R.string.per,ctx.localized(p.base.amount.raw()),ctx.unitName(p.base.unit)),Role.hint,12)
+                NutrientLine(Item(p))
                 Comparison(p)
             }
             Action(tr(R.string.details_food)) { choose(hit) }
@@ -153,7 +167,7 @@ private fun thumbnail(url:String):android.graphics.Bitmap? {
                 detail.options.forEach { option ->
                     val portion=Portion(option.grams,"г")
                     Action(option.title+" · "+ctx.localized(option.grams.raw())+" "+ctx.unitName("г")+
-                        " · "+ctx.localized(listOf(Item(p,portion)).total(0))+" kcal",Modifier.fillMaxWidth()) { choose(p,portion) }
+                        " · "+ctx.localized(listOf(Item(p,portion)).total(0))+" kcal",Modifier.fillMaxWidth(),tone=Role.energy) { choose(p,portion) }
                 }
             }
         }

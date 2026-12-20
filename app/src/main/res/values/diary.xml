@@ -9,7 +9,6 @@
     <string name="synced">Synced</string>
     <string name="macro_goals">Food goals</string>
     <string name="total_share">Total</string>
-    <string name="day_saved">Day saved</string>
     <string name="workout_kcal">workout kcal</string>
     <string name="prev_day">Previous day</string>
     <string name="next_day">Next day</string>
@@ -18,4 +17,8 @@
     <string name="food_tab">Food</string>
     <string name="duplicate">Duplicate</string>
     <string name="entry_menu">Entry actions</string>
+    <string name="day_image">Day image</string>
+    <string name="copy_day">Copy all</string>
+    <string name="day_copied">Copied</string>
+    <string name="send_image">Share image</string>
 </resources>

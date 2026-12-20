@@ -26,6 +26,22 @@ import androidx.compose.ui.res.stringResource as tr
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 
+@Composable private fun CodeScanner(read:(String)->Unit) {
+    val prompt=tr(R.string.scan)
+    val ctx=androidx.compose.ui.platform.LocalContext.current
+    val scanner=rememberLauncherForActivityResult(ScanContract()) { result ->
+        val code=result.contents?.takeIf(::isGtin)
+        if(code==null) android.widget.Toast.makeText(ctx,R.string.scan_failed,android.widget.Toast.LENGTH_SHORT).show()
+        else code.let {
+            read(if(result.formatName=="UPC_E") com.google.zxing.oned.UPCEReader.convertUPCEtoUPCA(it) else it)
+        }
+    }
+    ScanButton {
+        scanner.launch(ScanOptions().setDesiredBarcodeFormats("EAN_8","EAN_13","UPC_A","UPC_E")
+            .setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false))
+    }
+}
+
 @Composable private fun ScanButton(open:()->Unit) {
     val label=tr(R.string.scan)
     val ink=colors[Role.active]
@@ -128,12 +144,6 @@ import com.journeyapps.barcodescanner.ScanOptions
             store.load(yesterday.toString()).rows.map { it.second.item }
         }
     }
-    var failed by remember { mutableStateOf(false) }
-    val scanner=rememberLauncherForActivityResult(ScanContract()) {
-        val code=it.contents
-        failed=code.isNullOrBlank()
-        if (!failed) { tab=1; query=code }
-    }
     val group = d.meal ?: 4
     fun select(item: Item) = change(d.copy(items=d.items+item.copy(meal=group.takeIf { it<4 })))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -153,13 +163,9 @@ import com.journeyapps.barcodescanner.ScanOptions
             }
         }
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Field(if (tab == 1) tr(R.string.search_code) else tr(R.string.name),query,Modifier.weight(1f)) { query = it; failed=false }
-            if (api!=null) ScanButton {
-                scanner.launch(ScanOptions().setDesiredBarcodeFormats("EAN_8","EAN_13","UPC_A","UPC_E")
-                    .setPrompt(ctx.getString(R.string.scan)).setBeepEnabled(false).setOrientationLocked(false))
-            }
+            Field(if (tab == 1) tr(R.string.search_code) else tr(R.string.name),query,Modifier.weight(1f)) { query = it }
+            if (api!=null) CodeScanner { tab=1; query=it }
         }
-        if (failed) Label(tr(R.string.scan_failed),Role.warning,12)
         if (settings.grouping==2) Chips(ctx.meals(settings)+tr(R.string.free),group) { change(d.copy(meal=it.takeIf { index -> index<4 })) }
         LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if(search!=null && found.isNotEmpty()) item { Label(tr(R.string.local_food),Role.energy) }
@@ -212,7 +218,7 @@ import com.journeyapps.barcodescanner.ScanOptions
         }
         Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action(ctx.getString(R.string.new_food),Modifier.weight(1.3f).fillMaxHeight()) { if (api==null) edit(null,-1) else prefill("") }
-            Action(ctx.getString(R.string.done),Modifier.weight(1f).fillMaxHeight(),true,done)
+            Action(ctx.getString(R.string.done),Modifier.weight(1f).fillMaxHeight(),true,click=done)
         }
     }
 }
@@ -305,8 +311,11 @@ import com.journeyapps.barcodescanner.ScanOptions
         n?.calculate()?.let { result ->
             Action(ctx.getString(R.string.calculate)) { fields = result.values().map { it?.raw().orEmpty() } }
         }
-        n?.warning()?.let { Label(ctx.getString(R.string.difference, it),Role.warning) }
-        Field(tr(R.string.barcode),codes,Modifier.fillMaxWidth()) { codes=it.take(1056) }
+        n?.warning()?.let { Label(ctx.getString(R.string.difference, it),Role.energy) }
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Field(tr(R.string.barcode),codes,Modifier.weight(1f)) { codes=it.take(1056) }
+            CodeScanner { code -> codes=(barcodeList+code).distinct().joinToString(", ") }
+        }
         if (barcodeList.size>32 || barcodeList.any { !it.matches(Regex("[0-9]{1,32}")) }) Label(tr(R.string.additional_codes),Role.warning)
         Action(tr(R.string.extras)+(if (expanded) " ▴" else " ▾"),Modifier.fillMaxWidth()) { expanded=!expanded }
         if (expanded) extraLabels.forEachIndexed { i,label ->
