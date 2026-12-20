@@ -61,7 +61,7 @@ val rounded = RoundedCornerShape(14.dp)
 
 @Composable fun GroupModes(grouping: Int, mode: (Int) -> Unit) {
     val labels = listOf(R.string.no_groups, R.string.by_time, R.string.by_hand)
-    Row(Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth().padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         labels.forEachIndexed { i,label ->
             val active = i == grouping
             Box(Modifier.weight(1f).clip(rounded).background(colors[if (active) Role.modeSelected else Role.modeBg])
@@ -163,15 +163,15 @@ val rounded = RoundedCornerShape(14.dp)
         } }
     }
     val tall=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>=700
-    val height=if(tall) 40.dp else 33.dp
+    val height=if(tall) 54.dp else 46.dp
     val large=LocalDensity.current.fontScale>1.18f
     Row(Modifier.fillMaxWidth().background(colors[when {
         isFood -> Role.rowBg
         items==null -> Role.headerBg
         else -> Role.groupBg
     }]).then(if(open!=null) Modifier.clickable(onClick=open) else Modifier)
-        .heightIn(min=if(isFood) height else 18.dp),verticalAlignment=Alignment.CenterVertically) {
-        Row(Modifier.weight(if(large) 3f else 4f),verticalAlignment=Alignment.CenterVertically,content=product)
+        .heightIn(min=if(isFood) height else 25.dp),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.weight(if(large) 3f else 3.65f),verticalAlignment=Alignment.CenterVertically,content=product)
         titles.forEachIndexed { i,id ->
             val role=when {
                 items==null -> Role.dim
@@ -180,12 +180,12 @@ val rounded = RoundedCornerShape(14.dp)
                 else -> Role.text
             }
             Text(values?.get(i)?.let { ctx.localized(it) } ?: tr(id),Modifier.weight(if(i==3) 1.35f else 1f),
-                color=colors[role],fontSize=12.sp,lineHeight=14.sp,textAlign=TextAlign.End,
+                color=colors[role],fontSize=if(isFood) 14.sp else 13.sp,lineHeight=17.sp,textAlign=TextAlign.End,
                 fontWeight=if(i==3 || !isFood) FontWeight.Bold else FontWeight.Normal)
         }
         if(repeat==null) Spacer(Modifier.width(30.dp))
         else Box(Modifier.width(30.dp).height(height).clickable(onClickLabel=tr(R.string.repeat_food),onClick=repeat),
-            contentAlignment=Alignment.Center) { Label("+",Role.repeat,18,true) }
+            contentAlignment=Alignment.Center) { Label("+",Role.repeat,21,true) }
     }
 }
 
@@ -193,14 +193,14 @@ val rounded = RoundedCornerShape(14.dp)
     val ctx=androidx.compose.ui.platform.LocalContext.current
     DiaryCells(listOf(item),open,repeat) {
         if(item.snapshot.photoId!=null) {
-            PhotoView(item.snapshot.photoId,(ctx.applicationContext as NutriApp).store,26.dp)
+            PhotoView(item.snapshot.photoId,(ctx.applicationContext as NutriApp).store,32.dp)
             Spacer(Modifier.width(4.dp))
         }
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(top=3.dp,bottom=3.dp,end=3.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
             Text(item.snapshot.name.ifBlank { tr(R.string.unnamed,time) },color=colors[Role.itemName],
-                fontSize=15.sp,lineHeight=17.sp,fontWeight=FontWeight.SemiBold)
+                fontSize=18.sp,lineHeight=21.sp,fontWeight=FontWeight.SemiBold)
             Text("$time · "+ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit),
-                color=colors[Role.portion],fontSize=11.sp,lineHeight=13.sp)
+                color=colors[Role.portion],fontSize=13.sp,lineHeight=16.sp)
         }
     }
 }
@@ -213,7 +213,8 @@ val rounded = RoundedCornerShape(14.dp)
     val goal=settings.target(day)
     val extra=settings.workouts.filter { it.date==day }.sumOf { it.extra.toLong() }
     val last=rows.firstOrNull()?.time()?.toLocalTime()?.toString()?.take(5) ?: "—"
-    Column(Modifier.background(colors[Role.summaryBg],rounded).padding(horizontal=6.dp,vertical=2.dp)) {
+    Column(Modifier.background(colors[Role.summaryBg],rounded).padding(horizontal=6.dp,vertical=5.dp),
+        verticalArrangement=Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Label(ctx.localized(energy.value(percent)),Role.energy,17,true)
             if(!percent) Label(" "+tr(R.string.short_kcal),Role.energy,12,true)
@@ -236,7 +237,7 @@ val rounded = RoundedCornerShape(14.dp)
                 val stat=stats[i+1]
                 val target=stat.target?.setScale(1,java.math.RoundingMode.HALF_UP)?.stripTrailingZeros()?.toPlainString()
                 val suffix=if(percent) "" else (target?.let { "/"+ctx.localized(it) } ?: "")+tr(R.string.grams)
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                     Label(tr(id)+" "+ctx.localized(stat.value(percent))+suffix,role,12,true)
                     GoalBar(stat,role)
                 }

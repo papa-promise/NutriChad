@@ -30,18 +30,18 @@ class DiaryScreenTest {
         val bytes=ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG,95,it) }.toByteArray()
         val photo=bytes.digest()
         store.temp(photo).writeBytes(bytes)
-        val foods=listOf("Oats","Milk","Apple","Egg","Rice","Chicken","Carrots","Peas","Salmon","Potato","Beans","Yogurt")
-        val macros=listOf("389 16.9 6.9 66","60 3 3 5","52 0.3 0.2 14","155 13 11 1",
-            "130 2.7 0.3 28","165 31 3.6 0","41 0.9 0.2 10","81 5 0.4 14",
-            "208 20 13 0","77 2 0.1 17","127 9 0.5 23","100 10 4 6")
+        val foods=listOf("Oats","Milk","Apple","Rice","Chicken","Carrots","Salmon","Potato")
+        val macros=listOf("389 16.9 6.9 66","60 3 3 5","52 0.3 0.2 14",
+            "130 2.7 0.3 28","165 31 3.6 0","41 0.9 0.2 10",
+            "208 20 13 0","77 2 0.1 17")
         val products=foods.mapIndexed { i,name ->
             val n=macros[i].split(" ").map(::number)
             Product("fixture$i",name,Portion(100*SCALE,"г"),Nutrients(n[0],n[1],n[2],n[3]),if(i==2) photo else null)
         }
         store.apply(Settings(goal=1800,proteinGoal=120*SCALE,fatGoal=65*SCALE,carbsGoal=220*SCALE,grouping=2,
             workouts=listOf(Workout("ride",day.toString(),"Ride",1800,300,300,true))))
-        store.confirm(store.diary.open(day).copy(changes=products,items=products.mapIndexed { i,p -> Item(p,meal=i/4) }))
-        store.load(day.toString()).rows.forEachIndexed { i,(_,e) -> store.edit(e,e.item.portion,480+300*(i/4),i/4) }
+        store.confirm(store.diary.open(day).copy(changes=products,items=products.mapIndexed { i,p -> Item(p,meal=i/3) }))
+        store.load(day.toString()).rows.forEachIndexed { i,(_,e) -> store.edit(e,e.item.portion,480+300*(i/3),i/3) }
         rule.onNodeWithText("‹").performClick()
         fun waitFor(name:String)=rule.waitUntil(10000) { rule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
         val auto=InstrumentationRegistry.getInstrumentation().uiAutomation
@@ -51,9 +51,21 @@ class DiaryScreenTest {
             app.openFileOutput(name,0).use { auto.takeScreenshot().compress(Bitmap.CompressFormat.PNG,100,it) }
         }
         waitFor("Apple")
-        foods.forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        val list=rule.onNode(hasScrollToIndexAction()).getUnclippedBoundsInRoot()
+        foods.forEach { name ->
+            val bounds=rule.onNodeWithText(name).assertIsDisplayed().getUnclippedBoundsInRoot()
+            check(bounds.top>=list.top && bounds.bottom<=list.bottom) { "Clipped row: $name" }
+        }
         rule.onNodeWithText(app.getString(R.string.last_meal)+" 18:00").assertIsDisplayed()
         screenshot("diary.png")
+        rule.onNodeWithText("⋯").performClick()
+        rule.onNodeWithText(app.getString(R.string.stats_title)).performClick()
+        waitFor(app.getString(R.string.logged_days))
+        rule.onNodeWithText(app.getString(R.string.metric)).performClick()
+        rule.onNode(hasText(app.getString(R.string.protein_g)) and hasAnyAncestor(isPopup())).performClick()
+        rule.onNodeWithText(app.getString(R.string.metric)).assertIsDisplayed()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("Apple")
         for(ext in listOf("JSON","TXT")) {
             rule.onNodeWithText("⋯").performClick()
             rule.onNodeWithText("$ext · $day").performClick()

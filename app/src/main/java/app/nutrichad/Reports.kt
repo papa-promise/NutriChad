@@ -92,58 +92,102 @@ fun shareDay(ctx: Context,day: LocalDate,data: ViewData,json: Boolean) {
     } }
     val values=stats.values.mapNotNull { it.first }
     val max=values.maxOrNull()?.toFloat()?.coerceAtLeast(1f) ?: 1f
-    LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+    var choosing by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(vertical=6.dp,horizontal=4.dp),
+        verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item { Action("‹  "+tr(R.string.stats_title),Modifier.fillMaxWidth(),click=back) }
         item {
-            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                Field(tr(R.string.from_date),from,Modifier.weight(1f)) { from=it.take(10) }
-                Field(tr(R.string.to_date),to,Modifier.weight(1f)) { to=it.take(10) }
+            AdaptiveCells(2,290.dp) { i,modifier ->
+                if(i==0) Field(tr(R.string.from_date),from,modifier) { from=it.take(10) }
+                else Field(tr(R.string.to_date),to,modifier) { to=it.take(10) }
             }
-            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        }
+        item {
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 listOf(7,30,90,365).forEach { n ->
                     Action(n.toString(),Modifier.weight(1f),from==day.minusDays(n-1L).toString() && to==day.toString()) {
-                        from=day.minusDays(n-1L).toString(); to=day.toString()
+                        from=day.minusDays(n-1L).toString()
+                        to=day.toString()
                     }
                 }
             }
-            Chips(fields,metric) { metric=it }
-            when {
-                !valid -> Label(tr(R.string.empty_range),Role.warning)
-                result==null -> LinearProgressIndicator()
-                days.isEmpty() -> Label(tr(R.string.empty_range),Role.warning)
-                else -> {
-                    Label(tr(R.string.logged_days)+" · "+days.size,Role.hint)
-                    if(values.isNotEmpty()) {
-                        val sum=values.sumOf { it }
-                        val partial=stats.values.any { it.second }
-                        val suffix=if(partial) "*" else ""
-                        Label(tr(R.string.range_sum)+" · "+ctx.localized(sum.display())+suffix,role,17,true)
-                        val avg=sum.divide(values.size.toBigDecimal(),1,java.math.RoundingMode.HALF_UP)
-                        Label(tr(R.string.mean_day)+" · "+ctx.localized(avg.display())+suffix+" ("+values.size+")")
-                        if(partial) Label(tr(R.string.partial),Role.warning,12)
-                    } else Label(tr(R.string.incomplete),Role.hint)
+        }
+        item {
+            Box {
+                Row(Modifier.fillMaxWidth().background(colors[Role.card],rounded)
+                    .clickable { choosing=true }.heightIn(min=48.dp).padding(horizontal=14.dp,vertical=10.dp),
+                    verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    Label(tr(R.string.metric),Role.hint,14)
+                    Label(fields[metric],role,15,true,Modifier.weight(1f))
+                    Label("▾",Role.active,16,true)
+                }
+                DropdownMenu(choosing,{ choosing=false }) {
+                    fields.forEachIndexed { index,name ->
+                        DropdownMenuItem({ Label(name,if(index==metric) role else Role.text,14,index==metric) },
+                            { metric=index; choosing=false })
+                    }
+                }
+            }
+        }
+        item {
+            Column(Modifier.fillMaxWidth().background(colors[Role.summaryBg],rounded).padding(12.dp),
+                verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                when {
+                    !valid -> Label(tr(R.string.empty_range),Role.warning)
+                    result==null -> LinearProgressIndicator()
+                    days.isEmpty() -> Label(tr(R.string.empty_range),Role.warning)
+                    else -> {
+                        ReportValue(tr(R.string.logged_days),days.size.toString(),Role.hint)
+                        if(values.isNotEmpty()) {
+                            val sum=values.sumOf { it }
+                            val partial=stats.values.any { it.second }
+                            val suffix=if(partial) "*" else ""
+                            ReportValue(tr(R.string.range_sum),ctx.localized(sum.display())+suffix,role)
+                            val avg=sum.divide(values.size.toBigDecimal(),1,java.math.RoundingMode.HALF_UP)
+                            ReportValue(tr(R.string.mean_day)+" ("+values.size+")",ctx.localized(avg.display())+suffix,role)
+                            if(partial) Label(tr(R.string.partial),Role.warning,12)
+                        } else Label(tr(R.string.incomplete),Role.hint)
+                    }
                 }
             }
         }
         items(stats.entries.toList(),key={it.key}) { (date,row) ->
-            Column(Modifier.fillMaxWidth().clickable { pick(LocalDate.parse(date)) }.padding(vertical=4.dp)) {
-                Label(date+"     "+(row.first?.let { ctx.localized(it.display())+if(row.second) "*" else "" } ?: "—"),Role.text)
+            Column(Modifier.fillMaxWidth().clickable { pick(LocalDate.parse(date)) }.padding(vertical=6.dp),
+                verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                ReportValue(date,row.first?.let { ctx.localized(it.display())+if(row.second) "*" else "" } ?: "—",role)
                 LinearProgressIndicator(progress={ (row.first?.toFloat() ?: 0f)/max },
                     modifier=Modifier.fillMaxWidth(),color=color,trackColor=colors[Role.track])
             }
         }
         item {
             val items=data.rows.map { it.second.item }
-            Label(day.toString(),Role.headerText,17,true)
-            fields.forEachIndexed { i,label ->
-                if(i<4 || items.any { it.value(i)!=null }) Label("$label · "+ctx.localized(items.total(i)))
+            Column(Modifier.fillMaxWidth().background(colors[Role.card],rounded).padding(12.dp),
+                verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                Label(day.toString(),Role.headerText,17,true)
+                fields.forEachIndexed { i,label ->
+                    if(i<4 || items.any { it.value(i)!=null }) {
+                        val tone=listOf(Role.energy,Role.protein,Role.fat,Role.carbs).getOrElse(i) { Role.text }
+                        ReportValue(label,ctx.localized(items.total(i)),tone)
+                    }
+                }
             }
-            Label(tr(R.string.share),Role.headerText,16,true)
-            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        }
+        item { Label(tr(R.string.share),Role.headerText,16,true) }
+        item {
+            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 Action(tr(R.string.text_day),Modifier.weight(1f)) { shareDay(ctx,day,data,false) }
                 Action("JSON",Modifier.weight(1f)) { shareDay(ctx,day,data,true) }
             }
         }
+    }
+}
+
+@Composable private fun ReportValue(name:String,value:String,role:Role) {
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),
+        verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+        Label(name,Role.text,14,false,Modifier.weight(1f))
+        Label(value,role,15,true)
     }
 }
 

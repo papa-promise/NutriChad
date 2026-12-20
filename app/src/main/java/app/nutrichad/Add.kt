@@ -163,11 +163,11 @@ import com.journeyapps.barcodescanner.ScanOptions
                     .clickable { if(tab==3) select(item) else edit(item,-1) }.padding(7.dp),
                     verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PhotoView(item.snapshot.photoId,store)
-                    Column(Modifier.weight(1f)) {
-                        Label((if (item.snapshot.pinned) "★ " else "")+item.snapshot.name.ifBlank { ctx.getString(R.string.unknown) },Role.foodText,15,true)
-                        Label(ctx.getString(R.string.energy_value, ctx.localized(listOf(item).total(0))),Role.hint,12)
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                        Label((if (item.snapshot.pinned) "★ " else "")+item.snapshot.name.ifBlank { ctx.getString(R.string.unknown) },Role.foodText,17,true)
+                        Label(ctx.getString(R.string.energy_value, ctx.localized(listOf(item).total(0))),Role.hint,13)
                         if(search!=null) Comparison(item.snapshot)
-                        Label((1..3).joinToString(" / ") { ctx.localized(listOf(item).total(it)) },Role.hint,11)
+                        Label((1..3).joinToString(" / ") { ctx.localized(listOf(item).total(it)) },Role.hint,12)
                     }
                     Action("+ ${ctx.localized(item.portion.amount.raw())} ${ctx.unitName(item.portion.unit)}") {
                         select(item)

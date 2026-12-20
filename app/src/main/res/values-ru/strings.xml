@@ -86,7 +86,7 @@
         <item>ст. л. (15 мл)</item>
     </string-array>
     <string name="integrations">Интеграции</string>
-    <string name="goal">Дневная цель, ккал</string>
+    <string name="goal">Цель, ккал</string>
     <string name="save_goal">Сохранить цель</string>
     <string name="goal_hint">Введите целое число от 1 до 99999</string>
     <string name="connected">Подключено</string>

@@ -362,9 +362,9 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     option(tr(R.string.search)) { navigate("search") }
                     option(tr(R.string.workouts)) { navigate("workouts") }
                     option(tr(R.string.stats_title)) { navigate("report") }
-                    option(tr(if(current.showPercent) R.string.amount_mode else R.string.percent_mode)) { toggle(!current.showPercent) }
+                    option(tr(R.string.goal_progress)+" · "+tr(if(current.showPercent) R.string.amount_mode else R.string.percent_mode)) { toggle(!current.showPercent) }
                     option(tr(R.string.groups)) { navigate("schedule") }
-                    Box(Modifier.width(268.dp)) { GroupModes(current.grouping,mode={ menu=false; mode(it) }) }
+                    Box(Modifier.width(280.dp).padding(horizontal=8.dp)) { GroupModes(current.grouping,mode={ menu=false; mode(it) }) }
                     option("JSON · $day") { navigate("json") }
                     option("TXT · $day") { navigate("txt") }
                 }
@@ -377,14 +377,14 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         Summary(rows,current,day.toString(),toggle) { navigate("workouts") }
         val names=ctx.meals(current)+tr(R.string.free)
         val groups=remember(rows,current) { rows.groupBy { it.group(current) }.toSortedMap() }
-        DiaryCells(null) { Label(tr(R.string.product_column),Role.dim,12,true) }
+        DiaryCells(null) { Label(tr(R.string.product_column),Role.dim,13,true) }
         key(day) {
             LazyColumn(Modifier.weight(1f)) {
                 if(rows.isEmpty()) item { Label(tr(R.string.empty_day),Role.dim,15) }
                 groups.forEach { (i,group) ->
                     if(current.grouping!=0) item {
                         DiaryCells(remember(group) { group.map { it.second.item } }) {
-                            Label(names[i],Role.groupText,13,true)
+                            Label(names[i],Role.groupText,14,true)
                         }
                     }
                     items(group,key={it.second.id}) { row ->

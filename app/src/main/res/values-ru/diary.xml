@@ -14,4 +14,5 @@
     <string name="prev_day">Предыдущий день</string>
     <string name="next_day">Следующий день</string>
     <string name="day_menu">Меню дня</string>
+    <string name="metric">Показатель</string>
 </resources>
