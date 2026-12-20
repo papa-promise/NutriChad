@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -453,6 +454,11 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         key(day) {
             val list=rememberLazyListState()
             val surface=colors.foodSurface(visible)
+            val compact=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp<700
+            val addHeight=if(compact) 48.dp else 56.dp
+            val addInset=if(compact) 6.dp else 12.dp
+            val mealGap=if(compact) 4.dp else 8.dp
+            val firstGroup=groups.keys.firstOrNull()
             // Paint the card surfaces below the moving layer and all content above it.
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().drawBehind {
                 val gap=diaryGap.roundToPx()
@@ -465,10 +471,12 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                 }
             }) {
                 if(visible) DiaryPortrait(animateChad && !menu && !formats,rows.isEmpty())
-                LazyColumn(Modifier.fillMaxSize(),state=list) {
+                LazyColumn(Modifier.fillMaxSize(),state=list,
+                    contentPadding=PaddingValues(bottom=addHeight+addInset+mealGap)) {
                     if(rows.isEmpty()) item { Label(tr(R.string.empty_day),Role.dim,15) }
                     groups.forEach { (i,group) ->
                         if(current.grouping!=0) item {
+                            Spacer(Modifier.height(if(i==firstGroup) 2.dp else mealGap))
                             DiaryCells(remember(group) { group.map { it.second.item } },watermark=visible) {
                                 listOf(Glyph.morning,Glyph.noon,Glyph.evening).getOrNull(i)?.let {
                                     it.draw(Role.dim,15)
@@ -476,6 +484,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                                 }
                                 Label(names[i],Role.protein,13,true,Modifier.weight(1f))
                             }
+                            Spacer(Modifier.height(mealGap))
                         }
                         items(group,key={it.second.id},contentType={"food"}) { row ->
                             val item=row.second.item
@@ -483,14 +492,14 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         }
                     }
                 }
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(54.dp),contentAlignment=Alignment.Center) {
-            val title=tr(R.string.add)
-            Box(Modifier.size(114.dp,50.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .background(colors[Role.button]).clickable(onClickLabel=title,onClick=add)
-                .semantics { contentDescription=title },contentAlignment=Alignment.Center) {
-                Glyph.add.draw(Role.buttonText,34)
+                val title=tr(R.string.add)
+                val pill=androidx.compose.foundation.shape.CircleShape
+                Box(Modifier.align(Alignment.BottomCenter).padding(bottom=addInset)
+                    .size(114.dp,addHeight).shadow(6.dp,pill).clip(pill)
+                    .background(colors[Role.button]).clickable(onClickLabel=title,onClick=add)
+                    .semantics { contentDescription=title },contentAlignment=Alignment.Center) {
+                    Glyph.add.draw(Role.buttonText,34)
+                }
             }
         }
     }

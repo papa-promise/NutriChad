@@ -53,9 +53,11 @@ class DiaryScreenTest {
         }
         waitFor("Apple")
         val list=rule.onNode(hasScrollToIndexAction()).getUnclippedBoundsInRoot()
+        fun addBounds()=rule.onNodeWithContentDescription(app.getString(R.string.add)).getUnclippedBoundsInRoot()
+        check(list.bottom>=addBounds().bottom)
         foods.forEach { name ->
             val bounds=rule.onNodeWithText(name).assertIsDisplayed().getUnclippedBoundsInRoot()
-            check(bounds.top>=list.top && bounds.bottom<=list.bottom) { "Clipped row: $name" }
+            check(bounds.top>=list.top && bounds.bottom<=addBounds().top) { "Clipped row: $name" }
         }
         rule.onNodeWithText(app.getString(R.string.last_meal)+" 18:00").assertIsDisplayed()
         screenshot("diary.png")
@@ -139,6 +141,14 @@ class DiaryScreenTest {
         waitFor(long.name)
         rule.waitUntil(8000) { auto.rootInActiveWindow?.packageName?.toString()==app.packageName }
         screenshot("long.png")
+        val button=addBounds()
+        rule.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp() }
+        rule.waitForIdle()
+        check(addBounds()==button)
+        val last=rule.onNodeWithText("Potato").assertIsDisplayed().getUnclippedBoundsInRoot()
+        check((button.top-last.bottom).value>=6) { "Final row $last overlaps Add $button" }
+        screenshot("end.png")
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
         val data=store.load(day.toString())
         val theme=Themes(app.assets.open("AMOLED.json").bufferedReader().use { it.readText() },
             app.assets.open("Gruvbox.json").bufferedReader().use { it.readText() })

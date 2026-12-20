@@ -171,7 +171,7 @@ val macroRoles=listOf(Role.energy,Role.protein,Role.fat,Role.carbs)
     },fontSize=12.sp,lineHeight=16.sp)
 }
 
-internal val diaryGap=4.dp
+internal val diaryGap=3.dp
 internal val diaryRadius=10.dp
 
 @Composable fun DiaryCells(items:List<Item>?,open:(()->Unit)?=null,selected:Boolean=false,
@@ -202,7 +202,7 @@ internal val diaryRadius=10.dp
             PhotoView(photo,(ctx.applicationContext as NutriApp).store,thumb,Modifier.width(thumb).fillMaxHeight().clip(shape).border(1.dp,colors[Role.itemName].copy(alpha=.28f),shape))
         }
         Row(Modifier.fillMaxWidth().padding(start=10.dp)
-            .heightIn(min=if(isFood) { if(tall) 54.dp else 40.dp } else 22.dp),
+            .heightIn(min=if(isFood) { if(tall) 54.dp else 40.dp } else if(tall) 22.dp else 20.dp),
             verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 if(name!=null) Row(Modifier.padding(start=inset),verticalAlignment=Alignment.CenterVertically) {
@@ -252,8 +252,9 @@ internal val diaryRadius=10.dp
     val goal=settings.target(day)
     val extra=settings.workouts.filter { it.date==day }.sumOf { it.extra.toLong() }
     val last=rows.maxOfOrNull { it.time().toLocalTime() }?.toString()?.take(5) ?: "—"
-    Column(Modifier.background(colors[Role.summaryBg],rounded).padding(horizontal=6.dp,vertical=5.dp),
-        verticalArrangement=Arrangement.spacedBy(2.dp)) {
+    val compact=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp<700
+    Column(Modifier.background(colors[Role.summaryBg],rounded).padding(horizontal=6.dp,vertical=if(compact) 3.dp else 5.dp),
+        verticalArrangement=Arrangement.spacedBy(if(compact) 1.dp else 2.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Label(ctx.localized(energy.value(percent)),Role.energy,17,true)
             if(!percent) Label(" "+tr(R.string.short_kcal),Role.energy,12,true)
