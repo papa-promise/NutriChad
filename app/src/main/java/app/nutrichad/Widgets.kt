@@ -171,6 +171,9 @@ val macroRoles=listOf(Role.energy,Role.protein,Role.fat,Role.carbs)
     },fontSize=12.sp,lineHeight=16.sp)
 }
 
+internal val diaryGap=4.dp
+internal val diaryRadius=10.dp
+
 @Composable fun DiaryCells(items:List<Item>?,open:(()->Unit)?=null,selected:Boolean=false,
                           name:String?=null,photo:String?=null,watermark:Boolean=false,actions:(@Composable ()->Unit)?=null,product:@Composable RowScope.()->Unit) {
     val ctx=androidx.compose.ui.platform.LocalContext.current
@@ -182,10 +185,9 @@ val macroRoles=listOf(Role.energy,Role.protein,Role.fat,Role.carbs)
         } }
     }
     val tall=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>=700
-    val shape=RoundedCornerShape(10.dp)
-    val bg=colors.foodSurface(watermark)
-    val card=if(open==null) Modifier else Modifier.padding(bottom=4.dp).clip(shape)
-        .background(bg).then(if(selected) Modifier.border(1.dp,colors[Role.active],shape) else Modifier)
+    val shape=RoundedCornerShape(diaryRadius)
+    val card=if(open==null) Modifier else Modifier.padding(bottom=diaryGap).clip(shape)
+        .then(if(selected) Modifier.border(1.dp,colors[Role.active],shape) else Modifier)
         .clickable(onClick=open)
     val thumb=if(tall) 48.dp else 40.dp
     val inset=if(photo==null) 0.dp else thumb-3.dp
@@ -215,13 +217,13 @@ val macroRoles=listOf(Role.energy,Role.protein,Role.fat,Role.carbs)
     }
 }
 
-@Composable fun DiaryLine(item:Item,time:String,open:()->Unit,repeat:()->Unit,delete:()->Unit,watermark:Boolean=false) {
+@Composable fun DiaryLine(item:Item,time:String,open:()->Unit,repeat:()->Unit,delete:()->Unit) {
     val ctx=androidx.compose.ui.platform.LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf(false) }
     val name=item.snapshot.name.ifBlank { tr(R.string.unnamed,time) }
     val portion=ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit)
-    DiaryCells(listOf(item),open,menu,name,item.snapshot.photoId,watermark,actions={
+    DiaryCells(listOf(item),open,menu,name,item.snapshot.photoId,actions={
         Box(Modifier.size(36.dp,40.dp).clickable(role=UiRole.Button,onClickLabel=tr(R.string.entry_menu)) { menu=true },
             contentAlignment=Alignment.Center) { Label("⋮",if(menu) Role.active else Role.dim,23,true) }
         DropdownMenu(menu,{menu=false},modifier=Modifier.widthIn(min=194.dp),shape=rounded,containerColor=colors[Role.card]) {

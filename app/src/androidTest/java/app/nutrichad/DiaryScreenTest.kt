@@ -59,6 +59,7 @@ class DiaryScreenTest {
         }
         rule.onNodeWithText(app.getString(R.string.last_meal)+" 18:00").assertIsDisplayed()
         screenshot("diary.png")
+        screenshot("moving.png")
         val icon=app.packageManager.getApplicationIcon(app.packageName)
         icon.setBounds(0,0,256,256)
         val rendered=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888)
@@ -83,7 +84,11 @@ class DiaryScreenTest {
             val copy=app.getString(R.string.copy_day)
             waitFor(copy)
             val initialTop=rule.onNodeWithText(copy).assertIsDisplayed().getUnclippedBoundsInRoot().top
-            rule.onNodeWithText(share).assertIsDisplayed()
+            val limits=rule.onNode(isDialog()).getUnclippedBoundsInRoot()
+            for(label in listOf(copy,share)) {
+                val bounds=rule.onNodeWithText(label).assertIsDisplayed().getUnclippedBoundsInRoot()
+                check(bounds.top>=limits.top && bounds.bottom<limits.top+(limits.bottom-limits.top)*0.5f)
+            }
             if(ext=="IMG") screenshot("share.png")
             if(ext=="JSON") {
                 rule.onNode(hasScrollAction() and hasAnyAncestor(isDialog())).performTouchInput { swipeUp() }

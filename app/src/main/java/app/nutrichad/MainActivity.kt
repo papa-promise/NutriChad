@@ -18,9 +18,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import java.time.*
 import kotlinx.coroutines.*
@@ -295,7 +298,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         },{ mode ->
                             val updated=data.settings.copy(grouping=mode)
                             work({ store.apply(updated) }) { data=data.copy(settings=updated) }
-                        },{ entry -> s=s.copy(page="entry",id=entry.id) },sync=api.connected("icu"),delete={ entry ->
+                        },{ entry -> s=s.copy(page="entry",id=entry.id) },sync=api.connected("icu"),animateChad=sharing==null,delete={ entry ->
                             reload { store.update("delete") { it.discard("entry",setOf(entry.id)) } }
                         }) { item -> commit(diary.open(day).copy(items=listOf(item))) }
                 }
@@ -349,7 +352,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
 @Composable fun Day(day: LocalDate, data: ViewData, pick: (LocalDate) -> Unit,
                     settings: () -> Unit, calendar: () -> Unit, add: () -> Unit,
                     toggle: (Boolean) -> Unit,
-                    navigate: (String) -> Unit, mode: (Int) -> Unit, edit: (Entry) -> Unit, sync:Boolean=false, delete:(Entry)->Unit={}, use: (Item) -> Unit) {
+                    navigate: (String) -> Unit, mode: (Int) -> Unit, edit: (Entry) -> Unit, sync:Boolean=false,animateChad:Boolean=false, delete:(Entry)->Unit={}, use: (Item) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val rows=data.rows
     val current=data.settings
@@ -401,26 +404,38 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         val names=ctx.meals(current)+tr(R.string.free)
         val groups=remember(rows,current) { rows.groupBy { it.group(current) }.toSortedMap() }
         DiaryCells(null) { Label(tr(R.string.product_column),Role.dim,13,true) }
+        val visible=!current.hideChad
         key(day) {
-            val palette=colors
-            val chad=remember(palette,current.hideChad) { if(current.hideChad) null else Chad(ctx,palette) }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().drawBehind {
-                chad?.draw(drawContext.canvas.nativeCanvas,size.width/2,size.height/2,minOf(size.width,size.height)*0.94f)
-            }) {
-                if(rows.isEmpty()) item { Label(tr(R.string.empty_day),Role.dim,15) }
-                groups.forEach { (i,group) ->
-                    if(current.grouping!=0) item {
-                        DiaryCells(remember(group) { group.map { it.second.item } },watermark=chad!=null) {
-                            listOf(Glyph.morning,Glyph.noon,Glyph.evening).getOrNull(i)?.let {
-                                it.draw(Role.dim,15)
-                                Spacer(Modifier.width(4.dp))
-                            }
-                            Label(names[i],Role.dim,13,true,Modifier.weight(1f))
-                        }
+            val list=rememberLazyListState()
+            val surface=colors.foodSurface(visible)
+            // Paint the card surfaces below the moving layer and all content above it.
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().drawBehind {
+                val gap=diaryGap.roundToPx()
+                val radius=CornerRadius(diaryRadius.toPx())
+                for(row in list.layoutInfo.visibleItemsInfo) {
+                    if(row.contentType=="food" && row.size>gap) {
+                        drawRoundRect(surface,Offset(0f,row.offset.toFloat()),
+                            Size(size.width,(row.size-gap).toFloat()),radius)
                     }
-                    items(group,key={it.second.id}) { row ->
-                        val item=row.second.item
-                        DiaryLine(item,row.time().toLocalTime().toString().take(5),{edit(row.second)},{use(item)},{delete(row.second)},watermark=chad!=null)
+                }
+            }) {
+                if(visible) DiaryPortrait(animateChad && !menu && !formats,rows.isEmpty())
+                LazyColumn(Modifier.fillMaxSize(),state=list) {
+                    if(rows.isEmpty()) item { Label(tr(R.string.empty_day),Role.dim,15) }
+                    groups.forEach { (i,group) ->
+                        if(current.grouping!=0) item {
+                            DiaryCells(remember(group) { group.map { it.second.item } },watermark=visible) {
+                                listOf(Glyph.morning,Glyph.noon,Glyph.evening).getOrNull(i)?.let {
+                                    it.draw(Role.dim,15)
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                                Label(names[i],Role.dim,13,true,Modifier.weight(1f))
+                            }
+                        }
+                        items(group,key={it.second.id},contentType={"food"}) { row ->
+                            val item=row.second.item
+                            DiaryLine(item,row.time().toLocalTime().toString().take(5),{edit(row.second)},{use(item)},{delete(row.second)})
+                        }
                     }
                 }
             }

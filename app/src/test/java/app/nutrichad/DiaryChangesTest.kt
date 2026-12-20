@@ -5,6 +5,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DiaryChangesTest {
+    @Test fun portraitReflectsAtWallsAndCorners() {
+        assertEquals(0f,reflectedPosition(12f,0f),0f)
+        assertEquals(60f,reflectedPosition(60f,60f),0f)
+        assertEquals(58f,reflectedPosition(62f,60f),0f)
+        assertEquals(2f,reflectedPosition(242f,60f),0f)
+        for(t in 0..600) {
+            assertTrue(reflectedPosition(t*40f,123f) in 0f..123f)
+            assertTrue(reflectedPosition(t*31f,197f) in 0f..197f)
+        }
+    }
+
     @Test fun goalsByEnergyAndMass() {
         assertEquals(2000L,macroCalories(listOf(150*SCALE,80*SCALE,170*SCALE)))
         assertEquals("36",macroDisplay(80*SCALE,1,2,2000))
