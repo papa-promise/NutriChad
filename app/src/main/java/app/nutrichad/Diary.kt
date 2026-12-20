@@ -113,3 +113,35 @@ fun List<Item>.progress(settings: Settings,day: String): List<GoalProgress> {
         GoalProgress(sum,target,known.isNotEmpty() && (known.size < size || any { i in it.snapshot.partial }))
     }
 }
+
+private val kcalPerGram=listOf(4L,9L,4L)
+private val gramsPerPound="453.59237".toBigDecimal()
+
+fun macroCalories(grams:List<Long?>):Long =
+    (grams.indices.sumOf { requireNotNull(grams[it])*kcalPerGram[it] } + SCALE/2)/SCALE
+
+fun macroDisplay(grams:Long,index:Int,mode:Int,goal:Int?):String {
+    val g=BigDecimal.valueOf(grams,6)
+    return when(mode) {
+        1 -> g.divide(gramsPerPound,8,HALF_UP)
+        2 -> g.multiply((100*kcalPerGram[index]).toBigDecimal()).divide(
+            requireNotNull(goal).toBigDecimal(),6,HALF_UP)
+        else -> g
+    }.stripTrailingZeros().toPlainString()
+}
+
+fun macroGrams(input:String,index:Int,mode:Int,goal:Int?):Long? = runCatching {
+    val v=if(mode==1) {
+        require(input.matches(Regex("""\d{1,8}([.,]\d{1,8})?""")))
+        input.replace(',','.').toBigDecimal()
+    } else BigDecimal.valueOf(number(input),6)
+    val grams=when(mode) {
+        1 -> v.multiply(gramsPerPound)
+        2 -> {
+            require(goal in 1..99999 && v<=100.toBigDecimal())
+            v.multiply(requireNotNull(goal).toBigDecimal()).divide((100*kcalPerGram[index]).toBigDecimal(),6,HALF_UP)
+        }
+        else -> v
+    }
+    grams.movePointRight(6).setScale(0,HALF_UP).longValueExact().also { require(it in 1 until SCALE*100000000) }
+}.getOrNull()

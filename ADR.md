@@ -63,3 +63,13 @@ Keep Room transactions for publication and fingerprint the private ZIP before pr
 After the owner reported missing macros, use the same sum of known entries as the diary for each field. This changes the earlier completeness rule. Unknowns stay unknown, explicit zeros count, and the partial marker survives COMPACT in NutriChad. Wellness receives numeric totals only. Retain the local-date check, conditional clearing of owned fields, concurrent-edit checks and independent field conflicts. Verify missing acknowledgements by reading the same day again.
 
 Open Search without eagerly loading past meals or indexing every product. Load history only on its own tab. Cache the ordered catalog and lazy search index per immutable catalog and draft changes, and filter on a background dispatcher. Measure the large-catalog screen separately on an empty test emulator with connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.nutrichad.SearchOpenTest -Pandroid.testInstrumentationRunnerArguments.searchOpen=true.
+
+## 0.4.2 · Diary and lookup
+
+Use one compact table at 320×640 mdpi with default font scaling. Ordinary names have a second line for dose and time. Longer names wrap. The date opens the calendar, and day actions and document exports share the overflow menu. The latest entry uses the store's time order, including edits. A document picker retains its original diary date across activity recreation.
+
+A local revision token changes inside the Room transaction for each affected date. An upload clears that date's previous success first, then records the captured revision only after a successful conflict-free result and a final date and revision check. The token stays out of archives. Historical receipts are display-only. Changing the Intervals connection clears them.
+
+Keep macro targets in the archive's fixed-point grams. Display conversions never feed back into storage on unit switches. Absolute macro edits calculate whole kcal when all three targets exist. Share edits use the base energy goal. Confirmed workout allowances are separate, date-specific additions to the energy target. Preserve explicit zeroes. The activities parser accepts decimal calorie fields and rounds once to whole kcal.
+
+Debounce typed queries for 350 ms, serialize in-flight lookups on the search screen, and ignore results after cancellation. The Platform proxy accepts a single page of up to 15 descriptions and queries up to 120 characters. No authentication changes.

@@ -4,6 +4,7 @@
   "name": "Gruvbox",
   "base": "gruvbox",
   "colors": {
+    "syncSuccess": "#88d878",
     "bg": "#1d2021",
     "card": "#32302f",
     "line": "#504945",

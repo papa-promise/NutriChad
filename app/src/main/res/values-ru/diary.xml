@@ -1,0 +1,17 @@
+<resources>
+    <string name="product_column">Продукт</string>
+    <string name="short_p">Б</string>
+    <string name="short_f">Ж</string>
+    <string name="short_c">У</string>
+    <string name="short_kcal">ккал</string>
+    <string name="last_meal">Последний</string>
+    <string name="short_goal">Цель</string>
+    <string name="synced">Синхронизировано</string>
+    <string name="macro_goals">Цели БЖУ</string>
+    <string name="total_share">Всего</string>
+    <string name="day_saved">День сохранён</string>
+    <string name="workout_kcal">ккал трен.</string>
+    <string name="prev_day">Предыдущий день</string>
+    <string name="next_day">Следующий день</string>
+    <string name="day_menu">Меню дня</string>
+</resources>

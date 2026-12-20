@@ -1,5 +1,7 @@
 package app.nutrichad
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -56,36 +58,17 @@ val rounded = RoundedCornerShape(14.dp)
     }
 }
 
-@Composable fun DiaryActions(navigate: (String) -> Unit) {
-    val actions = listOf("workouts" to R.string.workouts, "search" to R.string.search,
-        "report" to R.string.stats_title, "schedule" to R.string.groups)
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        val columns = if (maxWidth >= 380.dp * LocalDensity.current.fontScale) 4 else 2
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            actions.chunked(columns).forEach { row ->
-                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { (page, label) ->
-                        Box(Modifier.weight(1f).fillMaxHeight().clip(rounded).border(1.dp, colors[Role.line], rounded)
-                            .clickable(role = UiRole.Button) { navigate(page) }.heightIn(min = 38.dp)
-                            .padding(horizontal = 4.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
-                            Text(tr(label), color = colors[if (page == "workouts") Role.workout else Role.active],
-                                fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable fun GroupModes(grouping: Int, mode: (Int) -> Unit) {
     val labels = listOf(R.string.no_groups, R.string.by_time, R.string.by_hand)
-    AdaptiveCells(labels.size, 250.dp) { i, modifier ->
-        val active = i == grouping
-        Box(modifier.clip(rounded).background(colors[if (active) Role.modeSelected else Role.modeBg])
-            .selectable(active, role = UiRole.RadioButton) { mode(i) }
-            .heightIn(min = 36.dp).padding(horizontal = 5.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-            Label(tr(labels[i]), if (active) Role.modeText else Role.text, 12, true)
+    Row(Modifier.fillMaxWidth()) {
+        labels.forEachIndexed { i,label ->
+            val active = i == grouping
+            Box(Modifier.weight(1f).clip(rounded).background(colors[if (active) Role.modeSelected else Role.modeBg])
+                .selectable(active, role = UiRole.RadioButton) { mode(i) }
+                .heightIn(min = 36.dp).padding(horizontal = 5.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                Label(tr(label), if (active) Role.modeText else Role.text, 12, true)
+            }
         }
     }
 }
@@ -99,13 +82,24 @@ val rounded = RoundedCornerShape(14.dp)
             unfocusedTextColor = colors[Role.fieldText],focusedBorderColor = colors[Role.focus],
             unfocusedBorderColor = colors[Role.line],unfocusedLabelColor = colors[Role.hint]))
 }
-@Composable fun PhotoView(id: String?, store: Store) {
+@Composable fun PhotoView(id: String?, store: Store, size:Dp=44.dp) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     if (id == null) return
-    val image by produceState<android.graphics.Bitmap?>(null,id) {
-        value = withContext(Dispatchers.IO) { store.image(id)?.let { android.graphics.BitmapFactory.decodeByteArray(it,0,it.size) } }
+    val pixels=with(LocalDensity.current) { size.roundToPx() }
+    val image by produceState<android.graphics.Bitmap?>(null,id,pixels) {
+        value = withContext(Dispatchers.IO) {
+            store.image(id)?.let { bytes ->
+                val options=android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds=true; inSampleSize=1 }
+                android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,options)
+                options.inJustDecodeBounds=false
+                while(minOf(options.outWidth,options.outHeight)/options.inSampleSize >= pixels*2) {
+                    options.inSampleSize*=2
+                }
+                android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,options)
+            }
+        }
     }
-    image?.let { Image(it.asImageBitmap(),ctx.getString(R.string.photo),Modifier.size(44.dp).clip(rounded)) }
+    image?.let { Image(it.asImageBitmap(),ctx.getString(R.string.photo),Modifier.size(size).clip(RoundedCornerShape(6.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop) }
 }
 @Composable fun FoodRow(item: Item, time: String, symbol: String, open: () -> Unit, click: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -145,66 +139,110 @@ val rounded = RoundedCornerShape(14.dp)
 }
 @Composable private fun GoalBar(stat: GoalProgress,role: Role) {
     val ratio = stat.percent?.movePointLeft(2)?.toFloat()?.coerceIn(0f,1f) ?: return
-    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(4.dp).clip(rounded)
+    Box(Modifier.fillMaxWidth().height(3.dp).clip(rounded)
         .background(colors[Role.track])) {
         Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(colors[role]))
     }
 }
 
-@Composable fun Summary(items: List<Item>,settings: Settings,day: String,toggle: (Boolean) -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val stats = remember(items,settings,day) { items.progress(settings,day) }
-    val percent = settings.showPercent
-    val energy = stats.first()
-    val goal = settings.target(day)
-    Column(Modifier.fillMaxWidth().clip(rounded).background(colors[Role.summaryBg]).padding(10.dp)) {
-        AdaptiveCells(2, 252.dp) { column, modifier ->
-            if (column == 0) Label(ctx.getString(if (percent) R.string.goal_progress else R.string.consumed),
-                Role.summaryText, 12, false, modifier)
-            else Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
-                listOf(R.string.amount_mode, R.string.percent_mode).forEachIndexed { index, id ->
-                    val selected = (index == 1) == percent
-                    Box(Modifier.clip(rounded).background(colors[if (selected) Role.active else Role.modeBg])
-                        .border(1.dp, colors[if (selected) Role.active else Role.line], rounded)
-                        .selectable(selected, role = UiRole.RadioButton) { if (!selected) toggle(!percent) }
-                        .sizeIn(minWidth = 44.dp, minHeight = 32.dp).padding(horizontal = 8.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center) {
-                        Label(ctx.getString(id), if (selected) Role.activeText else Role.modeText, 12, true)
-                    }
-                }
+@Composable fun HeaderButton(text:String,role:Role=Role.active,description:String=text,click:()->Unit) {
+    Box(Modifier.size(42.dp).semantics { contentDescription=description }
+        .clickable(role=UiRole.Button,onClick=click),contentAlignment=Alignment.Center) {
+        Label(text,role,22,true)
+    }
+}
+
+@Composable fun DiaryCells(items:List<Item>?,open:(()->Unit)?=null,repeat:(()->Unit)?=null,
+                          product:@Composable RowScope.()->Unit) {
+    val ctx=androidx.compose.ui.platform.LocalContext.current
+    val isFood=open!=null
+    val titles=listOf(R.string.short_p,R.string.short_f,R.string.short_c,R.string.short_kcal)
+    val values=remember(items) {
+        items?.let { group -> listOf(1,2,3,0).map { i ->
+            group.total(i).replace(",0*","*").removeSuffix(",0")
+        } }
+    }
+    val tall=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>=700
+    val height=if(tall) 40.dp else 33.dp
+    val large=LocalDensity.current.fontScale>1.18f
+    Row(Modifier.fillMaxWidth().background(colors[when {
+        isFood -> Role.rowBg
+        items==null -> Role.headerBg
+        else -> Role.groupBg
+    }]).then(if(open!=null) Modifier.clickable(onClick=open) else Modifier)
+        .heightIn(min=if(isFood) height else 18.dp),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.weight(if(large) 3f else 4f),verticalAlignment=Alignment.CenterVertically,content=product)
+        titles.forEachIndexed { i,id ->
+            val role=when {
+                items==null -> Role.dim
+                i==3 -> Role.itemKcal
+                !isFood -> Role.groupText
+                else -> Role.text
             }
+            Text(values?.get(i)?.let { ctx.localized(it) } ?: tr(id),Modifier.weight(if(i==3) 1.35f else 1f),
+                color=colors[role],fontSize=12.sp,lineHeight=14.sp,textAlign=TextAlign.End,
+                fontWeight=if(i==3 || !isFood) FontWeight.Bold else FontWeight.Normal)
         }
-        AdaptiveCells(if (goal == null) 1 else 2, 244.dp) { i, modifier ->
-            if (i == 0) Label(ctx.localized(energy.value(percent)), Role.energy, 26, true, modifier)
-            else Box(modifier, contentAlignment = Alignment.CenterEnd) {
-                Label(ctx.getString(R.string.goal_value,goal),Role.remaining,13,true)
+        if(repeat==null) Spacer(Modifier.width(30.dp))
+        else Box(Modifier.width(30.dp).height(height).clickable(onClickLabel=tr(R.string.repeat_food),onClick=repeat),
+            contentAlignment=Alignment.Center) { Label("+",Role.repeat,18,true) }
+    }
+}
+
+@Composable fun DiaryLine(item:Item,time:String,open:()->Unit,repeat:()->Unit) {
+    val ctx=androidx.compose.ui.platform.LocalContext.current
+    DiaryCells(listOf(item),open,repeat) {
+        if(item.snapshot.photoId!=null) {
+            PhotoView(item.snapshot.photoId,(ctx.applicationContext as NutriApp).store,26.dp)
+            Spacer(Modifier.width(4.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(item.snapshot.name.ifBlank { tr(R.string.unnamed,time) },color=colors[Role.itemName],
+                fontSize=15.sp,lineHeight=17.sp,fontWeight=FontWeight.SemiBold)
+            Text("$time · "+ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit),
+                color=colors[Role.portion],fontSize=11.sp,lineHeight=13.sp)
+        }
+    }
+}
+
+@Composable fun Summary(rows:List<DiaryRow>,settings:Settings,day:String,toggle:(Boolean)->Unit,workouts:()->Unit) {
+    val ctx=androidx.compose.ui.platform.LocalContext.current
+    val stats=remember(rows,settings,day) { rows.map { it.second.item }.progress(settings,day) }
+    val percent=settings.showPercent
+    val energy=stats.first()
+    val goal=settings.target(day)
+    val extra=settings.workouts.filter { it.date==day }.sumOf { it.extra.toLong() }
+    val last=rows.firstOrNull()?.time()?.toLocalTime()?.toString()?.take(5) ?: "—"
+    Column(Modifier.background(colors[Role.summaryBg],rounded).padding(horizontal=6.dp,vertical=2.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Label(ctx.localized(energy.value(percent)),Role.energy,17,true)
+            if(!percent) Label(" "+tr(R.string.short_kcal),Role.energy,12,true)
+            Spacer(Modifier.weight(1f))
+            if(goal!=null && !energy.partial && energy.amount!=null) {
+                val left=goal.toBigDecimal()-energy.amount
+                Label(tr(if(left.signum()<0) R.string.over_goal else R.string.left_goal,
+                    ctx.localized(left.abs().display())),if(left.signum()<0) Role.warning else Role.remaining,12)
             }
-        }
-        if (goal != null && !energy.partial && energy.amount != null) {
-            val left = goal.toBigDecimal() - energy.amount
-            Label(ctx.getString(if (left.signum() < 0) R.string.over_goal else R.string.left_goal,
-                ctx.localized(left.abs().display())),if (left.signum() < 0) Role.warning else Role.remaining,12)
         }
         GoalBar(energy,Role.energy)
-        AdaptiveCells(3, 268.dp) { i, modifier ->
-            val name = listOf(R.string.protein,R.string.fat,R.string.carbs)[i]
-            val role = listOf(Role.protein,Role.fat,Role.carbs)[i]
-            val stat = stats[i+1]
-            Column(modifier) {
-                Label(ctx.getString(name),role,12)
-                val target = stat.target?.stripTrailingZeros()?.toPlainString()
-                val value = ctx.localized(stat.value(percent))
-                val suffix = when {
-                    percent -> ""
-                    target != null -> " / "+ctx.localized(target)+ctx.getString(R.string.grams)
-                    stat.amount != null -> ctx.getString(R.string.grams)
-                    else -> ""
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+            Label(tr(R.string.short_goal)+" "+(goal ?: "—")+"  (+"+extra+" "+tr(R.string.workout_kcal)+")",
+                Role.workout,12,true,Modifier.clickable(onClick=workouts))
+            Label(tr(R.string.last_meal)+" "+last,Role.summaryText,12)
+        }
+        Row(Modifier.clickable { toggle(!percent) },horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+            listOf(R.string.short_p,R.string.short_f,R.string.short_c).forEachIndexed { i,id ->
+                val role=listOf(Role.protein,Role.fat,Role.carbs)[i]
+                val stat=stats[i+1]
+                val target=stat.target?.setScale(1,java.math.RoundingMode.HALF_UP)?.stripTrailingZeros()?.toPlainString()
+                val suffix=if(percent) "" else (target?.let { "/"+ctx.localized(it) } ?: "")+tr(R.string.grams)
+                Column(Modifier.weight(1f)) {
+                    Label(tr(id)+" "+ctx.localized(stat.value(percent))+suffix,role,12,true)
+                    GoalBar(stat,role)
                 }
-                Label(value+suffix,role,13,true)
-                GoalBar(stat,role)
             }
         }
-        if (stats.any { it.partial }) Label(ctx.getString(R.string.partial),Role.warning,11)
-        if (percent && stats.any { it.target == null }) Label(ctx.getString(R.string.missing_goal),Role.hint,11)
+        if(stats.any { it.partial }) Label(tr(R.string.partial),Role.warning,11)
+        if(percent && stats.any { it.target==null }) Label(tr(R.string.missing_goal),Role.hint,11)
     }
 }

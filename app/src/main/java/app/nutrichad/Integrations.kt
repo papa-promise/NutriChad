@@ -16,22 +16,49 @@ import kotlinx.coroutines.*
 @Composable fun Goal(settings: Settings,save: (Settings) -> Unit) {
     var value by rememberSaveable(settings.goal) { mutableStateOf(settings.goal?.toString().orEmpty()) }
     val ctx = LocalContext.current
-    var macros by rememberSaveable(settings.macros()) {
-        mutableStateOf(settings.macros().map { ctx.localized(it?.raw().orEmpty()) })
+    var mode by rememberSaveable { mutableIntStateOf(if(settings.goalPercent && settings.goal!=null) 2 else if(settings.pounds) 1 else 0) }
+    var pounds by rememberSaveable { mutableStateOf(settings.pounds) }
+    // Only edits change canonical grams. Switching units just formats this snapshot.
+    var targets by rememberSaveable { mutableStateOf(settings.macros()) }
+    fun display(unit:Int) = targets.mapIndexed { i,g ->
+        ctx.localized(g?.let { macroDisplay(it,i,unit,value.toIntOrNull()) }.orEmpty())
     }
-    val targets = macros.map { runCatching { number(it.trim()) }.getOrNull()?.takeIf { n -> n > 0 } }
-    val labels = listOf(R.string.protein_g,R.string.fat_g,R.string.carbs_g)
+    var macros by rememberSaveable { mutableStateOf(display(mode)) }
+    var editedShares by rememberSaveable { mutableStateOf(false) }
+    val labels=listOf(R.string.protein,R.string.fat,R.string.carbs)
+    val units=listOf(ctx.unitName("г"),"lbs","%")
+    val valid=macros.indices.all { macros[it].isBlank() || targets[it]!=null }
+    Label(stringResource(R.string.macro_goals),Role.headerText,17,true)
+    var needGoal by remember { mutableStateOf(false) }
+    Chips(units,mode) { next ->
+        needGoal=next==2 && value.toIntOrNull() !in 1..99999
+        if(valid && (next!=2 || value.toIntOrNull() in 1..99999)) {
+            if(next!=2) pounds=next==1
+            mode=next
+            macros=display(next)
+        }
+    }
+    if(needGoal) Label(stringResource(R.string.goal_hint),Role.warning,12)
     repeat(2) { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             repeat(2) { column ->
                 val i = row*2+column-1
-                if (i < 0) Field(stringResource(R.string.goal),value,Modifier.weight(1f),true) { value = it }
-                else Field(stringResource(labels[i]),macros[i],Modifier.weight(1f),true) { text ->
-                    macros = macros.toMutableList().apply { set(i,text) }
+                if (i < 0) Field(stringResource(R.string.goal),value,Modifier.weight(1f),true) { text ->
+                    needGoal=false
+                    value=text
+                    if(mode==2) targets=macros.mapIndexed { j,m -> macroGrams(m,j,mode,text.toIntOrNull()) }
+                }
+                else Field(stringResource(labels[i])+" "+units[mode],macros[i],Modifier.weight(1f),true) { text ->
+                    if(mode==2) editedShares=true
+                    macros=macros.toMutableList().apply { set(i,text) }
+                    targets=targets.toMutableList().apply { set(i,macroGrams(text,i,mode,value.toIntOrNull())) }
+                    if(mode!=2 && targets.all { it!=null }) value=macroCalories(targets).toString()
                 }
             }
         }
     }
+    val sum=if(mode==2) macros.sumOf { runCatching { number(it) }.getOrDefault(0L) } else 0L
+    if(mode==2) Label(stringResource(R.string.total_share)+" "+ctx.localized(sum.raw())+"%",Role.hint,12)
     Label(stringResource(R.string.optional_goals),Role.hint,12)
     var percent by rememberSaveable(settings.workoutPercent) { mutableStateOf(settings.workoutPercent.toString()) }
     Field(stringResource(R.string.share_workout),percent,Modifier.fillMaxWidth(),true) { percent = it }
@@ -39,10 +66,10 @@ import kotlinx.coroutines.*
     val share = percent.toIntOrNull()
     val n = value.toIntOrNull()
     if (share == null || share !in 0..100) Label(stringResource(R.string.share_invalid),Role.warning,12)
-    else if (macros.indices.any { macros[it].isNotBlank() && targets[it] == null })
+    else if (!valid || (sum>100*SCALE+1 && (editedShares || n?.toLong()!=macroCalories(targets.map { it ?: 0L }))) || (mode==2 && n !in 1..99999))
         Label(stringResource(R.string.invalid_macro),Role.warning,12)
     else if (value.isBlank() || (n != null && n in 1..99999)) {
-        Action(stringResource(R.string.save_goal),Modifier.fillMaxWidth(),true) { save(settings.copy(goal = n,workoutPercent = share,
+        Action(stringResource(R.string.save_goal),Modifier.fillMaxWidth(),true) { save(settings.copy(goal = n,workoutPercent = share,pounds=pounds,goalPercent=mode==2,
             proteinGoal = targets[0],fatGoal = targets[1],carbsGoal = targets[2])) }
     } else Label(stringResource(R.string.goal_hint),Role.hint,12)
 }

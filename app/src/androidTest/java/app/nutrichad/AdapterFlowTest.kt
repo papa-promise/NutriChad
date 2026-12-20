@@ -1,0 +1,120 @@
+package app.nutrichad
+
+import android.os.Looper
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.*
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.room.Room
+import java.time.LocalDate
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.junit.*
+import org.junit.Assert.*
+
+class AdapterFlowTest {
+    @get:Rule val rule=createAndroidComposeRule<MainActivity>()
+    private fun label(id:Int)=rule.activity.getString(id)
+    private fun show(content:@Composable ()->Unit) {
+        val ctx=rule.activity
+        fun read(name:String)=ctx.assets.open("$name.json").bufferedReader().use { it.readText() }
+        val palette=Themes(read("AMOLED"),read("Gruvbox")).resolve(read("AMOLED"))
+        rule.runOnUiThread {
+            ctx.setContent { CompositionLocalProvider(LocalPalette provides palette) { Column { content() } } }
+        }
+        rule.waitForIdle()
+    }
+
+    @Test fun lookupDebouncesAndRejectsLateResponses() {
+        val calls=CopyOnWriteArrayList<String>()
+        val pending=CountDownLatch(1)
+        val api=object:FoodLookup {
+            override fun connected(name:String)=true
+            override fun search(query:String,page:Int):List<FoodHit> {
+                check(Looper.myLooper()!=Looper.getMainLooper())
+                calls.add(query)
+                if(query=="old") pending.await(3,TimeUnit.SECONDS)
+                return listOf(FoodHit(query))
+            }
+            override fun detail(query:String,id:Long):FoodHit=error("unexpected detail")
+        }
+        var input by mutableStateOf("  ")
+        show { Label(rememberSearch(api,input)?.rows?.firstOrNull()?.label ?: "empty") }
+        Thread.sleep(400)
+        assertTrue(calls.isEmpty())
+        fun type(text:String) { rule.runOnIdle { input=text }; rule.waitForIdle() }
+        type("o")
+        type("ol")
+        type("old")
+        rule.waitUntil(3000) { calls.contains("old") }
+        type("new")
+        pending.countDown()
+        rule.waitUntil(3000) { rule.onAllNodesWithText("new").fetchSemanticsNodes().isNotEmpty() }
+        type("")
+        rule.onNodeWithText("empty").assertExists()
+        assertEquals(listOf("old","new"),calls.toList())
+    }
+
+    @Test fun togglingUnitsKeepsExactGoals() {
+        val ctx=rule.activity
+        val goals=Settings(goal=2000,proteinGoal=number("149.123456"),fatGoal=80*SCALE,carbsGoal=170*SCALE)
+        var saved:Settings?=null
+        show { Goal(goals) { saved=it } }
+        repeat(3) {
+            rule.onNodeWithText("lbs").performClick()
+            rule.onNodeWithText("%").performClick()
+            rule.onNodeWithText("36").assertExists()
+            rule.onNodeWithText(ctx.unitName("г")).performClick()
+        }
+        rule.onNodeWithText(ctx.localized("149.123456")).assertExists()
+        rule.onNodeWithText(label(R.string.save_goal)).performClick()
+        rule.runOnIdle { assertEquals(goals,saved) }
+        rule.onNodeWithText(label(R.string.protein)+" "+ctx.unitName("г")).performTextReplacement("150")
+        rule.onNodeWithText("2000").assertExists()
+        rule.onNodeWithText("%").performClick()
+        rule.onNodeWithText(label(R.string.goal)).performTextReplacement("2500")
+        rule.onNodeWithText(label(R.string.save_goal)).performClick()
+        rule.runOnIdle { assertEquals(100*SCALE,saved?.fatGoal) }
+    }
+
+    @Test fun loadWeekAndConfirm() {
+        val ctx=rule.activity
+        val db=Room.inMemoryDatabaseBuilder(ctx,Local::class.java).build()
+        val store=Store(db,ctx.cacheDir)
+        val date=LocalDate.parse("2026-03-07")
+        val key=date.toString()
+        store.apply(Settings(goal=2000,workoutPercent=100))
+        var state by mutableStateOf(store.load(key))
+        val api=object:WorkoutSource {
+            override fun connected(name:String)=true
+            override fun download(day:LocalDate,start:LocalDate):List<Workout> {
+                check(day==date && start==date.minusDays(6))
+                return activities("""[{"id":"a","start_date_local":"2026-03-07","type":"Ride",
+                    "moving_time":900,"calories":350.0}]""",day,start)
+            }
+        }
+        try {
+            show { Workouts(date,state.settings,store,api,{},{},{ state=it }) }
+            fun tap(id:Int)=rule.onNodeWithText(label(id)).performScrollTo().performClick()
+            tap(R.string.load_week)
+            rule.waitUntil(5000) { state.settings.workouts.size==1 }
+            rule.onNodeWithText("350").assertExists()
+            assertEquals(2000L,state.settings.target(key))
+            tap(R.string.confirm_extra)
+            rule.waitUntil(5000) { state.settings.target(key)==2350L }
+            tap(R.string.load_week)
+            rule.waitUntil(5000) { rule.onAllNodesWithText(ctx.getString(R.string.loaded,1)).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(2350L,state.settings.target(key))
+            assertEquals(2000L,state.settings.target(date.minusDays(1).toString()))
+            rule.onNodeWithText(label(R.string.allowance)).performTextReplacement("75")
+            tap(R.string.confirm_extra)
+            rule.waitUntil(5000) { state.settings.target(key)==2075L }
+            tap(R.string.delete)
+            rule.onNode(hasText(label(R.string.confirm_extra)) and hasAnyAncestor(isDialog())).performClick()
+            rule.waitUntil(5000) { state.settings.workouts.isEmpty() }
+            assertEquals(2000L,state.settings.target(key))
+        } finally { db.close() }
+    }
+}

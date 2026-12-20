@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource as tr
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.net.URI
 import javax.net.ssl.HttpsURLConnection
 
@@ -28,15 +30,21 @@ internal class SearchState(val auto:Boolean) {
 @Composable internal fun rememberSearch(api:FoodLookup?,text:String):SearchState? {
     if(api==null || text.isBlank() || !api.connected("food")) return null
     val auto=LocalContext.current.getSharedPreferences("lookup",android.content.Context.MODE_PRIVATE).getBoolean("auto",true)
+    val requests=remember(api) { Mutex() }
     val state=remember(api,text,auto) { SearchState(auto) }
     if(state.manual) return state
     LaunchedEffect(state,state.page,state.attempt) {
         state.busy=true
         state.error=0
-        if(state.auto && state.page==0 && state.attempt==0 && !isGtin(text)) delay(220)
+        if(state.auto && state.page==0 && state.attempt==0) delay(350)
         try {
-            val next=withContext(Dispatchers.IO) { api.search(text,state.page) }
-            val combined=(state.rows+next).distinctBy { it.remoteId?.toString() ?: it.label }
+            val previous=state.rows
+            val page=state.page
+            val (next,combined)=withContext(Dispatchers.IO) {
+                val hits=requests.withLock { ensureActive(); api.search(text,page) }
+                ensureActive()
+                hits to (previous+hits).distinctBy { it.remoteId?.toString() ?: it.label }
+            }
             state.more=next.size==20 && combined.size>state.rows.size && !isGtin(text)
             state.rows=combined
         } catch(e:CancellationException) { throw e }

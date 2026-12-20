@@ -22,12 +22,14 @@ fun activities(json: String, day: LocalDate, start: LocalDate = day): List<Worko
         val duration = listOfNotNull(field("moving_time")?.toIntOrNull(),field("elapsed_time")?.toIntOrNull()).maxOrNull() ?: 0
         val id = field("id")
         if (id.isNullOrBlank() || date == null || date < start.toString() || date > day.toString() || duration <= 0) null
-        else Workout(id,date,field("type") ?: "Activity",duration,field("calories")?.toIntOrNull()?.takeIf { it >= 0 })
+        else Workout(id,date,field("type") ?: "Activity",duration,field("calories")?.toBigDecimalOrNull()
+            ?.takeIf { it.signum()>=0 && it<=Int.MAX_VALUE.toBigDecimal() }
+            ?.setScale(0,RoundingMode.HALF_UP)?.toInt())
     }.distinctBy { it.id }
 
 fun Settings.merge(incoming: List<Workout>): Settings {
     val index = workouts.associateBy { it.id }.toMutableMap()
-    incoming.forEach { row ->
+    incoming.filterNot { "workout/${it.id}" in removed }.forEach { row ->
         val old = index[row.id]
         index[row.id] = if (old == null) row else row.copy(extra = old.extra,confirmed = old.confirmed)
     }

@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import java.time.*
 import kotlinx.coroutines.*
@@ -92,7 +93,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     }
     LaunchedEffect(s.date) {
         val date = s.date
-        data = data.copy(rows = emptyList())
+        data = data.copy(rows = emptyList(),revision = "")
         data = withContext(Dispatchers.IO) { store.load(date) }
     }
     fun home() {
@@ -140,6 +141,17 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     val themePicker = rememberLauncherForActivityResult(OpenDocument()) { uri ->
         if (uri != null) work({ files.theme(uri).also { themes.resolve(it) } }) { preview = it }
     }
+    var exportDate by rememberSaveable { mutableStateOf(s.date) }
+    @Composable fun dayWriter(json:Boolean) = rememberLauncherForActivityResult(
+        CreateDocument(if(json) "application/json" else "text/plain")) { uri ->
+        val date=exportDate
+        if(uri!=null) work({
+            val text=dayContent(ctx,LocalDate.parse(date),store.load(date),json)
+            checkNotNull(ctx.contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use { it.write(text) }
+        }) { message=ctx.getString(R.string.day_saved) }
+    }
+    val writeJson=dayWriter(true)
+    val writeText=dayWriter(false)
     val output = rememberLauncherForActivityResult(CreateDocument("application/zip")) { uri ->
         if (uri != null) work({ files.export(uri) }) { message = ctx.getString(R.string.saved) }
     }
@@ -160,7 +172,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             background = colors[Role.bg],surface = colors[Role.dialog],onSurface = colors[Role.dialogText],
             onSurfaceVariant = colors[Role.dim],error = colors[Role.danger])) {
             Column(Modifier.fillMaxSize().background(colors[Role.bg]).safeDrawingPadding().imePadding()
-                .padding(horizontal = 10.dp, vertical = 6.dp)) {
+                .padding(horizontal = 6.dp, vertical = 2.dp)) {
                 if (message.isNotBlank()) Label("$message   ×",Role.warning,14,true,
                     Modifier.fillMaxWidth().clickable { message = "" }.padding(8.dp))
                 val draft = s.draft
@@ -255,7 +267,14 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         { s = Session(s.date,"add",diary.open(day)) },::undo,{ percent ->
                             work({ store.displayMode(percent) }) { data = data.copy(settings = it) }
                         },{ page ->
-                            s=if (page=="search") Session(s.date,"add",diary.open(day),tab=1) else s.copy(page=page)
+                            when(page) {
+                                "json","txt" -> {
+                                    exportDate=s.date
+                                    (if(page=="json") writeJson else writeText).launch("NutriChad-$day.$page")
+                                }
+                                "search" -> s=Session(s.date,"add",diary.open(day),tab=1)
+                                else -> s=s.copy(page=page)
+                            }
                         },{ mode ->
                             val updated=data.settings.copy(grouping=mode)
                             work({ store.apply(updated) }) { data=data.copy(settings=updated) }
@@ -317,69 +336,66 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     undo: (String) -> Unit, toggle: (Boolean) -> Unit,
                     navigate: (String) -> Unit, mode: (Int) -> Unit, edit: (Entry) -> Unit, sync:Boolean=false, use: (Item,Boolean) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        WeekHeader(day, settings, calendar, pick)
-        Box(Modifier.pointerInput(day) {
-            var distance=0f
-            detectHorizontalDragGestures(onDragStart={distance=0f},onDragEnd={
-                if (kotlin.math.abs(distance)>45.dp.toPx()) pick(day.plusDays(if (distance<0) 1 else -1))
-            }) { _,dx -> distance+=dx }
-        }) { Week(day,data.days,pick) }
-        val rows = data.rows
-        val cards=remember(data.products) {
-            val available=data.products.asSequence().filterNot { it.compressed }
-            (available.filter { it.pinned } + available.filterNot { it.pinned }).take(12).toList()
-        }
-        LazyColumn(Modifier.weight(1f)) {
-            item { Summary(remember(rows) { rows.map { it.second.item } },data.settings,day.toString(),toggle) }
-            if(sync) item { TodaySync() }
-            val workouts = data.settings.workouts.filter { it.date == day.toString() }
-            item {
-                DiaryActions(navigate)
-                if (workouts.isNotEmpty()) {
-                    Label(tr(R.string.workout_summary,workouts.size,workouts.sumOf { it.extra.toLong() }),Role.workout,12)
-                    workouts.forEach { w ->
-                        Label(tr(R.string.activity_detail,w.kind,w.seconds/60,w.calories?.toString() ?: "—"),
-                            Role.workout,13,true,Modifier.fillMaxWidth().clickable { navigate("workouts") }.padding(vertical=4.dp))
+    val rows=data.rows
+    val current=data.settings
+    var menu by remember { mutableStateOf(false) }
+    Column(Modifier.pointerInput(day) {
+        var distance=0f
+        detectHorizontalDragGestures(onDragStart={distance=0f},onDragEnd={
+            if (kotlin.math.abs(distance)>45.dp.toPx()) pick(day.plusDays(if (distance<0) 1 else -1))
+        }) { _,dx -> distance+=dx }
+    }) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            HeaderButton("‹",description=tr(R.string.prev_day)) { pick(day.minusDays(1)) }
+            Box(Modifier.weight(1f).clickable(onClickLabel=tr(R.string.open_calendar),onClick=calendar).heightIn(min=42.dp),contentAlignment=Alignment.Center) {
+                Label(day.label("dd.MM.yy"),Role.headerText,15,true)
+            }
+            HeaderButton("›",description=tr(R.string.next_day)) { pick(day.plusDays(1)) }
+            if(sync) TodaySync(day=day.toString(),revision=data.revision)
+            Box {
+                HeaderButton("⋯",description=tr(R.string.day_menu)) { menu=true }
+                DropdownMenu(menu,{menu=false}) {
+                    @Composable fun option(name:String,click:()->Unit) {
+                        DropdownMenuItem({ Text(name) },{ menu=false; click() })
                     }
-                }
-                GroupModes(data.settings.grouping, mode)
-                Spacer(Modifier.height(6.dp))
-            }
-            if (rows.isEmpty()) item {
-                Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
-                    Label(tr(R.string.empty_day),Role.dim,15)
-                }
-            }
-            val names=ctx.meals(data.settings)+ctx.getString(R.string.free)
-            rows.groupBy { it.group(data.settings) }.toSortedMap().forEach { (i,group) ->
-                if (data.settings.grouping!=0) item {
-                    Label(names[i]+" · "+ctx.localized(group.map { it.second.item }.total(0))+" kcal",Role.groupText,13,true)
-                }
-                items(group,key={it.second.id}) { row ->
-                    val time=row.time().toLocalTime().toString().take(5)
-                    FoodRow(row.second.item,time,"+",{ edit(row.second) },{ use(row.second.item,true) })
+                    option(tr(R.string.settings),settings)
+                    option(tr(R.string.search)) { navigate("search") }
+                    option(tr(R.string.workouts)) { navigate("workouts") }
+                    option(tr(R.string.stats_title)) { navigate("report") }
+                    option(tr(if(current.showPercent) R.string.amount_mode else R.string.percent_mode)) { toggle(!current.showPercent) }
+                    option(tr(R.string.groups)) { navigate("schedule") }
+                    Box(Modifier.width(268.dp)) { GroupModes(current.grouping,mode={ menu=false; mode(it) }) }
+                    option("JSON · $day") { navigate("json") }
+                    option("TXT · $day") { navigate("txt") }
                 }
             }
-            if (cards.isNotEmpty()) item {
-                Label(tr(R.string.fast),Role.headerText,15,true,Modifier.padding(vertical=6.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    cards.forEach { p ->
-                        Column(Modifier.width(132.dp).background(colors[Role.shortcutBg],rounded)
-                            .clickable { use(Item(p),true) }.padding(10.dp)) {
-                            val store=(ctx.applicationContext as NutriApp).store
-                            PhotoView(p.photoId,store)
-                            Label((if (p.pinned) "★ " else "+ ")+p.name.ifBlank { tr(R.string.unknown) },Role.shortcutText,13,true)
-                            Label(ctx.localized(p.last.amount.raw())+" "+ctx.unitName(p.last.unit),Role.portion,12)
+            Box(Modifier.clip(rounded).background(colors[Role.button]).clickable(onClick=add)
+                .heightIn(min=38.dp).padding(horizontal=8.dp),contentAlignment=Alignment.Center) {
+                Label(tr(R.string.add),Role.buttonText,13,true)
+            }
+        }
+        Summary(rows,current,day.toString(),toggle) { navigate("workouts") }
+        val names=ctx.meals(current)+tr(R.string.free)
+        val groups=remember(rows,current) { rows.groupBy { it.group(current) }.toSortedMap() }
+        DiaryCells(null) { Label(tr(R.string.product_column),Role.dim,12,true) }
+        key(day) {
+            LazyColumn(Modifier.weight(1f)) {
+                if(rows.isEmpty()) item { Label(tr(R.string.empty_day),Role.dim,15) }
+                groups.forEach { (i,group) ->
+                    if(current.grouping!=0) item {
+                        DiaryCells(remember(group) { group.map { it.second.item } }) {
+                            Label(names[i],Role.groupText,13,true)
                         }
                     }
+                    items(group,key={it.second.id}) { row ->
+                        val item=row.second.item
+                        DiaryLine(item,row.time().toLocalTime().toString().take(5),{edit(row.second)},{use(item,true)})
+                    }
                 }
             }
         }
-        Row(Modifier.background(colors[Role.footerBg]), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (undoId != null) Action(ctx.getString(R.string.undo)) { undo(undoId) }
-            Action(ctx.getString(R.string.add),Modifier.weight(1f),true,add)
-        }
+        if(undoId!=null) Label(tr(R.string.undo),Role.active,13,true,
+            Modifier.fillMaxWidth().clickable { undo(undoId) }.padding(vertical=3.dp))
     }
 }
 

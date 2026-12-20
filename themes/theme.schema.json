@@ -356,6 +356,11 @@
           "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
           "description": "Default follows a"
         },
+        "syncSuccess": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Default follows a"
+        },
         "active": {
           "type": "string",
           "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",

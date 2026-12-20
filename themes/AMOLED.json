@@ -4,6 +4,7 @@
   "name": "AMOLED Black",
   "base": "black",
   "colors": {
+    "syncSuccess": "#88d878",
     "bg": "#000000",
     "card": "#161719",
     "line": "#303135",

@@ -12,7 +12,7 @@ import kotlinx.serialization.json.Json
 @Serializable data class Settings(val themes: List<String> = emptyList(), val active: String? = null,
     val goal: Int? = null, val workouts: List<Workout> = emptyList(), val workoutPercent: Int = 0,
     val proteinGoal: Long? = null, val fatGoal: Long? = null, val carbsGoal: Long? = null,
-    val showPercent: Boolean = false,
+    val showPercent: Boolean = false, val pounds:Boolean=false, val goalPercent:Boolean=false,
     val grouping: Int = 0, val mealNames: List<String> = List(4) { "" },
     val starts: List<Int> = listOf(0,720,1080,1320),val retention: Int = 5,
     val removed: Set<String> = emptySet()) {

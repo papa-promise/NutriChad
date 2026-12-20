@@ -34,6 +34,7 @@ data class PhotoInfo(val id: String, val size: Int)
     @Query("SELECT body FROM Line WHERE id=:id") fun lineById(id: String): String?
     @Query("SELECT body FROM GroupRow WHERE id=:id") fun batchById(id: String): String?
     @Query("UPDATE Line SET body=:body WHERE id=:id") fun updateLine(id: String,body: String): Int
+    @Query("SELECT body FROM Preference WHERE id=3") fun revisions(): String?
     @Query("SELECT body FROM Preference WHERE id=2") fun logs(): String?
     @Query("SELECT body FROM Preference WHERE id=1") fun settings(): String?
     @Query("SELECT bytes FROM Media WHERE id=:id") fun image(id: String): ByteArray?
@@ -56,12 +57,20 @@ data class PhotoInfo(val id: String, val size: Int)
     version = 1, exportSchema = true)
 abstract class Local : RoomDatabase() { abstract fun queries(): Queries }
 data class ViewData(val products: List<Product> = emptyList(), val rows: List<Pair<Batch,Entry>> = emptyList(),
-    val days: List<String> = emptyList(), val settings: Settings = Settings())
+    val days: List<String> = emptyList(), val settings: Settings = Settings(), val revision:String = "initial")
 @Serializable data class Event(val ms: Long,val action: String,val duration: Long=0,val error: String?=null,val id: String="")
 data class Plan(val file: File,val fingerprint:String,val before: Archive,val added: Int,val overlaps: Int,val products: Int,
     val missing: Int,val blocked: Int,val deleted: Int)
 class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), private val changed:()->Unit = {}) {
     private val q = db.queries()
+    // Local only. Update in the same Room transaction as the affected lines.
+    private fun revisions() = q.revisions()?.let { Json.decodeFromString<Map<String,String>>(it) }.orEmpty()
+    @Synchronized fun revision(day:String) = revisions()[day] ?: "initial"
+    private fun touch(days:Set<String>) {
+        if (days.isEmpty()) return
+        val next = revisions() + days.associateWith { java.util.UUID.randomUUID().toString() }
+        q.pref(Preference(3,Json.encodeToString(next)))
+    }
     private fun settings() = q.settings()?.let { Json.decodeFromString<Settings>(it) } ?: Settings()
     private var catalogCache: List<Product>? = null
     private fun products():List<Product> = catalogCache ?: q.cards().map { Json.decodeFromString<Product>(it) }
@@ -91,7 +100,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
         // SQL already orders batches by timestamp and lines by position.
         val sorted=if(rows.none { it.second.editedIso!=null }) rows
             else rows.sortedByDescending { it.time().toInstant() }
-        return ViewData(products(),sorted,q.days(),settings())
+        return ViewData(products(),sorted,q.days(),settings(),revision(day))
     }
     fun temp(id: String): File {
         require(id.matches(Regex("[0-9a-f]{64}")))
@@ -120,6 +129,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
             }
             cards.forEach { put(it) }
             put(batch)
+            touch(setOf(batch.diaryDay))
             lines.forEach { put(it) }
             cards.forEach { catalog[it.id]=it }
             updated=q.cardOrder().map { catalog.getValue(it) }
@@ -132,6 +142,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
         val started = System.nanoTime()
         db.runInTransaction {
             val removed = q.members(id)
+            touch(setOf(Json.decodeFromString<Batch>(requireNotNull(q.batchById(id))).diaryDay))
             catalogCache=null
             check(q.undo(id) == 1)
             apply(settings().let { it.copy(removed = it.removed + removed.map { key -> "entry/$key" }) })
@@ -165,10 +176,17 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
     }
     @Synchronized fun snapshot() = Archive(1,SCALE,products(),q.batches().map { Json.decodeFromString<Batch>(it) },
         q.entries().map { Json.decodeFromString<Entry>(it) }, q.photos().map { Photo(it.id,it.size) },settings())
-    private fun replace(a: Archive) {
+    private fun replace(previous:Archive,a: Archive) {
         catalogCache=null
         synchronized(lookupLock) { lookup=null }
         a.checkData()
+        fun Archive.byDay():Map<String,List<DiaryRow>> {
+            val groups=batches.associateBy { it.id }
+            return entries.map { groups.getValue(it.batchId) to it }.groupBy { it.first.diaryDay }
+        }
+        val old=previous.byDay()
+        val new=a.byDay()
+        touch((old.keys+new.keys).filterTo(mutableSetOf()) { old[it]!=new[it] })
         q.clearGroups()
         q.clearCards()
         a.products.forEach { put(it) }
@@ -182,7 +200,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
         db.runInTransaction {
             val current = snapshot()
             val next = transform(current)
-            if (next != current) replace(next)
+            if (next != current) replace(current,next)
             log(action,started)
         }
         changed()
@@ -203,6 +221,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
             val next = entry.copy(item=entry.item.copy(portion=portion,meal=meal),editedIso=updated,modifiedMs=today)
             next.item.validate()
             check(q.updateLine(entry.id,Json.encodeToString(next)) == 1)
+            touch(setOf(batch.diaryDay))
             log("edit",started)
         }
         changed()
@@ -265,7 +284,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
             val result = Transfer.read(plan.file,before.photos) { id,bytes ->
                 if (q.image(id) == null) q.media(Media(id,bytes))
             }
-            replace(before.combine(result.data))
+            replace(before,before.combine(result.data))
             missing = result.missing
             log(if (missing == 0) "import" else "import_missing",started)
             commit()

@@ -82,7 +82,7 @@ class TodayJob: JobService() {
     }
 }
 
-@Composable fun TodaySync(settings:Boolean=false) {
+@Composable fun TodaySync(settings:Boolean=false,day:String="",revision:String="") {
     val app=LocalContext.current.applicationContext as NutriApp
     if (!app.providers.connected("icu")) return
     var auto by remember { mutableStateOf(app.automatic) }
@@ -101,8 +101,7 @@ class TodayJob: JobService() {
         }
         Label(stringResource(R.string.sync_hint),Role.hint,12)
     }
-    if(sending) LinearProgressIndicator(Modifier.fillMaxWidth())
-    else Action(stringResource(R.string.sync_today),Modifier.fillMaxWidth()) {
+    fun send() {
         sending=true
         lastSync.value=""
         scope.launch {
@@ -113,6 +112,20 @@ class TodayJob: JobService() {
             finally { sending=false }
         }
     }
+    if(!settings) {
+        val change by app.providers.statusChanges.collectAsState()
+        val ok=remember(change,day,revision) { app.providers.synced(day,revision) }
+        if(day!=app.store.diary.today().toString()) {
+            if(ok) Label("✓",Role.syncSuccess,18,true,Modifier.padding(horizontal=6.dp))
+            return
+        }
+        HeaderButton(if(sending) "…" else if(ok) "✓" else if(result==ctx.getString(R.string.provider_error)) "!" else "↻",
+            if(ok) Role.syncSuccess else Role.hint,
+            stringResource(if(ok) R.string.synced else R.string.sync_today)) { if(!sending && day==app.store.diary.today().toString()) send() }
+        return
+    }
+    if(sending) LinearProgressIndicator(Modifier.fillMaxWidth())
+    else Action(stringResource(R.string.sync_today),Modifier.fillMaxWidth(),click=::send)
     if(result.isNotEmpty()) {
         var expanded by remember(result) { mutableStateOf(settings) }
         val lines=result.lines()

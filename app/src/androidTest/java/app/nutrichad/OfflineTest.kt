@@ -59,7 +59,9 @@ class OfflineTest {
             assertEquals(ViewData(),clean.load(draft.day))
             assertNull(clean.image(id))
             assertEquals(0,clean.restore(file,{},{ }))
-            assertEquals(before,clean.load(draft.day))
+            val restored=clean.load(draft.day)
+            assertNotEquals(before.revision,restored.revision)
+            assertEquals(before.copy(revision=restored.revision),restored)
             assertArrayEquals(bytes,clean.image(id))
             val old = clean.snapshot()
             val stale = clean.inspect(file) {}
@@ -91,6 +93,8 @@ class OfflineTest {
         val one = themes.resolve(raw.replace("\"a\"","\"protein\""))
         val black = themes.resolve(themes.black)
         assertNotEquals(one[Role.protein],black[Role.protein])
+        val custom=themes.resolve(raw.replace("\"a\"","\"syncSuccess\""))
+        assertNotEquals(custom[Role.syncSuccess],black[Role.syncSuccess])
         assertEquals(one[Role.energy],black[Role.energy])
         assertTrue(runCatching { themes.resolve("{") }.isFailure)
         assertTrue(runCatching { themes.resolve(raw.replace("1,","2,")) }.isFailure)
@@ -111,17 +115,19 @@ class FlowTest {
         rule.activityRule.scenario.recreate()
         rule.onAllNodesWithText("Тест").assertCountEquals(2)
         rule.onNodeWithText(rule.activity.getString(R.string.name)).performTextInput("тес")
+        rule.waitForIdle()
         repeat(11) { tap("+ 100 "+rule.activity.unitName("г")) }
-        rule.onNodeWithText(rule.activity.getString(R.string.selected_foods,12,rule.activity.localized("6000,0"))).assertExists()
+        rule.waitUntil(3000) { rule.onAllNodesWithText(rule.activity.getString(R.string.selected_foods,12,rule.activity.localized("6000,0"))).fetchSemanticsNodes().isNotEmpty() }
         tap(rule.activity.getString(R.string.done))
         rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.getString(R.string.undo)).fetchSemanticsNodes().isNotEmpty() }
         tap(rule.activity.getString(R.string.undo))
         rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.getString(R.string.undo)).fetchSemanticsNodes().isEmpty() }
-        rule.onNodeWithText(rule.activity.getString(R.string.selected_foods,12,rule.activity.localized("6000,0"))).assertExists()
+        rule.waitUntil(3000) { rule.onAllNodesWithText(rule.activity.getString(R.string.selected_foods,12,rule.activity.localized("6000,0"))).fetchSemanticsNodes().isNotEmpty() }
         tap(rule.activity.getString(R.string.done))
         rule.waitUntil(10000) { rule.onAllNodesWithText(rule.activity.getString(R.string.undo)).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText(rule.activity.localized(expected)).assertExists()
         tap("⋯")
+        tap(rule.activity.getString(R.string.settings))
         tap(rule.activity.getString(R.string.theme))
         tap("Gruvbox")
         tap(rule.activity.getString(R.string.cancel))
@@ -135,6 +141,7 @@ class WorkoutFlowTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     @Test fun manualWorkoutOnDiary() {
         fun label(id: Int) = rule.activity.getString(id)
+        rule.onNodeWithText("⋯").performClick()
         rule.onNodeWithText(label(R.string.workouts)).performClick()
         rule.onNodeWithText("＋ "+label(R.string.manual)).performClick()
         rule.onNodeWithText(label(R.string.manual_name)).performTextInput("RideTest")
@@ -147,8 +154,9 @@ class WorkoutFlowTest {
         }
         awaitRide()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.onNodeWithText(label(R.string.workouts)).assertExists()
         rule.activityRule.scenario.recreate()
+        rule.onNodeWithText("⋯").performClick()
+        rule.onNodeWithText(label(R.string.workouts)).performClick()
         awaitRide()
     }
 }

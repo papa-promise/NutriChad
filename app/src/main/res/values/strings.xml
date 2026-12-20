@@ -110,7 +110,7 @@
     <string name="goal_value">Goal %1$d kcal</string>
     <string name="saved_goal">Daily goal saved</string>
     <string name="share_workout">Workout calories to add, %</string>
-    <string name="share_hint">A suggestion only. Confirm each workout under Integrations.</string>
+    <string name="share_hint">Confirm the suggested adjustment in Workouts.</string>
     <string name="share_invalid">Enter a percentage from 0 to 100</string>
     <string name="applied_extra">Applied to goal: +%1$d kcal</string>
     <string name="left_goal">%1$s kcal remaining</string>
@@ -118,7 +118,7 @@
     <string name="no_updates">Nothing to send. No changes will be made.</string>
     <string name="incomplete">Incomplete, skipped</string>
     <string name="optional_goals">Leave a goal blank to turn it off.</string>
-    <string name="invalid_macro">Enter a positive amount in grams.</string>
+    <string name="invalid_macro">Use positive values. Total calorie shares cannot exceed 100%.</string>
     <string name="amount_mode">kcal / g</string>
     <string name="percent_mode">%</string>
     <string name="goal_progress">Daily progress</string>

@@ -17,9 +17,11 @@ class TodayTest {
         val today=LocalDate.parse("2026-03-02")
         var remote=buildJsonObject { put("id",today.toString());put("weight",74) }
         val writes=mutableListOf<JsonObject>()
+        var duringRead:(()->Unit)?=null
         val api=Providers(ctx,"test.today") { url,_,patch,method ->
             if(url.endsWith("/athlete/0")) """{"id":"test"}"""
             else {
+                duringRead?.invoke()
                 assertTrue(url.endsWith("/wellness/2026-03-02"))
                 if(method=="PUT") {
                     writes+=requireNotNull(patch)
@@ -42,9 +44,24 @@ class TodayTest {
             assertEquals(75,remote.getValue("kcalConsumed").jsonPrimitive.int)
             api.sync(store)
             assertEquals(1,writes.size)
+            val date=today.toString()
+            val rev=store.revision(date)
+            assertTrue(Providers(ctx,"test.today").synced(date,rev))
+            duringRead={ error("offline") }
+            assertTrue(runCatching { api.sync(store) }.isFailure)
+            assertFalse(api.synced(date,rev))
+            duringRead={
+                val row=store.load(date).rows.single().second
+                store.edit(row,row.item.portion,601,null)
+            }
+            assertTrue(runCatching { api.sync(store) }.isFailure)
+            assertNotEquals(rev,store.revision(date))
+            assertFalse(api.synced(date,store.revision(date)))
+            duringRead=null
             val snack=food.copy(id="snack",nutrients=Nutrients(45*SCALE,null,null,11*SCALE))
             val mixed=diary.open(today).copy(items=listOf(Item(snack)),changes=listOf(snack))
             store.confirm(mixed)
+            assertFalse(api.synced(date,store.revision(date)))
             remote=JsonObject(remote- "protein"- "fatTotal")
             val result=api.sync(store)
             assertEquals(setOf("protein","fatTotal"),result.totals!!.partial)
@@ -52,19 +69,22 @@ class TodayTest {
             assertEquals(5.0,remote.getValue("protein").jsonPrimitive.double,0.0)
             assertEquals(3.0,remote.getValue("fatTotal").jsonPrimitive.double,0.0)
             assertEquals(18.0,remote.getValue("carbohydrates").jsonPrimitive.double,0.0)
+            assertTrue(api.synced(date,store.revision(date)))
             store.undo(mixed.id)
+            assertFalse(api.synced(date,store.revision(date)))
             api.sync(store)
             val line=store.load(today.toString()).rows.single().second
             store.edit(line,food.base,600,null)
             remote=JsonObject(remote+("protein" to JsonPrimitive(33)))
             assertEquals(setOf("protein"),api.sync(store).conflicts)
+            assertFalse(api.synced(date,store.revision(date)))
             assertEquals(150,remote.getValue("kcalConsumed").jsonPrimitive.int)
             store.undo(draft.id)
             api.sync(store)
             assertEquals(JsonNull,remote["kcalConsumed"])
             assertEquals(JsonPrimitive(33),remote["protein"])
             assertEquals(JsonPrimitive(74),remote["weight"])
-            assertEquals(6,queued)
+            assertEquals(7,queued)
         } finally {
             api.disconnect("icu")
             ctx.deleteSharedPreferences("test.today")

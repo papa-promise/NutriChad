@@ -134,9 +134,8 @@ fun Context.meals(s: Settings): List<String> {
                     }
                 }
             }
-            if (w.id.startsWith("manual-")) {
-                Action(tr(R.string.delete)) { link=w to w }
-            } else rows.filter { it.id.startsWith("manual-") && it.date==w.date }.forEach { m ->
+            Action(tr(R.string.delete)) { link=w to w }
+            if (!w.id.startsWith("manual-")) rows.filter { it.id.startsWith("manual-") && it.date==w.date }.forEach { m ->
                 Action(tr(R.string.link_manual)+" · "+m.kind) { link=w to m }
             }
         } }

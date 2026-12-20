@@ -110,7 +110,7 @@
     <string name="goal_value">Цель %1$d ккал</string>
     <string name="saved_goal">Дневная цель сохранена</string>
     <string name="share_workout">Доля расхода тренировки, %</string>
-    <string name="share_hint">Предложение для каждой тренировки. Подтвердите надбавку в интеграциях.</string>
+    <string name="share_hint">Подтвердите предложенную надбавку в тренировках.</string>
     <string name="share_invalid">Введите процент от 0 до 100</string>
     <string name="applied_extra">Уже добавлено к цели: +%1$d ккал</string>
     <string name="left_goal">Осталось %1$s ккал</string>
@@ -118,7 +118,7 @@
     <string name="no_updates">Нечего отправлять. Изменений не будет.</string>
     <string name="incomplete">Неполные данные</string>
     <string name="optional_goals">Оставьте поле пустым, чтобы отключить цель.</string>
-    <string name="invalid_macro">Укажите положительное количество в граммах.</string>
+    <string name="invalid_macro">Укажите положительные значения. Сумма долей не должна превышать 100%.</string>
     <string name="amount_mode">ккал / г</string>
     <string name="percent_mode">%</string>
     <string name="goal_progress">Выполнение целей</string>

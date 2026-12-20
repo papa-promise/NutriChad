@@ -70,6 +70,7 @@ enum class Role(val parent: Role? = null) {
     remove(dim),
     energy(a),
     remaining(a),
+    syncSuccess(a),
     active(a),
     button(a),
     focus(a),

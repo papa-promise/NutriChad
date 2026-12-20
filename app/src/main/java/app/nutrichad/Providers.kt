@@ -81,6 +81,13 @@ class Providers(context: Context,namespace:String="connections",
         request(url,auth,body,method)
     }) : FoodLookup, WorkoutSource {
     private val vault = Vault(context,namespace)
+    private val status=context.getSharedPreferences("$namespace.status",Context.MODE_PRIVATE)
+    val statusChanges=kotlinx.coroutines.flow.MutableStateFlow(0)
+    fun synced(day:String,revision:String) = status.getString(day,null)==revision
+    private fun clearStatus() {
+        check(status.edit().clear().commit())
+        statusChanges.value++
+    }
     private val mobile = FatSecret(details = { id,headers ->
         request("https://android.fatsecret.com/android/RecipeAndroidPage.aspx?rid=$id&images=true","",headers=headers)
     }) { path,headers,body ->
@@ -91,12 +98,13 @@ class Providers(context: Context,namespace:String="connections",
     }
     private val root = "https://intervals.icu/api/v1/athlete/0"
     override fun connected(name: String) = vault.has(name)
-    @Synchronized fun disconnect(name: String) = vault.remove(name)
+    @Synchronized fun disconnect(name: String) { vault.remove(name); if(name=="icu") clearStatus() }
     private fun auth(key: String) = "Basic "+Base64.encodeToString("API_KEY:$key".toByteArray(),Base64.NO_WRAP)
     @Synchronized fun connect(key: String) {
         require(key.isNotBlank())
         val account = Json.parseToJsonElement(intervalRequest(root,auth(key),null,"GET")).jsonObject
         check(!account["id"]?.jsonPrimitive?.contentOrNull.isNullOrBlank())
+        clearStatus()
         vault.save("icu",key)
     }
     @Synchronized override fun download(day: LocalDate,start: LocalDate): List<Workout> {
@@ -111,14 +119,24 @@ class Providers(context: Context,namespace:String="connections",
     @Synchronized fun sync(store:Store,active:()->Boolean = { true }):Update {
         check(active() && connected("icu"))
         val today=store.diary.today()
+        val day=today.toString()
+        val revision=store.revision(day)
+        check(status.edit().remove(day).commit())
+        statusChanges.value++
         val totals=store.totals(today)
         fun current(date:LocalDate):JsonObject {
-            check(date==today && store.totals(date)==totals) { "day_changed" }
+            check(date==today && store.revision(day)==revision) { "day_changed" }
             return totals.values
         }
-        return syncToday(store.diary::today, ::current, ::review) { plan,verify ->
+        val result=syncToday(store.diary::today, ::current, ::review) { plan,verify ->
             upload(plan) { check(active()); verify() }
         }.copy(totals=totals)
+        check(active() && store.diary.today()==today && store.revision(day)==revision) { "day_changed" }
+        if(result.conflicts.isEmpty()) {
+            check(status.edit().putString(day,revision).commit())
+            statusChanges.value++
+        }
+        return result
     }
     private fun review(day: LocalDate,desired: JsonObject): Review {
         val key = checkNotNull(vault.get("icu"))
@@ -164,10 +182,12 @@ class Providers(context: Context,namespace:String="connections",
         return mobile.detail(session,id,query,java.util.Locale.getDefault())
     }
     override fun search(query: String,page:Int): List<FoodHit> {
+        if(query.isBlank()) return emptyList()
         val saved = checkNotNull(vault.get("food"))
         if (saved.startsWith("{")) return mobile.search(Json.parseToJsonElement(saved).jsonObject,query,java.util.Locale.getDefault(),page)
+        require(query.trim().length<=120 && page==0)
         val (origin,token) = saved.split('\n')
-        val body = buildJsonObject { put("query",query) }
+        val body = buildJsonObject { put("query",query.trim()) }
         return Json.parseToJsonElement(request("$origin/search","Bearer $token",body,"POST")).jsonArray
             .take(15).map { FoodHit(it.jsonPrimitive.content.take(500)) }
     }

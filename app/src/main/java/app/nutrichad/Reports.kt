@@ -17,7 +17,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
-fun shareDay(ctx: Context,day: LocalDate,data: ViewData,json: Boolean) {
+fun dayContent(ctx: Context,day: LocalDate,data: ViewData,json: Boolean):String {
     val labels=ctx.resources.getStringArray(R.array.extra_names)
     val rows=data.rows
     val items=rows.map { it.second.item }
@@ -55,6 +55,11 @@ fun shareDay(ctx: Context,day: LocalDate,data: ViewData,json: Boolean) {
         }
         fields.forEachIndexed { i,k -> if (items.any { it.value(i)!=null }) appendLine("$k · ${ctx.localized(items.total(i))}") }
     }
+    return content
+}
+
+fun shareDay(ctx: Context,day: LocalDate,data: ViewData,json: Boolean) {
+    val content=dayContent(ctx,day,data,json)
     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
         type=if (json) "application/json" else "text/plain"
         putExtra(Intent.EXTRA_TEXT,content)

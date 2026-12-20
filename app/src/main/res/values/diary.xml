@@ -1,0 +1,17 @@
+<resources>
+    <string name="product_column">Product</string>
+    <string name="short_p">P</string>
+    <string name="short_f">F</string>
+    <string name="short_c">C</string>
+    <string name="short_kcal">kcal</string>
+    <string name="last_meal">Last meal</string>
+    <string name="short_goal">Goal</string>
+    <string name="synced">Synced</string>
+    <string name="macro_goals">Food goals</string>
+    <string name="total_share">Total</string>
+    <string name="day_saved">Day saved</string>
+    <string name="workout_kcal">workout kcal</string>
+    <string name="prev_day">Previous day</string>
+    <string name="next_day">Next day</string>
+    <string name="day_menu">Day menu</string>
+</resources>

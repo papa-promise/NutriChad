@@ -19,6 +19,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.ui.res.stringResource as tr
@@ -76,16 +77,26 @@ import com.journeyapps.barcodescanner.ScanOptions
         }
     }
     val loading=choices==null || (hasQuery && matches==null)
-    val found=if (hasQuery) matches.orEmpty() else choices.orEmpty()
+    val filtered=if (hasQuery) matches.orEmpty() else choices.orEmpty()
+    val found=if(tab==3) filtered.take(12) else filtered
     val search = rememberSearch(if(tab==1) api else null,query.trim())
     var selected by remember(query,tab) { mutableStateOf<FoodHit?>(null) }
+    val lookupScope=rememberCoroutineScope()
     selected?.let { hit ->
         FoodDetail(requireNotNull(api),query.trim(),hit,{ selected=null }) { result,portion ->
-            selected=null
-            val existing=(d.changes.asSequence()+catalog.asSequence().filterNot { old -> d.changes.any { it.id==old.id } }).firstOrNull {
-                it.name==result.name && it.base==result.base && it.nutrients==result.nutrients && it.codes.containsAll(result.codes)
+            lookupScope.launch {
+                val existing=withContext(Dispatchers.Default) {
+                    val changed=d.changes.mapTo(mutableSetOf()) { it.id }
+                    (d.changes.asSequence()+catalog.asSequence().filterNot { it.id in changed }).firstOrNull {
+                        it.name==result.name && it.base==result.base && it.nutrients==result.nutrients &&
+                            it.codes.containsAll(result.codes)
+                    }
+                }
+                if(selected==hit) {
+                    selected=null
+                    edit(Item(existing ?: result,portion,d.meal),-1)
+                }
             }
-            edit(Item(existing ?: result,portion,d.meal),-1)
         }
     }
     val yesterday=LocalDate.parse(d.day).minusDays(1)
@@ -111,7 +122,7 @@ import com.journeyapps.barcodescanner.ScanOptions
         val big=LocalDensity.current.fontScale>1.45f
         Row(if(big) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth(),
             horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf(R.string.mine,R.string.search,R.string.history).forEachIndexed { i,id ->
+            listOf(R.string.mine,R.string.search,R.string.history,R.string.fast).forEachIndexed { i,id ->
                 val selectedTab=tab==i
                 val width=if(big) Modifier else Modifier.weight(if(i==2) 1.2f else 1f)
                 Box(width.clip(rounded).background(colors[if(selectedTab) Role.button else Role.card])
@@ -149,7 +160,7 @@ import com.journeyapps.barcodescanner.ScanOptions
             itemsIndexed(found) { index,(date,item) ->
                 if (date.isNotEmpty() && found.getOrNull(index-1)?.first!=date) Label(date,Role.headerText,14,true)
                 Row(Modifier.fillMaxWidth().clip(rounded).background(colors[Role.foodBg])
-                    .clickable { edit(item,-1) }.padding(7.dp),
+                    .clickable { if(tab==3) select(item) else edit(item,-1) }.padding(7.dp),
                     verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PhotoView(item.snapshot.photoId,store)
                     Column(Modifier.weight(1f)) {
