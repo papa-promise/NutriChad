@@ -1,0 +1,18 @@
+<resources>
+    <string name="dose">Кофеин на порцию, мг</string>
+    <string name="dose_hint">Оставьте пустым для расчёта по продукту. Введённое значение заменяет расчёт.</string>
+    <string name="recent_portion">Последние · %1$s %2$s</string>
+    <string name="save_locally">Сохранить локально</string>
+    <string name="pick_image">Выбрать файл</string>
+    <string name="camera_photo">Сделать фото</string>
+    <string name="no_camera">Камера недоступна</string>
+    <string name="caffeine_now">Сейчас ~%1$.1f мг</string>
+    <string name="below_goal">Не выше цели</string>
+    <string name="eta">До цели ~%1$d ч %2$d мин</string>
+    <string name="half_life">Полураспад, ч</string>
+    <string name="mg_target">Цель, мг</string>
+    <string name="model_hint">Оценка по внесённым дозам при мгновенном усвоении. Скорость выведения индивидуальна. Цель не предсказывает качество сна.</string>
+    <string name="sync_pending">Intervals.icu · Отправка</string>
+    <string name="sync_idle">Intervals.icu · Не синхронизировано</string>
+    <string name="local_saved">✓ Сохранено в «Моих»</string>
+</resources>

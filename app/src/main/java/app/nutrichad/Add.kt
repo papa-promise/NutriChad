@@ -45,7 +45,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 @Composable private fun ScanButton(open:()->Unit) {
     val label=tr(R.string.scan)
     val ink=colors[Role.active]
-    Box(Modifier.size(52.dp).clip(rounded).background(colors[Role.card])
+    Box(Modifier.padding(top=8.dp).size(56.dp).clip(rounded).background(colors[Role.card])
         .border(1.dp,colors[Role.line],rounded).semantics { contentDescription=label }
         .clickable(role=UiRole.Button,onClick=open),contentAlignment=Alignment.Center) {
         Canvas(Modifier.size(30.dp,24.dp)) {
@@ -82,7 +82,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 
 @Composable fun Add(d: Draft, catalog: List<Product>, history: List<Pair<String,Item>>, store: Store,
                     change: (Draft) -> Unit, edit: (Item?,Int) -> Unit, done: () -> Unit, back: () -> Unit, api: FoodLookup? = null,
-                    initialTab: Int = 0, settings: Settings = Settings(), workouts:(()->Unit)?=null, prefill: (String) -> Unit = {}) {
+                    initialTab: Int = 0, settings: Settings = Settings(), workouts:(()->Unit)?=null, saveRemote:((Product)->Unit)?=null, prefill: (String) -> Unit = {}) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -122,12 +122,12 @@ import com.journeyapps.barcodescanner.ScanOptions
     var selected by remember(query,tab) { mutableStateOf<FoodHit?>(null) }
     val lookupScope=rememberCoroutineScope()
     selected?.let { hit ->
-        FoodDetail(requireNotNull(api),query.trim(),hit,{ selected=null }) { result,portion ->
+        FoodDetail(requireNotNull(api),query.trim(),hit,{ selected=null },catalog,saveRemote) { result,portion ->
             lookupScope.launch {
                 val existing=withContext(Dispatchers.Default) {
                     val changed=d.changes.mapTo(mutableSetOf()) { it.id }
                     (d.changes.asSequence()+catalog.asSequence().filterNot { it.id in changed }).firstOrNull {
-                        it.name==result.name && it.base==result.base && it.nutrients==result.nutrients &&
+                        it.saved && it.name==result.name && it.base==result.base && it.nutrients==result.nutrients &&
                             it.codes.containsAll(result.codes)
                     }
                 }
@@ -168,7 +168,7 @@ import com.journeyapps.barcodescanner.ScanOptions
         }
         if (settings.grouping==2) Chips(ctx.meals(settings)+tr(R.string.free),group) { change(d.copy(meal=it.takeIf { index -> index<4 })) }
         LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if(search!=null && found.isNotEmpty()) item { Label(tr(R.string.local_food),Role.energy) }
+            if(search!=null && found.isNotEmpty()) item { Label(tr(R.string.local_food),Role.active) }
             if (tab==2 && previous.isNotEmpty() && query.isBlank()) item {
                 Label(tr(R.string.yesterday)+" · $yesterday · "+ctx.localized(previous.total(0))+" kcal",Role.energy)
                 Action(tr(R.string.copy_all),Modifier.fillMaxWidth()) { change(d.copy(items=d.items+previous)) }
@@ -189,6 +189,7 @@ import com.journeyapps.barcodescanner.ScanOptions
                     verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PhotoView(item.snapshot.photoId,store)
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                        SourceBadge(item.snapshot.saved)
                         Label((if (item.snapshot.pinned) "★ " else "")+item.snapshot.name.ifBlank { ctx.getString(R.string.unknown) },Role.foodText,17,true)
                         NutrientLine(item)
                         if(search!=null) Comparison(item.snapshot)
@@ -228,6 +229,9 @@ import com.journeyapps.barcodescanner.ScanOptions
                        save: (Item,Boolean,Boolean) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val p = original?.snapshot
+    val recent by produceState<Portion?>(null,id) {
+        if(p!=null) value=withContext(Dispatchers.IO) { store.latest(id) }
+    }
     var name by rememberSaveable { mutableStateOf(p?.name ?: seed.takeUnless { it.all(Char::isDigit) }.orEmpty()) }
     var unit by rememberSaveable { mutableStateOf(p?.base?.unit ?: "г") }
     var base by rememberSaveable { mutableStateOf(p?.base?.amount?.raw() ?: "100") }
@@ -259,6 +263,7 @@ import com.journeyapps.barcodescanner.ScanOptions
             Spacer(Modifier.width(8.dp))
             Label(if (p == null) ctx.getString(R.string.create_food) else ctx.getString(R.string.composition),Role.headerText,18,true)
         }
+        if(p!=null) SourceBadge(p.saved)
         Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PhotoView(photo,store)
             Action(ctx.getString(R.string.photo),click = pick)
@@ -275,6 +280,14 @@ import com.journeyapps.barcodescanner.ScanOptions
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             Field(tr(R.string.amount,ctx.unitName(serving)),amount,Modifier.weight(1f),true) { amount=it }
             UnitChooser(serving) { serving=it; equivalent="" }
+        }
+        recent?.takeIf { it!=p?.last && unit==p?.base?.unit }?.let { last ->
+            Action(tr(R.string.recent_portion,ctx.localized(last.amount.raw()),ctx.unitName(last.unit)),tone=Role.active) {
+                amount=last.amount.raw()
+                serving=last.unit
+                equivalent=last.factor.raw()
+                density=""
+            }
         }
         if (factor(serving,unit)==null || factor(unit,previousUnit)==null) {
             if (factor(serving,unit,"1")!=null || factor(unit,previousUnit,"1")!=null)
@@ -325,16 +338,25 @@ import com.journeyapps.barcodescanner.ScanOptions
         val item=runCatching {
             val portion=Portion(number(amount),serving,requireNotNull(scale))
             val product=Product(id,name.trim(),Portion(number(base),unit),requireNotNull(n),photo,
-                p?.revision ?: 1,p?.last ?: portion,barcodeList,pinned)
+                p?.revision ?: 1,if(p!=null && p.base.unit==unit) p.last else portion,barcodeList,pinned,
+                saved=p?.saved ?: true,providerKey=p?.providerKey)
             Item(product,portion,group.takeIf { it<4 }).also { it.validate() }
         }.getOrNull()
         if (item!=null) { Label(tr(R.string.portion_estimate)); NutrientLine(item) }
         if (error && item==null) Label(tr(R.string.check_fields),Role.danger)
         fun finish(only: Boolean) {
             if (item==null) error=true
-            else save(item,item.snapshot!=p,only)
+            else {
+                val result=if(only) item.copy(snapshot=item.snapshot.copy(saved=true,last=item.portion)) else item
+                save(result,result.snapshot!=p,only)
+            }
         }
-        Action(tr(R.string.add_item),Modifier.fillMaxWidth(),true) { finish(false) }
-        Action(tr(R.string.save_card),Modifier.fillMaxWidth()) { finish(true) }
+        if(p?.saved==false) {
+            BrandAction(tr(R.string.add_item)) { finish(false) }
+            BrandAction(tr(R.string.save_locally)) { finish(true) }
+        } else {
+            Action(tr(R.string.add_item),Modifier.fillMaxWidth(),true) { finish(false) }
+            Action(tr(R.string.save_card),Modifier.fillMaxWidth()) { finish(true) }
+        }
     }
 }

@@ -47,17 +47,36 @@ fun dayContent(ctx: Context,day: LocalDate,data: ViewData,json: Boolean):String 
             if (known.isNotEmpty()) put(k,known.sumOf { it })
         } }
     }.toString() else buildString {
-        appendLine("NutriChad · $day")
-        rows.forEach { row ->
-            val item=row.second.item
-            appendLine("${row.time()} · ${item.snapshot.name} · ${item.portion.amount.raw()} ${ctx.unitName(item.portion.unit)} · ${listOf(item).total(0)} kcal")
+        val locale=ctx.resources.configuration.locales[0]
+        fun List<Item>.valueAt(i:Int)=ctx.localized(total(i).replace(",0*","*").removeSuffix(",0"))
+        fun List<Item>.energy()=ctx.getString(R.string.energy_value,valueAt(0))
+        fun List<Item>.macros(units:Boolean=false)=listOf(R.string.short_p,R.string.short_f,R.string.short_c)
+            .mapIndexed { i,label -> ctx.getString(label)+" "+valueAt(i+1)+(if(units) " "+ctx.unitName("г") else "") }
+            .joinToString(" · ")
+        appendLine(day.format(DateTimeFormatter.ofPattern("d MMMM yyyy",locale))+" · "+items.energy())
+        if(rows.isEmpty()) appendLine(ctx.getString(R.string.empty_day)) else appendLine(items.macros(true))
+        val names=ctx.meals(data.settings)+ctx.getString(R.string.free)
+        rows.groupBy { it.group(data.settings) }.toSortedMap().forEach { (index,group) ->
+            appendLine()
+            if(data.settings.grouping!=0) {
+                val parts=group.map { it.second.item }
+                appendLine(names[index]+" · "+parts.energy())
+                appendLine(parts.macros())
+                appendLine()
+            }
+            group.forEach { row ->
+                val item=row.second.item
+                val time=row.time().toLocalTime().toString().take(5)
+                val name=item.snapshot.name.ifBlank { ctx.getString(R.string.unnamed,time) }
+                appendLine("$time $name · "+ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit))
+                appendLine(listOf(item).energy()+" · "+listOf(item).macros())
+            }
         }
-        fields.forEachIndexed { i,k -> if (items.any { it.value(i)!=null }) appendLine("$k · ${ctx.localized(items.total(i))}") }
     }
     return content
 }
 
-@Composable fun Report(day: LocalDate,data: ViewData,store: Store,back: () -> Unit,pick: (LocalDate) -> Unit) {
+@Composable fun Report(day: LocalDate,data: ViewData,store: Store,back: () -> Unit,saveModel:(Double,Double)->Unit,pick: (LocalDate) -> Unit) {
     val ctx=LocalContext.current
     var sharing by rememberSaveable(day) { mutableStateOf<String?>(null) }
     sharing?.let { DayShare(day,data,it) { sharing=null } }
@@ -81,7 +100,7 @@ fun dayContent(ctx: Context,day: LocalDate,data: ViewData,json: Boolean):String 
     val stats=remember(days,metric) { days.mapValues { (_,items) ->
         val known=items.mapNotNull { it.value(metric) }
         val sum=if(known.isEmpty()) null else known.sumOf { it }
-        sum to (items.size!=known.size || items.any { metric in it.snapshot.partial })
+        sum to (metric!=18 && (items.size!=known.size || items.any { metric in it.snapshot.partial }))
     } }
     val values=stats.values.mapNotNull { it.first }
     val max=values.maxOrNull()?.toFloat()?.coerceAtLeast(1f) ?: 1f
@@ -123,6 +142,7 @@ fun dayContent(ctx: Context,day: LocalDate,data: ViewData,json: Boolean):String 
                 }
             }
         }
+        if(metric==18) item { CaffeinePanel(store,data.settings,saveModel) }
         item {
             Column(Modifier.fillMaxWidth().background(colors[Role.summaryBg],rounded).padding(12.dp),
                 verticalArrangement=Arrangement.spacedBy(7.dp)) {
@@ -140,7 +160,7 @@ fun dayContent(ctx: Context,day: LocalDate,data: ViewData,json: Boolean):String 
                             val avg=sum.divide(values.size.toBigDecimal(),1,java.math.RoundingMode.HALF_UP)
                             ReportValue(tr(R.string.mean_day)+" ("+values.size+")",ctx.localized(avg.display())+suffix,role)
                             if(partial) Label(tr(R.string.partial),Role.warning,12)
-                        } else Label(tr(R.string.incomplete),Role.hint)
+                        } else if(metric!=18) Label(tr(R.string.incomplete),Role.hint) else Label("—",Role.hint)
                     }
                 }
             }
@@ -289,5 +309,36 @@ fun dayContent(ctx: Context,day: LocalDate,data: ViewData,json: Boolean):String 
     if (ask) Confirm(tr(R.string.delete),tr(R.string.delete_many),tr(R.string.delete),{ask=false}) {
         ask=false
         apply("cleanup") { check(it==archive); it.discard(kind,selected) }
+    }
+}
+
+@Composable private fun CaffeinePanel(store:Store,current:Settings,save:(Double,Double)->Unit) {
+    var hours by rememberSaveable { mutableStateOf(current.caffeineHours.toString()) }
+    var target by rememberSaveable { mutableStateOf(current.caffeineTarget.toString()) }
+    val half=hours.replace(',','.').toDoubleOrNull()?.takeIf { it.isFinite() && it>0 }
+    val goal=target.replace(',','.').toDoubleOrNull()?.takeIf { it.isFinite() && it>0 }
+    val doses by produceState<List<Dose>?>(null) { value=withContext(Dispatchers.IO) { store.doses() } }
+    val result by produceState<Pair<Double,Long>?>(null,doses,half,goal) {
+        value=null
+        val known=doses ?: return@produceState
+        if(half==null || goal==null) return@produceState
+        while(true) {
+            value=withContext(Dispatchers.Default) { estimate(known,store.diary.clock.millis(),half,goal) }
+            delay(60000)
+        }
+    }
+    Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        result?.let { (amount,minutes) ->
+            Label(tr(R.string.caffeine_now,amount)+" · "+if(minutes==0L) tr(R.string.below_goal)
+                else tr(R.string.eta,minutes/60,minutes%60),Role.active,15,true)
+        }
+        Label(tr(R.string.model_hint),Role.hint,13)
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            Field(tr(R.string.half_life),hours,Modifier.weight(1f),true) { hours=it }
+            Field(tr(R.string.mg_target),target,Modifier.weight(1f),true) { target=it }
+        }
+        if(half==null || goal==null) Label(tr(R.string.check_fields),Role.warning)
+        else if(half!=current.caffeineHours || goal!=current.caffeineTarget)
+            Action(tr(R.string.save)) { save(half,goal) }
     }
 }

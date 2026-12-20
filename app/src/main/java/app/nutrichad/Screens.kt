@@ -154,11 +154,15 @@ fun Context.meals(s: Settings): List<String> {
     }
 }
 
-@Composable fun EditLine(row: DiaryRow,s: Settings,back: () -> Unit,save: (Portion,Int,Int?) -> Unit,
+@Composable fun EditLine(row: DiaryRow,s: Settings,back: () -> Unit,save: (Portion,Int,Int?,String,Long?) -> Unit,
                        delete: () -> Unit,repeatItem: (Item) -> Unit) {
     val ctx=LocalContext.current
     val item=row.second.item
     val original=item.portion
+    var date by rememberSaveable { mutableStateOf(row.first.diaryDay) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var dose by rememberSaveable { mutableStateOf(item.caffeineMg?.raw().orEmpty()) }
+    val caffeine=runCatching { number(dose) }.getOrNull()?.takeIf { it in 0 until SCALE*100000000 }
     var amount by rememberSaveable { mutableStateOf(original.amount.raw()) }
     var unit by rememberSaveable { mutableStateOf(original.unit) }
     var ratio by rememberSaveable { mutableStateOf("") }
@@ -176,15 +180,25 @@ fun Context.meals(s: Settings): List<String> {
             if (column == 0) Field(tr(R.string.amount,ctx.unitName(unit)),amount,modifier,true) { amount=it }
             else Field(tr(R.string.time_local),time,modifier) { time=it }
         }
+        Action(date,Modifier.fillMaxWidth()) {
+            val now=LocalDate.now()
+            android.app.DatePickerDialog(ctx,{ _,y,m,d -> date=LocalDate.of(y,m+1,d).toString() },
+                now.year,now.monthValue-1,now.dayOfMonth).show()
+        }
         UnitChooser(unit) { unit=it; ratio="" }
+        Action(tr(R.string.extras)+(if(expanded) " ▴" else " ▾")) { expanded=!expanded }
+        if(expanded) {
+            Field(tr(R.string.dose),dose,Modifier.fillMaxWidth(),true) { dose=it }
+            Label(tr(R.string.dose_hint),Role.hint,12)
+        }
         if (unit!=original.unit && factor(unit,item.snapshot.base.unit)==null) {
             Field(tr(R.string.equivalent)+" · "+ctx.unitName(item.snapshot.base.unit),ratio,Modifier.fillMaxWidth(),true) { ratio=it }
             Action(tr(R.string.manual_ratio)) { ratio="1" }
         }
         Chips(ctx.meals(s)+tr(R.string.free),group) { group=it }
-        if (next!=null && minute!=null) {
+        if (next!=null && minute!=null && (dose.isBlank() || caffeine!=null)) {
             NutrientLine(item.copy(portion=next))
-            Action(tr(R.string.save),Modifier.fillMaxWidth(),true) { save(next,minute,group.takeIf { it<4 }) }
+            Action(tr(R.string.save),Modifier.fillMaxWidth(),true) { save(next,minute,group.takeIf { it<4 },date,caffeine) }
         } else Label(tr(R.string.check_entry),Role.warning)
         Action(tr(R.string.repeat_food),Modifier.fillMaxWidth()) { repeatItem(item) }
         Action(tr(R.string.delete),Modifier.fillMaxWidth()) { ask=true }

@@ -57,7 +57,7 @@ fun Product.matches(query: String): Boolean {
 }
 class SearchCatalog(val catalog:List<Product>,val changes:List<Product>) {
     private val ordered=(if(changes.isEmpty()) catalog else (catalog+changes).associateBy { it.id }.values)
-        .filterNot { it.compressed }.sortedByDescending { it.pinned }
+        .filterNot { it.compressed || !it.saved }.sortedByDescending { it.pinned }
     val rows=ordered.map { "" to Item(it) }
     val index by lazy { ProductIndex(ordered) }
 }
@@ -149,4 +149,34 @@ fun Archive.combine(incoming: Archive): Archive {
     return copy(products=cards,batches=(batches+incoming.batches).associateBy { it.id }.values.toList(),
         entries=rows,photos=(photos+incoming.photos).distinctBy { it.id },settings=combined)
         .removeMedia(removed.filter { it.startsWith("photo/") }.map { it.substringAfter('/') }.toSet()).normalized()
+}
+
+val addedOrder=compareBy<DiaryRow>({ it.first.createdAtMs },
+    { it.second.originalBatch ?: it.first.id }, { it.second.originalPosition ?: it.second.position }, { it.second.id })
+
+fun moveEntry(source:Batch,line:Entry,day:String,id:String,now:Long):DiaryRow {
+    val at=LocalDate.parse(day).atTime((source to line).time().toLocalTime()).atZone(ZoneId.of(source.zone))
+    val target=source.copy(id=id,diaryDay=day,updatedAtMs=now,iso=at.toOffsetDateTime().toString(),
+        offsetSeconds=at.offset.totalSeconds,eatenAtMs=at.toInstant().toEpochMilli())
+    val moved=line.copy(batchId=id,position=0,editedIso=null,
+        originalBatch=line.originalBatch ?: source.id,originalPosition=line.originalPosition ?: line.position)
+    return target to moved
+}
+
+data class Dose(val ms:Long,val mg:Double)
+fun DiaryRow.dose():Dose? {
+    val amount=second.item.value(18) ?: return null
+    val time=time()
+    val date=LocalDate.parse(first.diaryDay)
+    val instant=if(date==time.toLocalDate()) time.toInstant()
+        else date.atTime(time.toLocalTime()).atZone(ZoneId.of(first.zone)).toInstant()
+    return Dose(instant.toEpochMilli(),amount.toDouble())
+}
+fun estimate(doses:List<Dose>,now:Long,hours:Double,target:Double):Pair<Double,Long> {
+    require(hours>0 && target>0)
+    val remaining=doses.filter { it.ms<=now }.sumOf {
+        it.mg * Math.pow(2.0,-(now-it.ms)/3600000.0/hours)
+    }
+    val minutes=if(remaining<=target) 0L else kotlin.math.ceil(hours*60*kotlin.math.log2(remaining/target)).toLong()
+    return remaining to minutes
 }

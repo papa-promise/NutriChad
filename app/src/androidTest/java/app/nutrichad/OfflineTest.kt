@@ -127,6 +127,8 @@ class FlowTest {
         rule.onNodeWithText(rule.activity.getString(R.string.kcal)).performTextInput("500")
         rule.onNodeWithText(rule.activity.getString(R.string.add_item)).performScrollTo().performClick()
         rule.activityRule.scenario.recreate()
+        // The catalog index is built off the UI thread after activity recreation.
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Тест").fetchSemanticsNodes().size==2 }
         rule.onAllNodesWithText("Тест").assertCountEquals(2)
         rule.onNodeWithText(rule.activity.getString(R.string.name)).performTextInput("тес")
         rule.waitForIdle()

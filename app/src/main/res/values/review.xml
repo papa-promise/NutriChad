@@ -1,0 +1,18 @@
+<resources>
+    <string name="dose">Caffeine for this portion, mg</string>
+    <string name="dose_hint">Leave blank to calculate from the food. An entered value replaces the calculation.</string>
+    <string name="recent_portion">Last · %1$s %2$s</string>
+    <string name="save_locally">Save locally</string>
+    <string name="pick_image">Choose file</string>
+    <string name="camera_photo">Take photo</string>
+    <string name="no_camera">Camera unavailable</string>
+    <string name="caffeine_now">Now ~%1$.1f mg</string>
+    <string name="below_goal">At or below target</string>
+    <string name="eta">To target ~%1$d h %2$d min</string>
+    <string name="half_life">Half-life, h</string>
+    <string name="mg_target">Target, mg</string>
+    <string name="model_hint">Estimate from logged doses assuming immediate absorption. Individual response varies. The target does not predict sleep quality.</string>
+    <string name="sync_pending">Intervals.icu · Sending</string>
+    <string name="sync_idle">Intervals.icu · Not synced</string>
+    <string name="local_saved">✓ Saved in My foods</string>
+</resources>

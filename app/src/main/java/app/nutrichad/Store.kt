@@ -31,6 +31,8 @@ data class PhotoInfo(val id: String, val size: Int)
     @Query("DELETE FROM GroupRow") fun clearGroups()
     @Query("DELETE FROM Card") fun clearCards()
     @Query("DELETE FROM Media WHERE NOT EXISTS (SELECT 1 FROM Line WHERE photo=Media.id) AND NOT EXISTS (SELECT 1 FROM Card WHERE photo=Media.id)") fun trimPhotos()
+    @Query("SELECT g.body AS time,l.body AS body FROM Line l JOIN GroupRow g ON l.batch=g.id WHERE l.product=:id")
+    fun latest(id:String):List<Row>
     @Query("SELECT body FROM Line WHERE id=:id") fun lineById(id: String): String?
     @Query("SELECT body FROM GroupRow WHERE id=:id") fun batchById(id: String): String?
     @Query("UPDATE Line SET body=:body WHERE id=:id") fun updateLine(id: String,body: String): Int
@@ -81,6 +83,18 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
         lookup?.takeIf { it.catalog === catalog && it.changes == changes }
             ?: SearchCatalog(catalog,changes).also { lookup=it }
     }
+    @Synchronized fun latest(id:String):Portion? =
+        q.latest(id).map { Json.decodeFromString<Batch>(it.time) to Json.decodeFromString<Entry>(it.body) }
+            .maxWithOrNull(addedOrder)?.second?.item?.portion
+
+    @Synchronized fun doses():List<Dose> {
+        val batches=q.batches().map { Json.decodeFromString<Batch>(it) }.associateBy { it.id }
+        return q.entries().mapNotNull { body ->
+            val entry=Json.decodeFromString<Entry>(body)
+            (batches.getValue(entry.batchId) to entry).dose()
+        }
+    }
+
     @Synchronized fun history(): List<Pair<String,Item>> {
         val dates=q.batches().map { Json.decodeFromString<Batch>(it) }.associate { it.id to it.diaryDay }
         return q.entries().asReversed().map {
@@ -97,9 +111,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
         val rows=q.day(day).map { row ->
             batches.getOrPut(row.time) { Json.decodeFromString<Batch>(row.time) } to Json.decodeFromString<Entry>(row.body)
         }
-        // SQL already orders batches by timestamp and lines by position.
-        val sorted=if(rows.none { it.second.editedIso!=null }) rows
-            else rows.sortedByDescending { it.time().toInstant() }
+        val sorted=rows.sortedWith(addedOrder)
         return ViewData(products(),sorted,q.days(),settings(),revision(day))
     }
     fun temp(id: String): File {
@@ -119,7 +131,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
         db.runInTransaction {
             val last = d.items.associateBy { it.snapshot.id }
             d.changes.filter { it.id in last }.forEach { catalog[it.id] = it }
-            val cards = last.map { (id,item) -> catalog.getValue(id).copy(last = item.portion) }
+            val cards = last.keys.map { catalog.getValue(it) }
             (cards + d.items.map { it.snapshot }).mapNotNull { it.photoId }.distinct().forEach { id ->
                 if (q.image(id) == null) {
                     val bytes = temp(id).readBytes()
@@ -160,6 +172,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
     @Synchronized fun saveProduct(p: Product) {
         val started = System.nanoTime()
         Item(p).validate()
+        if(p.providerKey!=null && products().any { it.saved && it.id!=p.id && it.providerKey==p.providerKey }) return
         catalogCache=null
         db.runInTransaction {
             p.photoId?.let { id ->
@@ -208,7 +221,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
     @Synchronized fun changeSettings(transform: (Settings) -> Settings) {
         db.runInTransaction { apply(transform(settings())) }
     }
-    @Synchronized fun edit(entry: Entry,portion: Portion,minute: Int,meal: Int?) {
+    @Synchronized fun edit(entry: Entry,portion: Portion,minute: Int,meal: Int?,day:String?=null,caffeine:Long?=entry.item.caffeineMg) {
         val started = System.nanoTime()
         val today = diary.clock.millis()
         db.runInTransaction {
@@ -218,10 +231,29 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
             val time = (batch to entry).time()
             val updated = if (time.toLocalTime().toSecondOfDay()/60 == minute) entry.editedIso
                 else time.withHour(minute/60).withMinute(minute%60).withSecond(0).withNano(0).toString()
-            val next = entry.copy(item=entry.item.copy(portion=portion,meal=meal),editedIso=updated,modifiedMs=today)
+            val next = entry.copy(item=entry.item.copy(portion=portion,meal=meal,caffeineMg=caffeine),editedIso=updated,modifiedMs=today)
             next.item.validate()
-            check(q.updateLine(entry.id,Json.encodeToString(next)) == 1)
-            touch(setOf(batch.diaryDay))
+            if(day!=null && day!=batch.diaryDay) {
+                val (target,moved)=moveEntry(batch,next,day,diary.id(),today)
+                // Reindex only the source batch. The archive requires contiguous positions.
+                val siblings=q.members(batch.id).filterNot { it==entry.id }
+                    .map { Json.decodeFromString<Entry>(requireNotNull(q.lineById(it))) }
+                    .sortedBy { it.position }
+                check(q.undo(batch.id)==1)
+                if(siblings.isNotEmpty()) {
+                    put(batch)
+                    siblings.forEachIndexed { index,row ->
+                        put(row.copy(position=index,originalPosition=row.originalPosition ?: row.position))
+                    }
+                }
+                put(target)
+                put(moved)
+                catalogCache=null
+                touch(setOf(batch.diaryDay,day))
+            } else {
+                check(q.updateLine(entry.id,Json.encodeToString(next)) == 1)
+                touch(setOf(batch.diaryDay))
+            }
             log("edit",started)
         }
         changed()

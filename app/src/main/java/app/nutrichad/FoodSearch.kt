@@ -75,24 +75,28 @@ internal class SearchState(val auto:Boolean) {
 
 internal fun LazyListScope.remoteResults(state:SearchState,choose:(FoodHit)->Unit) {
     item {
-        Label(tr(R.string.food_source),Role.energy,14,true)
+        SourceBadge(false,tr(R.string.food_source))
         if(state.manual) {
-            Action(tr(R.string.provider_search),Modifier.fillMaxWidth()) { state.attempt++ }
+            BrandAction(tr(R.string.provider_search)) { state.attempt++ }
         }
     }
     items(state.rows) { hit ->
         val p=hit.product
-        if(p==null) Text(tintedNutrients(hit.label,colors),color=colors[Role.foodText],fontSize=13.sp)
+        if(p==null) {
+            SourceBadge(false)
+            Text(tintedNutrients(hit.label,colors),color=colors[Role.foodText],fontSize=13.sp)
+        }
         else Row(Modifier.fillMaxWidth().clickable { choose(hit) }.padding(vertical=6.dp),
             verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
+                SourceBadge(false)
                 Label(p.name,Role.foodText,14,true)
                 val ctx=LocalContext.current
                 Label(tr(R.string.per,ctx.localized(p.base.amount.raw()),ctx.unitName(p.base.unit)),Role.hint,12)
                 NutrientLine(Item(p))
                 Comparison(p)
             }
-            Action(tr(R.string.details_food)) { choose(hit) }
+            BrandAction(tr(R.string.details_food)) { choose(hit) }
         }
         HorizontalDivider(color=colors[Role.divider])
     }
@@ -102,9 +106,9 @@ internal fun LazyListScope.remoteResults(state:SearchState,choose:(FoodHit)->Uni
             state.busy -> LinearProgressIndicator(Modifier.fillMaxWidth())
             state.error!=0 -> Column {
                 Label(tr(state.error),Role.warning)
-                Action(tr(R.string.retry_food)) { state.attempt++ }
+                BrandAction(tr(R.string.retry_food)) { state.attempt++ }
             }
-            state.more -> Action(tr(R.string.more_food),Modifier.fillMaxWidth()) { state.page++ }
+            state.more -> BrandAction(tr(R.string.more_food)) { state.page++ }
             state.rows.isEmpty() -> Label(tr(R.string.no_results),Role.hint)
         }
     }
@@ -132,7 +136,7 @@ private fun thumbnail(url:String):android.graphics.Bitmap? {
     } finally { c.disconnect() }
 }
 
-@Composable fun FoodDetail(api:FoodLookup,query:String,hit:FoodHit,close:()->Unit,choose:(Product,Portion)->Unit) {
+@Composable fun FoodDetail(api:FoodLookup,query:String,hit:FoodHit,close:()->Unit,catalog:List<Product> = emptyList(),saveRemote:((Product)->Unit)?=null,choose:(Product,Portion)->Unit) {
     val ctx=LocalContext.current
     val original=requireNotNull(hit.product)
     var detail by remember(hit) { mutableStateOf(hit) }
@@ -145,7 +149,16 @@ private fun thumbnail(url:String):android.graphics.Bitmap? {
         catch(_:Exception) { failed=true }
         finally { busy=false }
     }
-    val p=detail.product?.copy(name=original.name,codes=original.codes) ?: original
+    val raw=detail.product?.copy(name=original.name,codes=original.codes) ?: original
+    val key=remember(hit,raw) {
+        hit.remoteId?.let { "fs/$it" } ?: ("fs/"+listOf(raw.name,raw.base,raw.nutrients).toString().toByteArray().digest())
+    }
+    val local by produceState<Product?>(null,catalog,key,raw) {
+        value=withContext(Dispatchers.Default) { catalog.firstOrNull {
+            it.saved && (it.providerKey==key || it.name==raw.name && it.base==raw.base && it.nutrients==raw.nutrients && it.codes.containsAll(raw.codes))
+        } }
+    }
+    val p=raw.copy(saved=false,providerKey=key)
     val photo by produceState<android.graphics.Bitmap?>(null,detail.image) {
         detail.image?.let { url -> value=withContext(Dispatchers.IO) { runCatching { thumbnail(url) }.getOrNull() } }
     }
@@ -153,7 +166,12 @@ private fun thumbnail(url:String):android.graphics.Bitmap? {
         ctx.resources.getStringArray(R.array.extra_names)
     AlertDialog(onDismissRequest=close,title={ Text(p.name) },text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            SourceBadge(false)
             if(busy) LinearProgressIndicator()
+            else if(local!=null) Label(tr(R.string.local_saved),Role.active,14,true)
+            else if(saveRemote!=null) BrandAction(tr(R.string.save_locally)) {
+                saveRemote(p.copy(id=java.util.UUID.randomUUID().toString(),saved=true))
+            }
             if(failed) Label(tr(R.string.detail_error),Role.warning)
             photo?.let { Image(it.asImageBitmap(),null,Modifier.height(120.dp)) }
             Label(tr(R.string.per,p.base.amount.raw(),ctx.unitName(p.base.unit)),Role.energy)
@@ -171,6 +189,30 @@ private fun thumbnail(url:String):android.graphics.Bitmap? {
                 }
             }
         }
-    },confirmButton={ TextButton({ choose(p,p.base) }) { Text(tr(R.string.use_serving)) } },
+    },confirmButton={ BrandAction(tr(R.string.use_serving)) { choose(p,p.base) } },
         dismissButton={ TextButton(close) { Text(tr(R.string.close)) } })
+}
+
+// Provider identity stays constant when the diary palette changes.
+private val fsGreen=androidx.compose.ui.graphics.Color(0xff259b24)
+private val fsInk=androidx.compose.ui.graphics.Color(0xff313131)
+private val fsSurface=androidx.compose.ui.graphics.Color(0xfff6fff6)
+
+@Composable fun SourceBadge(local:Boolean,label:String=if(local) "Local" else "FatSecret") {
+    val shape=androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
+    Row(Modifier.background(if(local) colors[Role.active] else fsSurface,shape)
+        .then(if(local) Modifier else Modifier.border(1.dp,fsGreen,shape))
+        .padding(horizontal=6.dp,vertical=2.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+        if(!local) {
+            Box(Modifier.size(7.dp).background(fsGreen,androidx.compose.foundation.shape.CircleShape))
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(label,color=if(local) colors[Role.activeText] else fsInk,
+            fontWeight=androidx.compose.ui.text.font.FontWeight.Bold,fontSize=12.sp,lineHeight=14.sp)
+    }
+}
+
+@Composable internal fun BrandAction(label:String,open:()->Unit) {
+    OutlinedButton(onClick=open,border=BorderStroke(1.dp,fsGreen),
+        colors=ButtonDefaults.outlinedButtonColors(containerColor=fsSurface,contentColor=fsInk)) { Text(label) }
 }

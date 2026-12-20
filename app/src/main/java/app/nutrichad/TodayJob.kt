@@ -1,6 +1,11 @@
 package app.nutrichad
 
 import android.app.job.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import android.content.ComponentName
 import android.content.Context
 import androidx.compose.foundation.layout.*
@@ -115,13 +120,30 @@ class TodayJob: JobService() {
     if(!settings) {
         val change by app.providers.statusChanges.collectAsState()
         val ok=remember(change,day,revision) { app.providers.synced(day,revision) }
-        if(day!=app.store.diary.today().toString()) {
-            if(ok) Label("✓",Role.syncSuccess,18,true,Modifier.padding(horizontal=6.dp))
-            return
+        val enabled=day==app.store.diary.today().toString() && !sending
+        val current=ok && !sending
+        val ink=colors[if(current) Role.syncSuccess else Role.hint]
+        val description=stringResource(when {
+            sending -> R.string.sync_pending
+            current -> R.string.synced
+            else -> R.string.sync_idle
+        })
+        val action=stringResource(R.string.sync_today)
+        Box(Modifier.size(42.dp).semantics { contentDescription=description }
+            .then(if(enabled) Modifier.clickable(role=androidx.compose.ui.semantics.Role.Button,onClickLabel=action) { send() } else Modifier),
+            contentAlignment=Alignment.Center) {
+            Canvas(Modifier.size(24.dp)) {
+                val u=size.width/24
+                listOf(10,4,8).forEachIndexed { index,top ->
+                    val x=(3+index*6)*u
+                    drawLine(ink,Offset(x,top*u),Offset(x,17*u),4*u)
+                }
+                if(current) {
+                    drawLine(ink,Offset(14*u,19*u),Offset(17*u,22*u),2*u)
+                    drawLine(ink,Offset(17*u,22*u),Offset(23*u,15*u),2*u)
+                }
+            }
         }
-        HeaderButton(if(sending) "…" else if(ok) "✓" else if(result==ctx.getString(R.string.provider_error)) "!" else "↻",
-            if(ok) Role.syncSuccess else Role.hint,
-            stringResource(if(ok) R.string.synced else R.string.sync_today)) { if(!sending && day==app.store.diary.today().toString()) send() }
         return
     }
     if(sending) LinearProgressIndicator(Modifier.fillMaxWidth())

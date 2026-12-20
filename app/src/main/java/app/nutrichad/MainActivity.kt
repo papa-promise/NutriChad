@@ -141,6 +141,33 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     val photoPicker = rememberLauncherForActivityResult(OpenDocument()) { uri ->
         if (uri != null) work({ files.photo(uri) }) { s = s.copy(photo = it) }
     }
+    var photoMenu by rememberSaveable { mutableStateOf(false) }
+    var capture by rememberSaveable { mutableStateOf<String?>(null) }
+    val camera=rememberLauncherForActivityResult(TakePicture()) { success ->
+        val path=capture
+        capture=null
+        if(path!=null) {
+            val file=java.io.File(ctx.cacheDir,"camera/$path")
+            if(success) work({
+                try { files.photo(android.net.Uri.fromFile(file)) } finally { file.delete() }
+            }) { s=s.copy(photo=it) } else file.delete()
+        }
+    }
+    val cameraPermission=rememberLauncherForActivityResult(RequestPermission()) { allowed ->
+        if(allowed) {
+            val name=java.util.UUID.randomUUID().toString()+".jpg"
+            val file=java.io.File(ctx.cacheDir,"camera/$name")
+            try {
+                file.parentFile?.mkdirs()
+                capture=name
+                camera.launch(androidx.core.content.FileProvider.getUriForFile(ctx,ctx.packageName+".days",file))
+            } catch(_:Exception) {
+                capture=null
+                file.delete()
+                message=ctx.getString(R.string.no_camera)
+            }
+        } else message=ctx.getString(R.string.no_camera)
+    }
     val themePicker = rememberLauncherForActivityResult(OpenDocument()) { uri ->
         if (uri != null) work({ files.theme(uri).also { themes.resolve(it) } }) { preview = it }
     }
@@ -173,6 +200,17 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         MaterialTheme(colorScheme = darkColorScheme(primary = colors[Role.a],onPrimary = colors[Role.ink],
             background = colors[Role.bg],surface = colors[Role.dialog],onSurface = colors[Role.dialogText],
             onSurfaceVariant = colors[Role.dim],error = colors[Role.danger])) {
+            if(photoMenu) AlertDialog(onDismissRequest={ photoMenu=false },title={ Text(tr(R.string.photo)) },
+                text={ Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Action(tr(R.string.pick_image),Modifier.fillMaxWidth()) {
+                        photoMenu=false
+                        photoPicker.launch(arrayOf("image/*"))
+                    }
+                    Action(tr(R.string.camera_photo),Modifier.fillMaxWidth()) {
+                        photoMenu=false
+                        cameraPermission.launch(android.Manifest.permission.CAMERA)
+                    }
+                } },confirmButton={ TextButton({ photoMenu=false }) { Text(tr(R.string.cancel)) } })
             sharing?.let { DayShare(day,data,it) { sharing=null } }
             Column(Modifier.fillMaxSize().background(colors[Role.bg]).safeDrawingPadding().imePadding()
                 .padding(horizontal = 6.dp, vertical = 2.dp)) {
@@ -194,7 +232,12 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         Workouts(day,data.settings,store,api,::back,
                             { s=s.copy(page="integrations") },{ data=it },draft!=null)
                     }
-                    s.page=="report" -> Report(day,data,store,::back) { s=Session(it.toString()) }
+                    s.page=="report" -> Report(day,data,store,::back,{ hours,target ->
+                        work({
+                            store.changeSettings { it.copy(caffeineHours=hours,caffeineTarget=target) }
+                            store.load(day.toString())
+                        }) { data=it }
+                    }) { s=Session(it.toString()) }
                     s.page=="schedule" -> Schedule(data.settings,::back) { reload { store.apply(it) } }
                     s.page=="journal" -> Journal(store,data.settings,::back) { updated ->
                         work({ store.apply(updated) }) { data=data.copy(settings=updated) }
@@ -205,8 +248,8 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     s.page=="entry" -> {
                         val row=data.rows.find { it.second.id==s.id }
                         if (row==null) Action(tr(R.string.back),click=::back)
-                        else EditLine(row,data.settings,::back,{ portion,minute,meal ->
-                            reload { store.edit(row.second,portion,minute,meal) }
+                        else EditLine(row,data.settings,::back,{ portion,minute,meal,date,caffeine ->
+                            reload { store.edit(row.second,portion,minute,meal,date,caffeine) }
                         },{ val id=s.id; reload { store.update("delete") { it.discard("entry",setOf(id)) } } },
                             { repeat=it })
                     }
@@ -258,7 +301,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     }
                     s.page == "calendar" -> Calendar(day,data.days,{ s = Session(it.toString()) },::back)
                     draft != null && s.page == "editor" -> Editor(s.edit,s.id,store,s.photo,
-                        { photoPicker.launch(arrayOf("image/*")) },::back,s.seed,{s=s.copy(photo=null)},data.settings,draft.meal) { item,changed,only ->
+                        { photoMenu=true },::back,s.seed,{s=s.copy(photo=null)},data.settings,draft.meal) { item,changed,only ->
                         val list = draft.items.toMutableList()
                         if (s.index < 0) list.add(item) else list[s.index] = item
                         val current = (data.products + draft.changes).lastOrNull { it.id == s.id }
@@ -282,7 +325,9 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                             s = s.copy(page = "editor",seed="",edit=item.copy(snapshot=item.snapshot.copy(id=id)),index=-1,id=id,photo=null)
                         } else s = s.copy(page = "editor",seed="",edit = item,index = i,id = item?.snapshot?.id ?: diary.id(),
                             photo = item?.snapshot?.photoId)
-                    },{ commit(draft) },::back,api,s.tab,data.settings,{s=s.copy(page="workouts")}) { seed ->
+                    },{ commit(draft) },::back,api,s.tab,data.settings,{s=s.copy(page="workouts")},saveRemote={ product ->
+                        work({ store.saveProduct(product); store.load(draft.day) }) { data=it }
+                    }) { seed ->
                         s=s.copy(page="editor",edit=null,photo=null,index=-1,id=diary.id(),seed=seed)
                     } }
                     else -> Day(day,data,{ s = Session(it.toString()) },
@@ -429,7 +474,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                                     it.draw(Role.dim,15)
                                     Spacer(Modifier.width(4.dp))
                                 }
-                                Label(names[i],Role.dim,13,true,Modifier.weight(1f))
+                                Label(names[i],Role.protein,13,true,Modifier.weight(1f))
                             }
                         }
                         items(group,key={it.second.id},contentType={"food"}) { row ->

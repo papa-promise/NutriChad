@@ -42,9 +42,12 @@ val units = listOf("г","мл","шт","порц.","уп.","ст. л. (15 мл)",
     val nutrients: Nutrients, val photoId: String? = null, val revision: Long = 1,
     val last: Portion = base, val codes: List<String> = emptyList(),
     val pinned: Boolean = false, val compressed: Boolean = false,
-    val exact: Map<Int,String> = emptyMap(), val partial: Set<Int> = emptySet())
-@Serializable data class Item(val snapshot: Product, val portion: Portion = snapshot.last, val meal: Int? = null) {
+    val exact: Map<Int,String> = emptyMap(), val partial: Set<Int> = emptySet(),
+    val saved:Boolean=true, val providerKey:String?=null)
+@Serializable data class Item(val snapshot: Product, val portion: Portion = snapshot.last, val meal: Int? = null,
+    val caffeineMg:Long?=null) {
     fun value(index: Int): BigDecimal? {
+        if(index==18 && caffeineMg!=null) return BigDecimal.valueOf(caffeineMg,6)
         val n = snapshot.nutrients
         val base = snapshot.exact[index]?.toBigDecimal()?.movePointRight(6)
             ?: (if (index < 4) n.values()[index] else n.extras[index])?.toBigDecimal() ?: return null
@@ -52,7 +55,9 @@ val units = listOf("г","мл","шт","порц.","уп.","ст. л. (15 мл)",
             .divide(snapshot.base.amount.toBigDecimal(), 24, HALF_UP).movePointLeft(12)
     }
     fun validate() {
+        require(caffeineMg==null || caffeineMg in 0 until SCALE*100000000)
         val p = snapshot
+        require(p.providerKey==null || p.providerKey.length in 1..100)
         require(p.id.isNotBlank() && p.id.length <= 100 && p.name.length <= 180 && p.revision > 0)
         require(p.nutrients.values().any { it != null } || p.compressed && p.exact.isNotEmpty())
         require(meal == null || meal in 0..3)
@@ -70,14 +75,15 @@ val units = listOf("г","мл","шт","порц.","уп.","ст. л. (15 мл)",
 fun List<Item>.total(index: Int): String {
     val known = mapNotNull { it.value(index) }
     if (known.isEmpty()) return "—"
-    return known.sumOf { it }.display() + if (known.size < size || any { index in it.snapshot.partial }) "*" else ""
+    return known.sumOf { it }.display() + if (index!=18 && (known.size < size || any { index in it.snapshot.partial })) "*" else ""
 }
 @Serializable data class Draft(val id: String, val day: String, val items: List<Item> = emptyList(),
     val changes: List<Product> = emptyList(), val meal: Int? = null)
 @Serializable data class Batch(val id: String, val diaryDay: String, val eatenAtMs: Long,
     val zone: String, val offsetSeconds: Int, val iso: String,
     val createdAtMs: Long = eatenAtMs, val updatedAtMs: Long = eatenAtMs)
-@Serializable data class Entry(val id: String, val batchId: String, val position: Int, val item: Item, val editedIso: String? = null, val modifiedMs: Long? = null)
+@Serializable data class Entry(val id: String, val batchId: String, val position: Int, val item: Item, val editedIso: String? = null, val modifiedMs: Long? = null,
+    val originalBatch:String?=null,val originalPosition:Int?=null)
 class Diary(val clock: Clock = Clock.systemUTC(), val zone: () -> ZoneId = { ZoneId.systemDefault() },
             val id: () -> String = { UUID.randomUUID().toString() }) {
     fun today() = LocalDate.now(clock.withZone(zone()))

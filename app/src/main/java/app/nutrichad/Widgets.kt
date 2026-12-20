@@ -191,10 +191,15 @@ internal val diaryRadius=10.dp
         .clickable(onClick=open)
     val thumb=if(tall) 48.dp else 40.dp
     val inset=if(photo==null) 0.dp else thumb-3.dp
-    val meal=if(!isFood && watermark) Modifier.background(colors[Role.bg].copy(alpha=0.76f)) else Modifier
+    val meal=when {
+        !isFood && items!=null -> Modifier.clip(RoundedCornerShape(6.dp))
+            .background(colors[Role.card]).background(colors[Role.protein].copy(alpha=.17f))
+        !isFood && watermark -> Modifier.background(colors[Role.bg].copy(alpha=.76f))
+        else -> Modifier
+    }
     Box(Modifier.fillMaxWidth().then(meal).then(card)) {
         if(photo!=null) Box(Modifier.matchParentSize()) {
-            PhotoView(photo,(ctx.applicationContext as NutriApp).store,thumb,Modifier.width(thumb).fillMaxHeight())
+            PhotoView(photo,(ctx.applicationContext as NutriApp).store,thumb,Modifier.width(thumb).fillMaxHeight().clip(shape).border(1.dp,colors[Role.itemName].copy(alpha=.28f),shape))
         }
         Row(Modifier.fillMaxWidth().padding(start=10.dp)
             .heightIn(min=if(isFood) { if(tall) 54.dp else 40.dp } else 22.dp),
@@ -204,10 +209,10 @@ internal val diaryRadius=10.dp
                     Text(name,color=colors[Role.itemName],fontSize=18.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
                 }
                 Row(verticalAlignment=Alignment.CenterVertically) {
-                    Row(Modifier.weight(3.55f).padding(start=inset),verticalAlignment=Alignment.CenterVertically,content=product)
+                    Row(Modifier.weight(3.45f).padding(start=inset),verticalAlignment=Alignment.CenterVertically,content=product)
                     titles.forEachIndexed { i,id ->
-                        Text(values?.get(i)?.let { ctx.localized(it) } ?: tr(id),Modifier.weight(if(i==3) 1.3f else 1f),
-                            color=colors[macroRoles[(i+1)%4]],fontSize=if(isFood) 14.sp else 13.sp,lineHeight=17.sp,textAlign=TextAlign.End,
+                        Text(values?.get(i)?.let { ctx.localized(it) } ?: tr(id),Modifier.weight(if(i==3) 1.3f else 1f).padding(start=2.dp),
+                            color=colors[macroRoles[(i+1)%4]],fontSize=if((values?.get(i)?.length ?: 0)>=5) 11.sp else if(isFood) 14.sp else 13.sp,lineHeight=17.sp,textAlign=TextAlign.End,
                             fontWeight=if(i==3 || !isFood) FontWeight.Bold else FontWeight.Medium)
                     }
                 }
@@ -246,7 +251,7 @@ internal val diaryRadius=10.dp
     val energy=stats.first()
     val goal=settings.target(day)
     val extra=settings.workouts.filter { it.date==day }.sumOf { it.extra.toLong() }
-    val last=rows.firstOrNull()?.time()?.toLocalTime()?.toString()?.take(5) ?: "—"
+    val last=rows.maxOfOrNull { it.time().toLocalTime() }?.toString()?.take(5) ?: "—"
     Column(Modifier.background(colors[Role.summaryBg],rounded).padding(horizontal=6.dp,vertical=5.dp),
         verticalArrangement=Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {

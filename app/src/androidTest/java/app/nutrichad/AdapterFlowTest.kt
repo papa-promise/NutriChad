@@ -27,6 +27,31 @@ class AdapterFlowTest {
         rule.waitForIdle()
     }
 
+    @Test fun remoteCardSeparatesSaveAndLog() {
+        val api=object:FoodLookup {
+            override fun connected(name:String)=true
+            override fun search(query:String,page:Int)=emptyList<FoodHit>()
+            override fun detail(query:String,id:Long):FoodHit=error("already detailed")
+        }
+        val p=Product("","Test drink",Portion(100*SCALE,"г"),Nutrients(SCALE,null,null,null))
+        var catalog by mutableStateOf(emptyList<Product>())
+        var logged:Product?=null
+        show {
+            FoodDetail(api,"test",FoodHit("Test drink",p,77L,detailed=true),{},catalog,
+                { catalog=catalog+it }) { product,_ -> logged=product }
+        }
+        rule.onNodeWithText(label(R.string.use_serving)).performClick()
+        assertFalse(requireNotNull(logged).saved)
+        assertTrue(catalog.isEmpty())
+        logged=null
+        rule.onNodeWithText(label(R.string.save_locally)).performScrollTo().performClick()
+        rule.waitUntil(5000) { rule.onAllNodesWithText(label(R.string.local_saved)).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(catalog.single().saved)
+        assertNull(logged)
+        rule.onNodeWithText(label(R.string.save_locally)).assertDoesNotExist()
+        rule.onNodeWithText("FatSecret").assertExists()
+    }
+
     @Test fun lookupDebouncesAndRejectsLateResponses() {
         val calls=CopyOnWriteArrayList<String>()
         val pending=CountDownLatch(1)
