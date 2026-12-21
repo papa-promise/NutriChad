@@ -163,20 +163,10 @@ fun moveEntry(source:Batch,line:Entry,day:String,id:String,now:Long):DiaryRow {
     return target to moved
 }
 
-data class Dose(val ms:Long,val mg:Double)
-fun DiaryRow.dose():Dose? {
-    val amount=second.item.value(18) ?: return null
+fun DiaryRow.consumedAtMs():Long {
     val time=time()
     val date=LocalDate.parse(first.diaryDay)
     val instant=if(date==time.toLocalDate()) time.toInstant()
         else date.atTime(time.toLocalTime()).atZone(ZoneId.of(first.zone)).toInstant()
-    return Dose(instant.toEpochMilli(),amount.toDouble())
-}
-fun estimate(doses:List<Dose>,now:Long,hours:Double,target:Double):Pair<Double,Long> {
-    require(hours>0 && target>0)
-    val remaining=doses.filter { it.ms<=now }.sumOf {
-        it.mg * Math.pow(2.0,-(now-it.ms)/3600000.0/hours)
-    }
-    val minutes=if(remaining<=target) 0L else kotlin.math.ceil(hours*60*kotlin.math.log2(remaining/target)).toLong()
-    return remaining to minutes
+    return instant.toEpochMilli()
 }

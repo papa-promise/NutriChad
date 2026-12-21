@@ -258,7 +258,7 @@ internal val diaryRadius=10.dp
         Row(verticalAlignment=Alignment.CenterVertically) {
             Label(ctx.localized(energy.value(percent)),Role.energy,17,true)
             if(!percent) Label(" "+tr(R.string.short_kcal),Role.energy,12,true)
-            Spacer(Modifier.weight(1f))
+            CaffeineIndicator(Modifier.weight(1f),rows,day,settings)
             if(goal!=null && !energy.partial && energy.amount!=null) {
                 val left=goal.toBigDecimal()-energy.amount
                 Label(tr(if(left.signum()<0) R.string.over_goal else R.string.left_goal,

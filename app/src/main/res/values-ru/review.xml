@@ -18,4 +18,7 @@
     <string name="sync_pending">Intervals.icu · Отправка</string>
     <string name="sync_idle">Intervals.icu · Не синхронизировано</string>
     <string name="local_saved">✓ Сохранено в «Моих»</string>
+    <string name="residual_mg">%1$s мг</string>
+    <string name="caffeine_countdown">Остаток кофеина сейчас около %1$s. Время до порога %2$s мг: %3$s.</string>
+    <string name="caffeine_incomplete">Данные неполные. Учтены только известные дозы.</string>
 </resources>

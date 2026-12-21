@@ -1,9 +1,9 @@
 package app.nutrichad
 
 import android.app.job.*
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import android.content.ComponentName
@@ -122,7 +122,6 @@ class TodayJob: JobService() {
         val ok=remember(change,day,revision) { app.providers.synced(day,revision) }
         val enabled=day==app.store.diary.today().toString() && !sending
         val current=ok && !sending
-        val ink=colors[if(current) Role.syncSuccess else Role.hint]
         val description=stringResource(when {
             sending -> R.string.sync_pending
             current -> R.string.synced
@@ -132,17 +131,8 @@ class TodayJob: JobService() {
         Box(Modifier.size(42.dp).semantics { contentDescription=description }
             .then(if(enabled) Modifier.clickable(role=androidx.compose.ui.semantics.Role.Button,onClickLabel=action) { send() } else Modifier),
             contentAlignment=Alignment.Center) {
-            Canvas(Modifier.size(24.dp)) {
-                val u=size.width/24
-                listOf(10,4,8).forEachIndexed { index,top ->
-                    val x=(3+index*6)*u
-                    drawLine(ink,Offset(x,top*u),Offset(x,17*u),4*u)
-                }
-                if(current) {
-                    drawLine(ink,Offset(14*u,19*u),Offset(17*u,22*u),2*u)
-                    drawLine(ink,Offset(17*u,22*u),Offset(23*u,15*u),2*u)
-                }
-            }
+            val logo=if(current) R.drawable.intervals_connected else R.drawable.intervals_gray
+            Image(painterResource(logo),contentDescription=null,modifier=Modifier.size(24.dp))
         }
         return
     }
