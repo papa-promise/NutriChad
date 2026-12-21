@@ -87,12 +87,19 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
         q.latest(id).map { Json.decodeFromString<Batch>(it.time) to Json.decodeFromString<Entry>(it.body) }
             .maxWithOrNull(addedOrder)?.second?.item?.portion
 
-    @Synchronized fun doses():List<Dose> {
+    fun doses():List<Dose> = caffeineHistory().doses
+
+    @Synchronized internal fun caffeineHistory():CaffeineHistory {
+        var firstMissing:Long?=null
         val batches=q.batches().map { Json.decodeFromString<Batch>(it) }.associateBy { it.id }
-        return q.entries().mapNotNull { body ->
+        val doses=q.entries().mapNotNull { body ->
             val entry=Json.decodeFromString<Entry>(body)
-            (batches.getValue(entry.batchId) to entry).dose()
+            val ms=(batches.getValue(entry.batchId) to entry).consumedAtMs()
+            val amount=entry.item.value(18)
+            if(amount==null) firstMissing=minOf(firstMissing ?: ms,ms)
+            amount?.let { Dose(ms,it.toDouble()) }
         }
+        return CaffeineHistory(doses,firstMissing)
     }
 
     @Synchronized fun history(): List<Pair<String,Item>> {

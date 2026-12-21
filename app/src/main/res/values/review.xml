@@ -18,4 +18,7 @@
     <string name="sync_pending">Intervals.icu · Sending</string>
     <string name="sync_idle">Intervals.icu · Not synced</string>
     <string name="local_saved">✓ Saved in My foods</string>
+    <string name="residual_mg">%1$s mg</string>
+    <string name="caffeine_countdown">Estimated caffeine now %1$s. Time to the %2$s mg threshold: %3$s.</string>
+    <string name="caffeine_incomplete">Some entries lack caffeine data. Only known doses are included.</string>
 </resources>
