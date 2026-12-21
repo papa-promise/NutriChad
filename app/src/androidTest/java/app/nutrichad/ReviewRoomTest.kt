@@ -29,7 +29,7 @@ class ReviewRoomTest {
                 store.apply(Settings(grouping=2))
                 store.confirm(store.diary.open(day).copy(changes=cards,
                     items=listOf(Item(yogurt,base.copy(amount=180*SCALE),0),Item(remote,meal=1))))
-                assertNotNull(store.caffeineHistory().firstMissingMs)
+                assertNull(store.load(from).rows.first().second.item.value(18))
                 assertTrue(store.doses().isEmpty())
                 fun mine()=SearchCatalog(store.load(from).products,emptyList()).rows
                 assertEquals(1,mine().size)
@@ -56,9 +56,8 @@ class ReviewRoomTest {
             withDb { db ->
                 val store=Store(db,ctx.cacheDir)
                 val entry=store.load(to).rows.single().second
-                val history=store.caffeineHistory()
-                assertEquals(50.0,history.doses.single().mg,0.0)
-                assertNotNull(history.firstMissingMs)
+                assertEquals(50.0,store.doses().single().mg,0.0)
+                assertNull(store.load(from).rows.single().second.item.value(18))
                 assertEquals(150*SCALE,store.latest("a")!!.amount)
                 assertEquals(base,Item(store.load(to).products.single { it.id=="a" }).portion)
                 store.edit(entry,entry.item.portion,545,0,from)
@@ -68,9 +67,8 @@ class ReviewRoomTest {
                 assertTrue(store.doses().isEmpty())
                 val tea=store.load(from).rows.single().second
                 store.edit(tea,tea.item.portion,545,1,from,0L)
-                val explicitZero=store.caffeineHistory()
-                assertNull(explicitZero.firstMissingMs)
-                assertEquals(0.0,explicitZero.doses.single().mg,0.0)
+                assertEquals(0.0,store.doses().single().mg,0.0)
+                assertEquals(0L,store.load(from).rows.single().second.item.caffeineMg)
                 assertNull(store.latest("a"))
                 store.snapshot().checkData()
             }
