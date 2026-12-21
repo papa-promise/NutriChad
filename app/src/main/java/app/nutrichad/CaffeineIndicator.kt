@@ -25,10 +25,10 @@ internal fun CaffeineIndicator(modifier:Modifier,rows:List<DiaryRow>,day:String,
     val target=settings.caffeineTarget
     val reading by produceState<CaffeineReading?>(null,day,rows,hours,target) {
         value=null
-        val history=withContext(Dispatchers.IO) { store.caffeineHistory() }
+        val history=withContext(Dispatchers.IO) { store.doses() }
         while(isActive) {
             val now=store.diary.clock.millis()
-            value=withContext(Dispatchers.Default) { history.at(now,hours,target) }
+            value=withContext(Dispatchers.Default) { history.caffeineReading(now,hours,target) }
             delay(60000L-Math.floorMod(now,60000L))
         }
     }
@@ -37,13 +37,8 @@ internal fun CaffeineIndicator(modifier:Modifier,rows:List<DiaryRow>,day:String,
         Spacer(modifier)
         return
     }
-    val amount=result.mg?.let {
-        val rounded=if(result.partial) kotlin.math.floor(it) else kotlin.math.round(it)
-        (if(result.partial) "≥" else "")+rounded.toLong()
-    } ?: "—"
-    val dose=stringResource(R.string.residual_mg,amount)
+    val dose=stringResource(R.string.residual_mg,result.amount)
     val description=stringResource(R.string.caffeine_countdown,dose,target.toBigDecimal().stripTrailingZeros().toPlainString(),result.countdown)+
-        (if(result.partial) " "+stringResource(R.string.caffeine_incomplete) else "")+
         " "+stringResource(R.string.model_hint)
     val ink=colors[Role.summaryText]
     // Measure only the new content. The enclosing Row allocates exactly the former spacer width.

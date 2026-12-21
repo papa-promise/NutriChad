@@ -10,19 +10,18 @@ fun estimate(doses:List<Dose>,now:Long,hours:Double,target:Double):Pair<Double,L
     return remaining to minutes
 }
 
-internal data class CaffeineHistory(val doses:List<Dose>,val firstMissingMs:Long?) {
-    fun at(now:Long,hours:Double,target:Double):CaffeineReading {
-        val (mg,minutes)=estimate(doses,now,hours,target)
-        val partial=firstMissingMs!=null && firstMissingMs<=now
-        // With missing entries only a lower bound can be inferred.
-        return CaffeineReading(if(partial && mg==0.0) null else mg,minutes,partial)
-    }
+internal fun DiaryRow.caffeineDose():Dose? {
+    val mg=second.item.value(18) ?: return null
+    return Dose(consumedAtMs(),mg.toDouble())
 }
 
-internal data class CaffeineReading(val mg:Double?,val minutes:Long,val partial:Boolean) {
-    val countdown:String get() = when {
-        partial && minutes==0L -> "—:—"
-        else -> (if(partial) "≥" else "") + (minutes/60).toString().padStart(2,'0') +
-            ":" + (minutes%60).toString().padStart(2,'0')
-    }
+internal fun List<Dose>.caffeineReading(now:Long,hours:Double,target:Double):CaffeineReading {
+    val (mg,minutes)=estimate(this,now,hours,target)
+    return CaffeineReading(mg,minutes)
+}
+
+internal data class CaffeineReading(val mg:Double,val minutes:Long) {
+    val amount:String get() = kotlin.math.round(mg).toLong().toString()
+    val countdown:String get() = (minutes/60).toString().padStart(2,'0') +
+        ":" + (minutes%60).toString().padStart(2,'0')
 }
