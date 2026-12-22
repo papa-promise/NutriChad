@@ -18,18 +18,12 @@ internal data class DiaryDose(val day: String, val dose: Dose)
 internal data class Threshold(val remainingMg: Double, val crossing: Instant?) {
     fun localTime(zone: ZoneId) = crossing?.atZone(zone)
 
-    fun clockLabel(day: String, zone: ZoneId, locale: Locale): String? {
+    fun clockLabel(zone: ZoneId, locale: Locale): String? {
         val time = localTime(zone) ?: return null
         // Never show a minute before the predicted crossing, including at midnight.
         val rounded = if (time.second == 0 && time.nano == 0) time
             else time.plusMinutes(1).withSecond(0).withNano(0)
-        val selected = LocalDate.parse(day)
-        val pattern = when (rounded.toLocalDate()) {
-            selected -> "HH:mm"
-            selected.plusDays(1) -> "EEE, HH:mm"
-            else -> "d MMM, HH:mm"
-        }
-        return rounded.format(DateTimeFormatter.ofPattern(pattern, locale))
+        return rounded.format(DateTimeFormatter.ofPattern("HH:mm", locale))
     }
 }
 

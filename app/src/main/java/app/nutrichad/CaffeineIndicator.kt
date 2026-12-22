@@ -34,7 +34,7 @@ internal fun CaffeineIndicator(modifier:Modifier,rows:List<DiaryRow>,day:String,
                 val now=store.diary.clock.millis()
                 value=withContext(Dispatchers.Default) {
                     history.thresholdOn(day,now,hours,target)?.let {
-                        it to it.clockLabel(day,store.diary.zone(),locale)
+                        it to it.clockLabel(store.diary.zone(),locale)
                     }
                 }
                 delay(60000L-Math.floorMod(now,60000L))
