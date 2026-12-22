@@ -26,7 +26,8 @@ class ReviewRoomTest {
         try {
             withDb { db ->
                 val store=Store(db,ctx.cacheDir)
-                store.apply(Settings(grouping=2))
+                assertEquals(30.0,store.load(from).settings.caffeineTarget,0.0)
+                store.apply(Settings(grouping=2,caffeineTarget=25.0))
                 store.confirm(store.diary.open(day).copy(changes=cards,
                     items=listOf(Item(yogurt,base.copy(amount=180*SCALE),0),Item(remote,meal=1))))
                 assertNull(store.load(from).rows.first().second.item.value(18))
@@ -55,6 +56,13 @@ class ReviewRoomTest {
             }
             withDb { db ->
                 val store=Store(db,ctx.cacheDir)
+                val settings=store.load(to).settings
+                assertEquals(25.0,settings.caffeineTarget,0.0)
+                val history=store.diaryDoses()
+                val at=history.single().dose.ms
+                fun forecast(day:String)=store.diaryDoses().thresholdOn(day,at,settings.caffeineHours,settings.caffeineTarget)
+                assertEquals(at+5*3600000L,forecast(to)!!.crossing!!.toEpochMilli())
+                assertNull(forecast(from))
                 val entry=store.load(to).rows.single().second
                 assertEquals(50.0,store.doses().single().mg,0.0)
                 assertNull(store.load(from).rows.single().second.item.value(18))
@@ -62,6 +70,8 @@ class ReviewRoomTest {
                 assertEquals(base,Item(store.load(to).products.single { it.id=="a" }).portion)
                 store.edit(entry,entry.item.portion,545,0,from)
                 assertTrue(store.load(to).rows.isEmpty())
+                assertNull(forecast(to))
+                assertEquals(from,store.diaryDoses().single().day)
                 assertEquals(listOf("a","b"),store.load(from).rows.map { it.second.item.snapshot.id })
                 store.update("delete") { it.discard("entry",setOf(entry.id)) }
                 assertTrue(store.doses().isEmpty())
@@ -69,6 +79,7 @@ class ReviewRoomTest {
                 store.edit(tea,tea.item.portion,545,1,from,0L)
                 assertEquals(0.0,store.doses().single().mg,0.0)
                 assertEquals(0L,store.load(from).rows.single().second.item.caffeineMg)
+                assertNull(store.diaryDoses().thresholdOn(from,Long.MAX_VALUE,5.0,25.0))
                 assertNull(store.latest("a"))
                 store.snapshot().checkData()
             }
