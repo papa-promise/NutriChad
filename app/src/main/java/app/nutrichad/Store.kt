@@ -89,7 +89,7 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
 
     fun doses():List<Dose> = diaryDoses().map { it.dose }
 
-    @Synchronized fun diaryDoses():List<DiaryDose> {
+    @Synchronized internal fun diaryDoses():List<DiaryDose> {
         val batches=q.batches().map { Json.decodeFromString<Batch>(it) }.associateBy { it.id }
         return q.entries().mapNotNull { body ->
             val entry=Json.decodeFromString<Entry>(body)
