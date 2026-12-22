@@ -3,6 +3,7 @@ package app.nutrichad
 import android.content.ContentResolver
 import android.graphics.*
 import android.net.Uri
+import android.media.ExifInterface
 import java.io.*
 import java.util.concurrent.atomic.AtomicReference
 
@@ -22,8 +23,33 @@ class Files(private val resolver: ContentResolver,private val store: Store) {
         opts.inSampleSize = 1
         while (maxOf(opts.outWidth,opts.outHeight)/opts.inSampleSize > 512) opts.inSampleSize *= 2
         val bitmap = requireNotNull(input(uri).use { BitmapFactory.decodeStream(it,null,opts) })
+        // Bake orientation into pixels once, before JPEG encoding drops the EXIF tag.
+        val orientation = input(uri).use {
+            try {
+                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
+            } catch (_: IOException) {
+                ExifInterface.ORIENTATION_UNDEFINED
+            }
+        }
+        val transform = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> transform.setScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> transform.setRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> transform.setScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                transform.setRotate(90f)
+                transform.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_90 -> transform.setRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                transform.setRotate(90f)
+                transform.postScale(1f, -1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_270 -> transform.setRotate(270f)
+        }
+        val upright = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, transform, false)
         val stream = ByteArrayOutputStream()
-        require(bitmap.compress(Bitmap.CompressFormat.JPEG,88,stream))
+        require(upright.compress(Bitmap.CompressFormat.JPEG,88,stream))
         val bytes = stream.toByteArray()
         val id = bytes.digest()
         store.temp(id).writeBytes(bytes)
