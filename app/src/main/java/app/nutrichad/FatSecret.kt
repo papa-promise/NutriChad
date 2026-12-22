@@ -46,24 +46,46 @@ private fun measure(text:String?):Portion? {
     return Portion(number(match.groupValues[1]).takeIf { it>0 } ?: return null,id)
 }
 
-internal fun Product.withOptions(options:List<ServingOption>):Product {
-    val grams=unitRatio("г",base.unit) ?: last.links["г"]?.toBigDecimal() ?: return this
-    val links=last.links.toMutableMap()
-    val volumes=mutableMapOf<String,MutableSet<String>>()
-    for(group in options.groupBy { it.title.trim().lowercase() }.values) {
+private fun String.servingKey() = trim().lowercase()
+
+private fun List<ServingOption>.consistentOptions() = groupBy { it.title.servingKey() }.values
+    .mapNotNull { group ->
         val option=group.first()
-        val title=option.title.trim()
-        if(title.isEmpty() || title.length>100 || title.any(Char::isISOControl) || option.grams<=0) continue
-        if(group.any { it.grams!=option.grams }) {
-            links.keys.removeAll { it.equals("named:$title",true) }
-            continue
+        option.takeIf {
+            it.title.isNotBlank() && it.title.length<=100 && it.title.none(Char::isISOControl) &&
+                it.grams>0 && group.all { other -> other.grams==it.grams }
         }
-        val weight=option.grams.raw().toBigDecimal()*grams
+    }
+
+// An explicit gram weight for the *same* named or measured serving can anchor a
+// non-mass nutrition basis. An unrelated option is insufficient evidence.
+internal fun Product.withOptions(options:List<ServingOption>):Product {
+    val reliable=options.consistentOptions()
+    val links=last.links.toMutableMap()
+    val gramRatio=unitRatio("г",base.unit) ?: run {
+        val ratios=reliable.mapNotNull { option ->
+            val amount=measure(option.title)
+            val equivalent=if(amount!=null) {
+                unitRatio(amount.unit,base.unit)?.times(amount.amount.raw().toBigDecimal())
+            } else {
+                links.entries.singleOrNull { it.key.servingKey()=="named:"+option.title.servingKey() }?.value?.toBigDecimal()
+            } ?: return@mapNotNull null
+            equivalent.divide(option.grams.raw().toBigDecimal(),30,java.math.RoundingMode.HALF_UP)
+        }.distinct()
+        val ratio=ratios.singleOrNull() ?: return this
+        links["г"]=ratio.stripTrailingZeros().toPlainString()
+        ratio
+    }
+    val volumes=mutableMapOf<String,MutableSet<String>>()
+    for(option in reliable) {
+        val title=option.title.trim()
+        val weight=option.grams.raw().toBigDecimal()*gramRatio
         val size=measure(title)
         if(size==null) {
-            val key="named:$title"
-            if(key in links && links.getValue(key).toBigDecimal().compareTo(weight)!=0) links.remove(key)
-            else links[key]=weight.stripTrailingZeros().toPlainString()
+            val key=links.keys.firstOrNull { it.equals("named:$title",true) } ?: "named:$title"
+            val old=links[key]?.toBigDecimal()
+            if(old==null) links[key]=weight.stripTrailingZeros().toPlainString()
+            else if((old-weight).abs()>old.movePointLeft(18)) links.remove(key)
         } else if(unitRatio(size.unit,"мл")!=null && unitRatio(size.unit,base.unit)==null) {
             val perUnit=weight.divide(size.amount.raw().toBigDecimal(),30,java.math.RoundingMode.HALF_UP)
             volumes.getOrPut(size.unit) { mutableSetOf() }.add(perUnit.stripTrailingZeros().toPlainString())
@@ -123,7 +145,7 @@ internal class FatSecret(
             val weight=runCatching { number(row.getValue("gramWeight").jsonPrimitive.content) }.getOrNull() ?: return@mapNotNull null
             val name=row["description"]?.jsonPrimitive?.content ?: return@mapNotNull null
             if(weight>0 && name.isNotBlank() && name.length<=100) ServingOption(name.trim(),weight) else null
-        }.distinct()
+        }.consistentOptions()
         val food=foodRows(xml).withCode(query).first()
         check(food.remoteId==null || food.remoteId==id)
         return food.copy(product=food.product?.withOptions(options),options=options,detailed=true,image=xml["photoUrl"]?.jsonPrimitive?.content)

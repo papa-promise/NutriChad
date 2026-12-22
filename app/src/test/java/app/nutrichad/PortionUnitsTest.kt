@@ -2,6 +2,7 @@ package app.nutrichad
 
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.Locale
@@ -64,6 +65,49 @@ class PortionUnitsTest {
         assertEquals(160.0,grams.item(liquid).value(0)!!.toDouble(),0.0)
     }
 
+    @Test fun weightMustMatchTheDeclaredServing() {
+        fun parse(description:String)=foodRows(Json.parseToJsonElement(
+            """{"title":"Snack","defaultPortionDescription":"$description","energyPerPortion":160}"""
+        )).single().product!!.copy(id="snack")
+        val snack=parse("1 snack")
+        val options=listOf(ServingOption("1 snack",40*SCALE),ServingOption("one bag",120*SCALE))
+        val unrelated=snack.withOptions(options.drop(1))
+        assertNull(AmountDraft.open(unrelated,unrelated.last,true).switchTo("г"))
+        val linked=snack.withOptions(options)
+        val draft=AmountDraft.open(linked,linked.last,true)
+        assertEquals("40",draft.text)
+        assertEquals("г",draft.unit)
+        assertEquals("1",draft.select("named:1 snack").text)
+        val bag=draft.select("named:one bag").typed("1")
+        assertEquals("120",bag.select("г").text)
+        assertEquals(480.0,bag.item(linked).value(0)!!.toDouble(),0.0)
+        val conflict=snack.withOptions(options+ServingOption("1 Snack",50*SCALE))
+        assertNull(AmountDraft.open(conflict,conflict.last,true).switchTo("г"))
+        assertEquals("порц.",parse("1 fl oz").base.unit)
+        assertEquals("flOz",parse("1 US fl oz").base.unit)
+        assertEquals("impFlOz",parse("1 UK fl oz").base.unit)
+    }
+
+    @Test fun legacyLocalWeightAndAllStandardUnits() {
+        val p=food.copy(base=Portion(100*SCALE,"г"),last=Portion(2*SCALE,"шт",40*SCALE))
+        val d=AmountDraft.open(p,p.last,true)
+        assertEquals("80",d.text)
+        assertEquals("2",d.select("шт").text)
+        val next=d.typed("150")
+        assertEquals(listOf(240.0,1.5,10.5,37.5), (0..3).map { next.item(p).value(it)!!.toDouble() })
+        for(id in units) {
+            val base=when {
+                unitRatio(id,"г")!=null -> "г"
+                unitRatio(id,"мл")!=null -> "мл"
+                else -> continue
+            }
+            val initial=AmountDraft(base,base,"20")
+            val switched=requireNotNull(initial.switchTo(id))
+            assertEquals("20",switched.select(base).text)
+            assertEquals(20.0,switched.portion()!!.baseQuantity().toDouble(),0.0)
+        }
+    }
+
     @Test fun providerOptionsAndConflict() {
         val client=FatSecret(details={ _,_ ->
             """<recipe><title>Bar</title><gramsPerPortion>100</gramsPerPortion>
@@ -72,7 +116,7 @@ class PortionUnitsTest {
             <recipeportion><description>pack</description><gramWeight>80</gramWeight></recipeportion>
             <recipeportion><description>pack</description><gramWeight>90</gramWeight></recipeportion></recipe>"""
         }) { _,_,_ -> error("offline fixture") }
-        val p=client.detail(Json.parseToJsonElement("{}") as kotlinx.serialization.json.JsonObject,1,"bar",Locale.US)
+        val p=client.detail(buildJsonObject {},1,"bar",Locale.US)
             .product!!.copy(id="provider")
         val d=AmountDraft.open(p,p.last,true)
         assertEquals("100",d.text)
