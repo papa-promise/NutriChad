@@ -183,13 +183,13 @@ private fun thumbnail(url:String):android.graphics.Bitmap? {
             if(p.base.unit=="г" && detail.options.isNotEmpty()) {
                 Label(tr(R.string.servings),Role.energy)
                 detail.options.forEach { option ->
-                    val portion=Portion(option.grams,"г")
+                    val portion=Portion(option.grams,"г",links=p.last.links)
                     Action(option.title+" · "+ctx.localized(option.grams.raw())+" "+ctx.unitName("г")+
                         " · "+ctx.localized(listOf(Item(p,portion)).total(0))+" kcal",Modifier.fillMaxWidth(),tone=Role.energy) { choose(p,portion) }
                 }
             }
         }
-    },confirmButton={ BrandAction(tr(R.string.use_serving)) { choose(p,p.base) } },
+    },confirmButton={ BrandAction(tr(R.string.use_serving)) { choose(p,p.last) } },
         dismissButton={ TextButton(close) { Text(tr(R.string.close)) } })
 }
 

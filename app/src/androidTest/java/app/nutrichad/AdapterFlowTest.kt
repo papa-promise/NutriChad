@@ -27,6 +27,62 @@ class AdapterFlowTest {
         rule.waitForIdle()
     }
 
+    @Test fun switchUnitsOnPortionScreenAndReopenDiary() {
+        val ctx=rule.activity
+        val store=(ctx.application as NutriApp).store
+        val p=Product("conversion-fixture","Snack",Portion(SCALE,"порц."),
+            Nutrients(160*SCALE,SCALE,7*SCALE,25*SCALE),
+            last=Portion(40*SCALE,"г",number("0.025")))
+        var saved by mutableStateOf<Item?>(null)
+        var edited:Portion?=null
+        val day=store.diary.today()
+        show("Gruvbox") {
+            val selected=saved
+            if(selected==null) {
+                Editor(Item(p),p.id,store,null,{},{},"",{},Settings(),null) { item,changed,only ->
+                    check(!only && !changed)
+                    saved=item
+                }
+            } else {
+                val row=remember {
+                    val (batch,entries)=store.diary.confirm(store.diary.open(day).copy(items=listOf(selected)))
+                    batch to entries.single()
+                }
+                EditLine(row,Settings(),{},{ portion,_,_,_,_ -> edited=portion },{},{})
+            }
+        }
+        fun amount(id:String)=rule.onNodeWithText(ctx.getString(R.string.amount,ctx.unitName(id)))
+        fun switch(from:String,to:String) {
+            rule.onAllNodesWithText(ctx.unitName(from)+" ▾").onLast().performScrollTo().performClick()
+            rule.onNodeWithText(ctx.unitName(to)).performScrollTo().performClick()
+        }
+        fun checkTotal(kcal:String)=rule.onNodeWithText(ctx.localized(kcal)+" "+label(R.string.short_kcal),
+            substring=true).performScrollTo().assertIsDisplayed()
+        amount("г").assertTextContains("40")
+        switch("г","порц.")
+        amount("порц.").assertTextContains("1")
+        checkTotal("160.0")
+        amount("порц.").performScrollTo().performTextReplacement("2")
+        checkTotal("320.0")
+        switch("порц.","oz")
+        amount("oz").assertTextContains("2.821917")
+        checkTotal("320.0")
+        assertNull(saved)
+        rule.onNodeWithText(label(R.string.add_item)).performScrollTo().performClick()
+        rule.waitUntil(5000) { saved!=null }
+        amount("oz").assertTextContains("2.821917")
+        switch("oz","г")
+        amount("г").assertTextContains("80")
+        checkTotal("320.0")
+        assertNull(edited)
+        rule.onNodeWithText(label(R.string.save)).performScrollTo().performClick()
+        rule.runOnIdle {
+            assertEquals(80*SCALE,edited?.amount)
+            assertEquals("oz",saved?.portion?.unit)
+            assertEquals(p,saved?.snapshot)
+        }
+    }
+
     @Test fun remotePortionActionsGruvbox() = verifyPortionActions("Gruvbox")
     @Test fun remotePortionActionsAmoled() = verifyPortionActions("AMOLED")
 

@@ -302,7 +302,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     }
                     s.page == "calendar" -> Calendar(day,data.days,{ s = Session(it.toString()) },::back)
                     draft != null && s.page == "editor" -> Editor(s.edit,s.id,store,s.photo,
-                        { photoMenu=true },::back,s.seed,{s=s.copy(photo=null)},data.settings,draft.meal) { item,changed,only ->
+                        { photoMenu=true },::back,s.seed,{s=s.copy(photo=null)},data.settings,draft.meal,editing=s.index>=0) { item,changed,only ->
                         val list = draft.items.toMutableList()
                         if (s.index < 0) list.add(item) else list[s.index] = item
                         val current = (data.products + draft.changes).lastOrNull { it.id == s.id }

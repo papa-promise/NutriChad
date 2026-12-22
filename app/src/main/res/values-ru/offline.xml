@@ -120,5 +120,10 @@
         <item>миска</item>
         <item>горсть</item>
         <item>капля</item>
+        <item>fl oz Британии</item>
+        <item>ч. л. США</item>
+        <item>ст. л. США</item>
+        <item>ст. л. Австралии (20 мл)</item>
+        <item>британская чашка</item>
     </string-array>
 </resources>
