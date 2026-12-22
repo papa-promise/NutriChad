@@ -37,6 +37,13 @@ class CaffeineScreenTest {
             tap(R.string.add_item)
             rule.onNodeWithText(app.getString(R.string.done)).performClick()
             rule.waitUntil(5000) { entry()!=null }
+            val prefix=app.getString(R.string.caffeine_by,"30")+" "
+            rule.waitUntil(5000) {
+                rule.onAllNodesWithContentDescription(prefix,substring=true).fetchSemanticsNodes().isNotEmpty()
+            }
+            val header=rule.onNodeWithContentDescription(prefix,substring=true).fetchSemanticsNode()
+            val description=header.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].single()
+            check(description.substringAfter(prefix).substringBefore(". ").matches(Regex("[0-9]{2}:[0-9]{2}"))) { description }
             open()
             checkAuto(120)
             rule.onNodeWithText(labels[2]+" · 6").performScrollTo().assertIsDisplayed()

@@ -7,21 +7,20 @@ import org.junit.Assert.*
 
 class ThresholdTest {
     @Test fun clockRoundsAcrossMidnightAndTracksDeviceZone() {
-        val day = "2026-01-05"
         val forecast = Threshold(42.0, Instant.parse("2026-01-05T23:59:00.001Z"))
-        assertEquals("Tue, 00:00", forecast.clockLabel(day, ZoneOffset.UTC, Locale.US))
-        assertEquals("22:00", forecast.clockLabel(day, ZoneOffset.ofHours(-2), Locale.US))
-        assertNull(Threshold(20.0, null).clockLabel(day, ZoneOffset.UTC, Locale.US))
+        assertEquals("00:00", forecast.clockLabel(ZoneOffset.UTC, Locale.US))
+        assertEquals("22:00", forecast.clockLabel(ZoneOffset.ofHours(-2), Locale.US))
+        assertNull(Threshold(20.0, null).clockLabel(ZoneOffset.UTC, Locale.US))
     }
 
     @Test fun defaultThresholdAndEditedTarget() {
         val day = "2026-01-05"
-        val at = Instant.parse("2026-01-05T20:00:00Z").toEpochMilli()
+        val at = Instant.parse("2026-01-05T19:39:00Z").toEpochMilli()
         val log = listOf(DiaryDose(day, Dose(at, 60.0)))
         fun label(target: Double) = log.thresholdOn(day, at, 5.0, target)
-            ?.clockLabel(day, ZoneOffset.UTC, Locale.US)
-        assertEquals("Tue, 01:00", label(30.0))
-        assertEquals("Tue, 06:00", label(15.0))
+            ?.clockLabel(ZoneOffset.UTC, Locale.US)
+        assertEquals("00:39", label(30.0))
+        assertEquals("05:39", label(15.0))
         assertNull(label(60.0))
     }
 
