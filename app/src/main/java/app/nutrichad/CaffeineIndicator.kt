@@ -1,6 +1,8 @@
 package app.nutrichad
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -23,13 +25,20 @@ internal fun CaffeineIndicator(modifier:Modifier,rows:List<DiaryRow>,day:String,
     val store=(LocalContext.current.applicationContext as NutriApp).store
     val hours=settings.caffeineHours
     val target=settings.caffeineTarget
-    val reading by produceState<CaffeineReading?>(null,day,rows,hours,target) {
-        value=null
-        val history=withContext(Dispatchers.IO) { store.doses() }
-        while(isActive) {
-            val now=store.diary.clock.millis()
-            value=withContext(Dispatchers.Default) { history.caffeineReading(now,hours,target) }
-            delay(60000L-Math.floorMod(now,60000L))
+    val context=LocalContext.current
+    val locale=LocalConfiguration.current.locales[0]
+    val reading by key(day,rows,hours,target) {
+        produceState<Pair<Threshold,String?>?>(null,locale) {
+            val history=withContext(Dispatchers.IO) { store.diaryDoses() }
+            while(isActive) {
+                val now=store.diary.clock.millis()
+                value=withContext(Dispatchers.Default) {
+                    history.thresholdOn(day,now,hours,target)?.let {
+                        it to it.clockLabel(day,store.diary.zone(),locale)
+                    }
+                }
+                delay(60000L-Math.floorMod(now,60000L))
+            }
         }
     }
     val result=reading
@@ -37,17 +46,23 @@ internal fun CaffeineIndicator(modifier:Modifier,rows:List<DiaryRow>,day:String,
         Spacer(modifier)
         return
     }
-    val dose=stringResource(R.string.residual_mg,result.amount)
-    val description=stringResource(R.string.caffeine_countdown,dose,target.toBigDecimal().stripTrailingZeros().toPlainString(),result.countdown)+
-        " "+stringResource(R.string.model_hint)
+    val dose=stringResource(R.string.residual_mg,Math.round(result.first.remainingMg).toString())
+    val threshold=target.toBigDecimal().stripTrailingZeros().toPlainString()
+    val clock=result.second
+    val prefix=if(clock==null) "" else stringResource(R.string.caffeine_by,threshold)+" "
+    val status=clock ?: stringResource(R.string.below_goal)
+    val hint=stringResource(R.string.model_hint)
+    val description="$dose · $prefix$status. $hint"
     val ink=colors[Role.summaryText]
     // Measure only the new content. The enclosing Row allocates exactly the former spacer width.
-    Layout(modifier=modifier.clearAndSetSemantics { contentDescription=description },content={
+    Layout(modifier=modifier.clickable {
+        android.widget.Toast.makeText(context,hint,android.widget.Toast.LENGTH_LONG).show()
+    }.clearAndSetSemantics { contentDescription=description },content={
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             Icon(painterResource(R.drawable.caffeine_cup),null,Modifier.size(14.dp),tint=ink)
             Text(buildAnnotatedString {
-                append(dose+" · ")
-                withStyle(SpanStyle(fontWeight=FontWeight.Bold)) { append(result.countdown) }
+                append(dose+" · "+prefix)
+                withStyle(SpanStyle(fontWeight=FontWeight.Bold)) { append(status) }
             },color=ink,fontSize=12.sp,lineHeight=15.sp,maxLines=1,softWrap=false)
         }
     }) { children,limits ->

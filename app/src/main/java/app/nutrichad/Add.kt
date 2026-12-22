@@ -352,8 +352,12 @@ import com.journeyapps.barcodescanner.ScanOptions
             }
         }
         if(p?.saved==false) {
-            BrandAction(tr(R.string.add_item)) { finish(false) }
-            BrandAction(tr(R.string.save_locally)) { finish(true) }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                val button=Modifier.weight(1f).fillMaxHeight()
+                Action(tr(R.string.add_item),button,true) { finish(false) }
+                Action(tr(R.string.save_locally),button) { finish(true) }
+            }
         } else {
             Action(tr(R.string.add_item),Modifier.fillMaxWidth(),true) { finish(false) }
             Action(tr(R.string.save_card),Modifier.fillMaxWidth()) { finish(true) }

@@ -17,14 +17,39 @@ import org.junit.Assert.*
 class AdapterFlowTest {
     @get:Rule val rule=createAndroidComposeRule<MainActivity>()
     private fun label(id:Int)=rule.activity.getString(id)
-    private fun show(content:@Composable ()->Unit) {
+    private fun show(theme:String="AMOLED",content:@Composable ()->Unit) {
         val ctx=rule.activity
         fun read(name:String)=ctx.assets.open("$name.json").bufferedReader().use { it.readText() }
-        val palette=Themes(read("AMOLED"),read("Gruvbox")).resolve(read("AMOLED"))
+        val palette=Themes(read("AMOLED"),read("Gruvbox")).resolve(read(theme))
         rule.runOnUiThread {
             ctx.setContent { CompositionLocalProvider(LocalPalette provides palette) { Column { content() } } }
         }
         rule.waitForIdle()
+    }
+
+    @Test fun remotePortionActionsGruvbox() = verifyPortionActions("Gruvbox")
+    @Test fun remotePortionActionsAmoled() = verifyPortionActions("AMOLED")
+
+    private fun verifyPortionActions(theme:String) {
+        val store=(rule.activity.application as NutriApp).store
+        val p=Product("portion-test","Test drink",Portion(100*SCALE,"г"),
+            Nutrients(SCALE,null,null,null),saved=false)
+        val events=mutableListOf<Pair<Boolean,Boolean>>()
+        show(theme) {
+            Editor(Item(p),p.id,store,null,{},{},"",{},Settings(),null) { item,_,only ->
+                events.add(item.snapshot.saved to only)
+            }
+        }
+        val add=rule.onNodeWithText(label(R.string.add_item)).performScrollTo()
+        val save=rule.onNodeWithText(label(R.string.save_locally)).performScrollTo()
+        val left=add.fetchSemanticsNode().boundsInRoot
+        val right=save.fetchSemanticsNode().boundsInRoot
+        assertTrue(left.right < right.left)
+        assertEquals(left.top,right.top,1f)
+        assertEquals(left.bottom,right.bottom,1f)
+        add.performClick()
+        save.performClick()
+        rule.runOnIdle { assertEquals(listOf(false to false,true to true),events) }
     }
 
     @Test fun remoteCardSeparatesSaveAndLog() {
