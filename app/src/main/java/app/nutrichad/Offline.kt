@@ -1,6 +1,5 @@
 package app.nutrichad
 
-import java.math.BigDecimal
 import java.math.RoundingMode.HALF_UP
 import java.time.*
 import kotlinx.serialization.json.*
@@ -15,20 +14,6 @@ fun DiaryRow.group(s: Settings): Int = when (s.grouping) {
 fun parseMinute(value: String): Int? = runCatching { LocalTime.parse(value).toSecondOfDay()/60 }.getOrNull()
 fun minuteText(minutes: Int) = LocalTime.ofSecondOfDay(minutes*60L).toString()
 
-private val mass = mapOf("г" to "1","kg" to "1000","mg" to "0.001","oz" to "28.349523125","lb" to "453.59237")
-private val volume = mapOf("мл" to "1","l" to "1000","cl" to "10","dl" to "100",
-    "tsp" to "5",units[5] to "15","cup" to "250","glass" to "200","usCup" to "236.5882365","flOz" to "29.5735295625")
-fun factor(from: String,to: String,density: String = ""): Long? = runCatching {
-    if (from == to) SCALE else {
-        fun size(u: String) = (mass[u] ?: volume.getValue(u)).toBigDecimal()
-        var ratio = size(from).divide(size(to),18,HALF_UP)
-        if ((from in mass) != (to in mass)) {
-            val d = number(density).raw().toBigDecimal()
-            ratio = if (from in mass) ratio.divide(d,18,HALF_UP) else ratio*d
-        }
-        ratio.movePointRight(6).setScale(0,HALF_UP).longValueExact().also { require(it > 0) }
-    }
-}.getOrNull()
 fun Nutrients.scaled(old: Long,new: Long): Nutrients {
     require(old > 0 && new > 0)
     fun scale(v: Long) = (v.toBigDecimal()*new.toBigDecimal()).divide(old.toBigDecimal(),0,HALF_UP)

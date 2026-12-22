@@ -180,16 +180,17 @@ private fun thumbnail(url:String):android.graphics.Bitmap? {
                 if(v!=null) Label(name+" · "+ctx.localized(v.raw()),macroRoles.getOrElse(i) { Role.text })
             }
             Comparison(p)
-            if(p.base.unit=="г" && detail.options.isNotEmpty()) {
+            val grams=AmountDraft.open(p,p.last,false).switchTo("г")
+            if(grams!=null && detail.options.isNotEmpty()) {
                 Label(tr(R.string.servings),Role.energy)
                 detail.options.forEach { option ->
-                    val portion=Portion(option.grams,"г")
+                    val portion=grams.typed(option.grams.raw()).portion() ?: return@forEach
                     Action(option.title+" · "+ctx.localized(option.grams.raw())+" "+ctx.unitName("г")+
                         " · "+ctx.localized(listOf(Item(p,portion)).total(0))+" kcal",Modifier.fillMaxWidth(),tone=Role.energy) { choose(p,portion) }
                 }
             }
         }
-    },confirmButton={ BrandAction(tr(R.string.use_serving)) { choose(p,p.base) } },
+    },confirmButton={ BrandAction(tr(R.string.use_serving)) { choose(p,p.last) } },
         dismissButton={ TextButton(close) { Text(tr(R.string.close)) } })
 }
 

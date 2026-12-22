@@ -164,21 +164,21 @@ fun Context.meals(s: Settings): List<String> {
     var manual by rememberSaveable { mutableStateOf(item.caffeineMg!=null) }
     var dose by rememberSaveable { mutableStateOf(item.caffeineMg?.raw().orEmpty()) }
     val caffeine=runCatching { number(dose) }.getOrNull()?.takeIf { it in 0 until SCALE*100000000 }
-    var amount by rememberSaveable { mutableStateOf(original.amount.raw()) }
-    var unit by rememberSaveable { mutableStateOf(original.unit) }
-    var ratio by rememberSaveable { mutableStateOf("") }
+    var draft by rememberAmount { AmountDraft.open(item.snapshot,original,false) }
+    val current=draft.resolved()
+    val amount=current ?: draft
     var time by rememberSaveable { mutableStateOf(row.time().toLocalTime().toString().take(5)) }
     var group by rememberSaveable { mutableIntStateOf(item.meal ?: 4) }
     var ask by remember { mutableStateOf(false) }
     val minute=parseMinute(time)
-    val f=if (unit==original.unit) original.factor else factor(unit,item.snapshot.base.unit)
-        ?: runCatching { number(ratio) }.getOrNull()
-    val next=runCatching { Portion(number(amount),unit,requireNotNull(f)).also { item.copy(portion=it).validate() } }.getOrNull()
+    val next=runCatching {
+        requireNotNull(amount.portion()).also { item.copy(portion=it).validate() }
+    }.getOrNull()
     Panel(tr(R.string.edit_line),back) {
         Label(item.snapshot.name.ifBlank { tr(R.string.unknown) },Role.headerText,18,true)
         PhotoView(item.snapshot.photoId,LocalContext.current.let { (it.applicationContext as NutriApp).store })
         AdaptiveCells(2, 434.dp) { column, modifier ->
-            if (column == 0) Field(tr(R.string.amount,ctx.unitName(unit)),amount,modifier,true) { amount=it }
+            if (column == 0) Field(tr(R.string.amount,ctx.unitName(amount.unit)),amount.text,modifier,true) { draft=amount.typed(it) }
             else Field(tr(R.string.time_local),time,modifier) { time=it }
         }
         Action(date,Modifier.fillMaxWidth()) {
@@ -186,7 +186,7 @@ fun Context.meals(s: Settings): List<String> {
             android.app.DatePickerDialog(ctx,{ _,y,m,d -> date=LocalDate.of(y,m+1,d).toString() },
                 now.year,now.monthValue-1,now.dayOfMonth).show()
         }
-        UnitChooser(unit) { unit=it; ratio="" }
+        UnitChooser(amount.unit,amount.choices()) { draft=draft.select(it) }
         Action(tr(R.string.extras)+(if(expanded) " ▴" else " ▾")) { expanded=!expanded }
         if(expanded) {
             val portion=next?.let { item.copy(portion=it,caffeineMg=null) }
@@ -211,10 +211,7 @@ fun Context.meals(s: Settings): List<String> {
                 }
             }
         }
-        if (unit!=original.unit && factor(unit,item.snapshot.base.unit)==null) {
-            Field(tr(R.string.equivalent)+" · "+ctx.unitName(item.snapshot.base.unit),ratio,Modifier.fillMaxWidth(),true) { ratio=it }
-            Action(tr(R.string.manual_ratio)) { ratio="1" }
-        }
+        MissingEquivalent(draft) { draft=it }
         Chips(ctx.meals(s)+tr(R.string.free),group) { group=it }
         if (next!=null && minute!=null && (!manual || caffeine!=null)) {
             NutrientLine(item.copy(portion=next))
@@ -226,13 +223,13 @@ fun Context.meals(s: Settings): List<String> {
     if (ask) Confirm(tr(R.string.remove_line),item.snapshot.name,tr(R.string.delete),{ask=false},delete)
 }
 
-@Composable fun UnitChooser(unit: String,change: (String) -> Unit) {
+@Composable fun UnitChooser(unit: String,choices:List<String> = units,change: (String) -> Unit) {
     val ctx=LocalContext.current
     var expanded by remember { mutableStateOf(false) }
     Box {
         Action(ctx.unitName(unit)+" ▾") { expanded=true }
         DropdownMenu(expanded,{expanded=false},Modifier.heightIn(max=300.dp)) {
-            units.forEach { u -> DropdownMenuItem(text={ Text(ctx.unitName(u)) },onClick={ change(u); expanded=false }) }
+            choices.forEach { u -> DropdownMenuItem(text={ Text(ctx.unitName(u)) },onClick={ change(u); expanded=false }) }
         }
     }
 }

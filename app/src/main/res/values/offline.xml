@@ -120,5 +120,10 @@
         <item>bowl</item>
         <item>handful</item>
         <item>drop</item>
+        <item>UK fl oz</item>
+        <item>US tsp</item>
+        <item>US tbsp</item>
+        <item>AU tbsp (20 ml)</item>
+        <item>UK cup</item>
     </string-array>
 </resources>

@@ -30,15 +30,72 @@ fun Product.comparison():String? {
     return (0..3).joinToString(" / ") { listOf(sample).total(it) }
 }
 
-private fun servingBase(grams: Long?, description: String?): Portion {
-    if (grams != null && grams > 0) return Portion(grams,"г")
-    val match = Regex("""(\d{1,8}(?:[.,]\d{1,6})?)\s*(г|гр|g|мл|ml)\.?""")
-        .matchEntire(description.orEmpty().trim().lowercase())
-    if (match != null) {
-        val quantity = number(match.groupValues[1])
-        if (quantity > 0) return Portion(quantity,if (match.groupValues[2] in listOf("ml","мл")) "мл" else "г")
+// Free-form labels remain product-specific. Only qualified measures carry a standard size.
+private val measureAliases=mapOf(
+    "г" to "г","гр" to "г","g" to "г","gram" to "г","grams" to "г",
+    "kg" to "kg","кг" to "kg","mg" to "mg","мг" to "mg",
+    "oz" to "oz","ounce" to "oz","ounces" to "oz","lb" to "lb","lbs" to "lb",
+    "ml" to "мл","мл" to "мл","l" to "l","л" to "l","cl" to "cl","dl" to "dl",
+    "сл" to "cl","дл" to "dl","us fl oz" to "flOz","fl oz us" to "flOz",
+    "uk fl oz" to "impFlOz","imperial fl oz" to "impFlOz","us cup" to "usCup",
+    "uk cup" to "impCup","metric cup" to "cup","us tsp" to "usTsp","us tbsp" to "usTbsp",
+    "metric tsp" to "tsp","metric tbsp" to units[5],"au tbsp" to "auTbsp")
+private fun measure(text:String?):Portion? {
+    val match=Regex("""(\d{1,8}(?:[.,]\d{1,6})?)\s*(.+)""").matchEntire(text?.trim() ?: return null) ?: return null
+    val id=measureAliases[match.groupValues[2].lowercase().removeSuffix(".")] ?: return null
+    return Portion(number(match.groupValues[1]).takeIf { it>0 } ?: return null,id)
+}
+
+private fun String.servingKey() = trim().lowercase()
+
+private fun List<ServingOption>.consistentOptions() = groupBy { it.title.servingKey() }.values
+    .mapNotNull { group ->
+        val option=group.first()
+        option.takeIf {
+            it.title.isNotBlank() && it.title.length<=100 && it.title.none(Char::isISOControl) &&
+                it.grams>0 && group.all { other -> other.grams==it.grams }
+        }
     }
-    return Portion(SCALE,"порц.")
+
+// An explicit gram weight for the *same* named or measured serving can anchor a
+// non-mass nutrition basis. An unrelated option is insufficient evidence.
+internal fun Product.withOptions(options:List<ServingOption>):Product {
+    val reliable=options.consistentOptions()
+    val links=last.links.toMutableMap()
+    val gramRatio=unitRatio("г",base.unit) ?: run {
+        val ratios=reliable.mapNotNull { option ->
+            val amount=measure(option.title)
+            val equivalent=if(amount!=null) {
+                unitRatio(amount.unit,base.unit)?.times(amount.amount.raw().toBigDecimal())
+            } else {
+                links.entries.singleOrNull { it.key.servingKey()=="named:"+option.title.servingKey() }?.value?.toBigDecimal()
+            } ?: return@mapNotNull null
+            equivalent.divide(option.grams.raw().toBigDecimal(),30,java.math.RoundingMode.HALF_UP)
+        }.distinct()
+        val ratio=ratios.singleOrNull() ?: return this
+        links["г"]=ratio.stripTrailingZeros().toPlainString()
+        ratio
+    }
+    val volumes=mutableMapOf<String,MutableSet<String>>()
+    for(option in reliable) {
+        val title=option.title.trim()
+        val weight=option.grams.raw().toBigDecimal()*gramRatio
+        val size=measure(title)
+        if(size==null) {
+            val key=links.keys.firstOrNull { it.equals("named:$title",true) } ?: "named:$title"
+            val old=links[key]?.toBigDecimal()
+            if(old==null) links[key]=weight.stripTrailingZeros().toPlainString()
+            else if((old-weight).abs()>old.movePointLeft(18)) links.remove(key)
+        } else if(unitRatio(size.unit,"мл")!=null && unitRatio(size.unit,base.unit)==null) {
+            val perUnit=weight.divide(size.amount.raw().toBigDecimal(),30,java.math.RoundingMode.HALF_UP)
+            volumes.getOrPut(size.unit) { mutableSetOf() }.add(perUnit.stripTrailingZeros().toPlainString())
+        }
+    }
+    for((unit,values) in volumes) {
+        links[unit]?.let { values.add(it) }
+        if(values.size==1) links[unit]=values.single() else links.remove(unit)
+    }
+    return copy(last=last.copy(links=links.entries.take(220).associate { it.toPair() }))
 }
 
 internal class FatSecret(
@@ -87,11 +144,11 @@ internal class FatSecret(
             val row=it.jsonObject
             val weight=runCatching { number(row.getValue("gramWeight").jsonPrimitive.content) }.getOrNull() ?: return@mapNotNull null
             val name=row["description"]?.jsonPrimitive?.content ?: return@mapNotNull null
-            if(weight>0) ServingOption(name.take(100),weight) else null
-        }.distinct()
+            if(weight>0 && name.isNotBlank() && name.length<=100) ServingOption(name.trim(),weight) else null
+        }.consistentOptions()
         val food=foodRows(xml).withCode(query).first()
         check(food.remoteId==null || food.remoteId==id)
-        return food.copy(options=options,detailed=true,image=xml["photoUrl"]?.jsonPrimitive?.content)
+        return food.copy(product=food.product?.withOptions(options),options=options,detailed=true,image=xml["photoUrl"]?.jsonPrimitive?.content)
     }
     fun search(session: JsonObject,query: String,locale: Locale,page:Int=0): List<FoodHit> {
         val text=query.trim()
@@ -144,7 +201,8 @@ internal fun foodRows(node: JsonElement,depth: Int = 0): List<FoodHit> {
             java.math.BigDecimal.valueOf(it,6).setScale(1,java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
         }
         val grams = display("gramsperportion")?.takeUnless { it == "0" }
-        val portion = metadata["ssize"] ?: grams?.let { "$it g" } ?: field("defaultportiondescription","servingdescription","portion")
+        val declared=field("defaultportiondescription","servingdescription","portion") ?: metadata["ssize"]
+        val portion = declared ?: grams?.let { "$it g" }
         val details = listOfNotNull(name,field("brandname","brand") ?: metadata["mname"],
             field("fooddescription","description"),portion,
             display("energyperportion","calories","kcal")?.let { "$it kcal" },
@@ -158,10 +216,20 @@ internal fun foodRows(node: JsonElement,depth: Int = 0): List<FoodHit> {
             .mapNotNull { (index,key) -> value(key+"perportion")?.let { index to it } }.toMap()
         val nutrients = Nutrients(value("energyperportion","calories","kcal"),value("proteinperportion","protein"),
             value("fatperportion","fat"),value("carbohydrateperportion","carbohydrate","carbs"),extras)
-        val base = servingBase(value("gramsperportion"),portion)
+        val weight=value("gramsperportion")?.takeIf { it>0 }
+        val basis=measure(declared)
+        val base=weight?.let { Portion(it,"г") } ?: basis ?: Portion(SCALE,"порц.")
+        val links=mutableMapOf<String,String>()
+        if(weight!=null && basis!=null && unitRatio(basis.unit,"мл")!=null) {
+            links[basis.unit]=weight.toBigDecimal().divide(basis.amount.toBigDecimal(),30,
+                java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+        }
+        if(declared!=null && basis==null && declared.length<=100 && declared.none(Char::isISOControl)) {
+            links["named:$declared"]=base.amount.raw()
+        }
         val title = listOfNotNull(name,field("brandname","brand") ?: metadata["mname"],
             portion.takeIf { base.unit == "порц." }).joinToString(" · ").take(180)
-        val product = if (nutrients.values().all { it == null }) null else Product("",title,base,nutrients)
+        val product = if (nutrients.values().all { it == null }) null else Product("",title,base,nutrients,last=base.copy(links=links))
         return listOf(FoodHit(details.joinToString(" · ").take(500),product,field("id","foodid","recipeid")?.toLongOrNull()))
     }
     for (key in listOf("foods","food","results","items","recipes","recipe","data","result","searchresults")) {

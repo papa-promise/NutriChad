@@ -225,7 +225,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 }
 
 @Composable fun Editor(original: Item?, id: String, store: Store, photo: String?, pick: () -> Unit,
-                       back: () -> Unit, seed: String, remove: () -> Unit, settings: Settings, defaultMeal: Int?,
+                       back: () -> Unit, seed: String, remove: () -> Unit, settings: Settings, defaultMeal: Int?, editing:Boolean=false,
                        save: (Item,Boolean,Boolean) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val p = original?.snapshot
@@ -235,22 +235,25 @@ import com.journeyapps.barcodescanner.ScanOptions
     var name by rememberSaveable { mutableStateOf(p?.name ?: seed.takeUnless { it.all(Char::isDigit) }.orEmpty()) }
     var unit by rememberSaveable { mutableStateOf(p?.base?.unit ?: "г") }
     var base by rememberSaveable { mutableStateOf(p?.base?.amount?.raw() ?: "100") }
-    var amount by rememberSaveable { mutableStateOf(original?.portion?.amount?.raw() ?: "100") }
+
     var fields by rememberSaveable {
         mutableStateOf(List(4) { p?.nutrients?.values()?.get(it)?.raw().orEmpty() })
     }
     var codes by rememberSaveable { mutableStateOf(p?.codes?.joinToString(", ") ?: seed.takeIf { it.all(Char::isDigit) }.orEmpty()) }
     var pinned by rememberSaveable { mutableStateOf(p?.pinned ?: false) }
     var group by rememberSaveable { mutableIntStateOf(original?.meal ?: defaultMeal ?: 4) }
-    var serving by rememberSaveable { mutableStateOf(original?.portion?.unit ?: unit) }
+    var draft by rememberAmount {
+        if(original==null) AmountDraft(unit,unit,"100")
+        else AmountDraft.open(original.snapshot,original.portion,!editing)
+    }
+    val current=draft.resolved()
+    val amount=current ?: draft
     var density by rememberSaveable { mutableStateOf("") }
-    var equivalent by rememberSaveable { mutableStateOf(if (original!=null && serving!=unit) original.portion.factor.raw() else "") }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var extras by rememberSaveable { mutableStateOf(List(15) { p?.nutrients?.extras?.get(it+4)?.raw().orEmpty() }) }
     var previousBase by rememberSaveable { mutableStateOf(base) }
     var previousUnit by rememberSaveable { mutableStateOf(unit) }
     val extraLabels=ctx.resources.getStringArray(R.array.extra_names)
-    val scale=factor(serving,unit,density) ?: runCatching { number(equivalent) }.getOrNull()
     val barcodeList=codes.split(",").map { it.trim() }.filter { it.isNotBlank() }.distinct()
     var error by rememberSaveable { mutableStateOf(false) }
     val n = runCatching {
@@ -275,27 +278,28 @@ import com.journeyapps.barcodescanner.ScanOptions
         }
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             Field(tr(R.string.base,ctx.unitName(unit)),base,Modifier.weight(1f),true) { base=it }
-            UnitChooser(unit) { if (serving==unit) serving=it; unit=it; equivalent="" }
+            UnitChooser(unit) { selected ->
+                if(selected!=unit) {
+                    unit=selected
+                    draft=AmountDraft(unit,unit,amount.text)
+                    density=""
+                }
+            }
         }
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            Field(tr(R.string.amount,ctx.unitName(serving)),amount,Modifier.weight(1f),true) { amount=it }
-            UnitChooser(serving) { serving=it; equivalent="" }
+            Field(tr(R.string.amount,ctx.unitName(amount.unit)),amount.text,Modifier.weight(1f),true) {
+                draft=amount.typed(it)
+            }
+            UnitChooser(amount.unit,amount.choices()) { draft=draft.select(it) }
         }
         recent?.takeIf { it!=p?.last && unit==p?.base?.unit }?.let { last ->
             Action(tr(R.string.recent_portion,ctx.localized(last.amount.raw()),ctx.unitName(last.unit)),tone=Role.active) {
-                amount=last.amount.raw()
-                serving=last.unit
-                equivalent=last.factor.raw()
-                density=""
+                draft=AmountDraft.open(requireNotNull(p),last,false)
             }
         }
-        if (factor(serving,unit)==null || factor(unit,previousUnit)==null) {
-            if (factor(serving,unit,"1")!=null || factor(unit,previousUnit,"1")!=null)
-                Field(tr(R.string.density),density,Modifier.fillMaxWidth(),true) { density=it; equivalent="" }
-            if (factor(serving,unit)==null) {
-                Field(tr(R.string.equivalent)+" · "+ctx.unitName(unit),equivalent,Modifier.fillMaxWidth(),true) { equivalent=it; density="" }
-                Action(tr(R.string.manual_ratio)) { density=""; equivalent="1" }
-            }
+        MissingEquivalent(draft) { draft=it }
+        if (factor(unit,previousUnit)==null && factor(unit,previousUnit,"1")!=null) {
+            Field(tr(R.string.density),density,Modifier.fillMaxWidth(),true) { density=it }
         }
         if (base!=previousBase || unit!=previousUnit) {
             val recalculated=runCatching {
@@ -336,7 +340,7 @@ import com.journeyapps.barcodescanner.ScanOptions
         }
         if (settings.grouping==2) Chips(ctx.meals(settings)+tr(R.string.free),group) { group=it }
         val item=runCatching {
-            val portion=Portion(number(amount),serving,requireNotNull(scale))
+            val portion=requireNotNull(amount.portion())
             val product=Product(id,name.trim(),Portion(number(base),unit),requireNotNull(n),photo,
                 p?.revision ?: 1,if(p!=null && p.base.unit==unit) p.last else portion,barcodeList,pinned,
                 saved=p?.saved ?: true,providerKey=p?.providerKey)

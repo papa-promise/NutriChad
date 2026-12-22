@@ -21,10 +21,113 @@ class AdapterFlowTest {
         val ctx=rule.activity
         fun read(name:String)=ctx.assets.open("$name.json").bufferedReader().use { it.readText() }
         val palette=Themes(read("AMOLED"),read("Gruvbox")).resolve(read(theme))
-        rule.runOnUiThread {
+        rule.runOnIdle {
             ctx.setContent { CompositionLocalProvider(LocalPalette provides palette) { Column { content() } } }
         }
         rule.waitForIdle()
+    }
+
+    @Test fun switchUnitsOnPortionScreenAndReopenDiary() {
+        val ctx=rule.activity
+        val store=(ctx.application as NutriApp).store
+        val p=Product("conversion-fixture","Snack",Portion(SCALE,"порц."),
+            Nutrients(160*SCALE,SCALE,7*SCALE,25*SCALE),
+            last=Portion(40*SCALE,"г",number("0.025")))
+        var saved by mutableStateOf<Item?>(null)
+        var edited:Portion?=null
+        val day=store.diary.today()
+        show("Gruvbox") {
+            val selected=saved
+            if(selected==null) {
+                Editor(Item(p),p.id,store,null,{},{},"",{},Settings(),null) { item,changed,only ->
+                    check(!only && !changed)
+                    saved=item
+                }
+            } else {
+                val row=remember {
+                    val (batch,entries)=store.diary.confirm(store.diary.open(day).copy(items=listOf(selected)))
+                    batch to entries.single()
+                }
+                EditLine(row,Settings(),{},{ portion,_,_,_,_ -> edited=portion },{},{})
+            }
+        }
+        fun amount(id:String)=rule.onNodeWithText(ctx.getString(R.string.amount,ctx.unitName(id)))
+        fun switch(from:String,to:String) {
+            rule.onAllNodesWithText(ctx.unitName(from)+" ▾").onLast().performScrollTo().performClick()
+            rule.onNodeWithText(ctx.unitName(to)).performScrollTo().performClick()
+        }
+        fun checkTotal(kcal:String)=rule.onNodeWithText(ctx.localized(kcal)+" "+label(R.string.short_kcal),
+            substring=true).performScrollTo().assertIsDisplayed()
+        amount("г").assertTextContains("40")
+        switch("г","порц.")
+        amount("порц.").assertTextContains("1")
+        checkTotal("160.0")
+        amount("порц.").performScrollTo().performTextReplacement("2")
+        checkTotal("320.0")
+        switch("порц.","oz")
+        amount("oz").assertTextContains("2.821917")
+        checkTotal("320.0")
+        assertNull(saved)
+        rule.onNodeWithText(label(R.string.add_item)).performScrollTo().performClick()
+        rule.waitUntil(5000) { saved!=null }
+        amount("oz").assertTextContains("2.821917")
+        switch("oz","г")
+        amount("г").assertTextContains("80")
+        checkTotal("320.0")
+        assertNull(edited)
+        rule.onNodeWithText(label(R.string.save)).performScrollTo().performClick()
+        rule.runOnIdle {
+            assertEquals(80*SCALE,edited?.amount)
+            assertEquals("oz",saved?.portion?.unit)
+            assertEquals(p,saved?.snapshot)
+        }
+    }
+
+    @Test fun providerServingToEditorKeepsNutritionAndRejectsUnknownVolume() {
+        val ctx=rule.activity
+        val store=(ctx.application as NutriApp).store
+        val api=object:FoodLookup {
+            override fun connected(name:String)=true
+            override fun search(query:String,page:Int)=emptyList<FoodHit>()
+            override fun detail(query:String,id:Long):FoodHit=error("fixture already has details")
+        }
+        val options=listOf(ServingOption("small bar",40*SCALE))
+        val product=Product("provider-fixture","Test bar",Portion(100*SCALE,"г"),
+            Nutrients(400*SCALE,10*SCALE,null,null)).withOptions(options)
+        var chosen by mutableStateOf<Item?>(null)
+        var saved:Item?=null
+        show {
+            val selected=chosen
+            if(selected==null) {
+                FoodDetail(api,"bar",FoodHit("Test bar",product,42L,options,detailed=true),{}) { food,portion ->
+                    chosen=Item(food,portion)
+                }
+            } else {
+                Editor(selected,product.id,store,null,{},{ },"",{},Settings(),null) { item,_,only ->
+                    check(!only)
+                    saved=item
+                }
+            }
+        }
+        rule.onNodeWithText("small bar ·",substring=true).performScrollTo().performClick()
+        fun amount(id:String)=rule.onNodeWithText(ctx.getString(R.string.amount,ctx.unitName(id)))
+        amount("г").assertTextContains("40")
+        rule.onAllNodesWithText(ctx.unitName("г")+" ▾").onLast().performScrollTo().performClick()
+        rule.onNodeWithText("small bar").performClick()
+        amount("named:small bar").assertTextContains("1").performTextReplacement("2")
+        rule.onNodeWithText("small bar ▾").performScrollTo().performClick()
+        rule.onNodeWithText(ctx.unitName("мл")).performScrollTo().performClick()
+        amount("named:small bar").assertTextContains("2")
+        rule.onNodeWithText(ctx.localized("320.0")+" "+label(R.string.short_kcal),
+            substring=true).performScrollTo().assertIsDisplayed()
+        assertNull(saved)
+        rule.onNodeWithText(label(R.string.add_item)).performScrollTo().performClick()
+        rule.runOnIdle {
+            assertEquals("named:small bar",saved?.portion?.unit)
+            assertEquals(320.0,saved!!.value(0)!!.toDouble(),0.0)
+            assertFalse(saved!!.snapshot.saved)
+            assertEquals(100*SCALE,saved!!.snapshot.last.amount)
+        }
     }
 
     @Test fun remotePortionActionsGruvbox() = verifyPortionActions("Gruvbox")

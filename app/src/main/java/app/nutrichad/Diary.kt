@@ -36,8 +36,11 @@ fun String.key() = Normalizer.normalize(lowercase(), Normalizer.Form.NFD)
     }
 }
 val units = listOf("г","мл","шт","порц.","уп.","ст. л. (15 мл)","kg","mg","oz","lb","l","cl","dl",
-    "tsp","cup","glass","usCup","flOz","slice","scoop","bottle","can","bar","bowl","handful","drop")
-@Serializable data class Portion(val amount: Long, val unit: String, val factor: Long = SCALE)
+    "tsp","cup","glass","usCup","flOz","slice","scoop","bottle","can","bar","bowl","handful","drop",
+    "impFlOz","usTsp","usTbsp","auTbsp","impCup")
+@Serializable data class Portion(val amount: Long, val unit: String, val factor: Long = SCALE,
+    // Optional fields keep older v1 portions readable. Links are base units per one selected unit.
+    val links: Map<String,String> = emptyMap(), val inBase: String? = null)
 @Serializable data class Product(val id: String, val name: String, val base: Portion,
     val nutrients: Nutrients, val photoId: String? = null, val revision: Long = 1,
     val last: Portion = base, val codes: List<String> = emptyList(),
@@ -51,8 +54,8 @@ val units = listOf("г","мл","шт","порц.","уп.","ст. л. (15 мл)",
         val n = snapshot.nutrients
         val base = snapshot.exact[index]?.toBigDecimal()?.movePointRight(6)
             ?: (if (index < 4) n.values()[index] else n.extras[index])?.toBigDecimal() ?: return null
-        return base.multiply(portion.amount.toBigDecimal()).multiply(portion.factor.toBigDecimal())
-            .divide(snapshot.base.amount.toBigDecimal(), 24, HALF_UP).movePointLeft(12)
+        return base.multiply(portion.baseQuantity())
+            .divide(snapshot.base.amount.toBigDecimal(), 24, HALF_UP)
     }
     fun validate() {
         require(caffeineMg==null || caffeineMg in 0 until SCALE*100000000)
@@ -68,7 +71,8 @@ val units = listOf("г","мл","шт","порц.","уп.","ст. л. (15 мл)",
         require(p.nutrients.values().filterNotNull().all { it in 0 until SCALE*100000000 })
         require(p.base.factor == SCALE)
         listOf(p.base, p.last, portion).forEach {
-            require(it.unit in units && it.amount in 1 until SCALE*100000000 && it.factor in 1 until SCALE*100000000)
+            it.checkLinks()
+            require(it.amount in 1 until SCALE*100000000 && it.factor in 1 until SCALE*100000000)
         }
     }
 }
