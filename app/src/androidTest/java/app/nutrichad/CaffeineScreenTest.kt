@@ -32,8 +32,15 @@ class CaffeineScreenTest {
             field(app.getString(R.string.kcal),"10")
             field(amount,"150")
             expand()
-            field(labels[2],"4")
-            field(labels[14],"80")
+            field(labels[1],"1")
+            field(labels[2],"0")
+            field(labels[14],"32")
+            fun total(index:Int,value:String)=rule.onNodeWithText(labels[index]+" · "+app.localized(value))
+                .performScrollTo().assertIsDisplayed()
+            total(1,"1.5")
+            total(2,"0")
+            total(14,"48")
+            rule.onNodeWithText(labels[0]+" · ",substring=true).assertDoesNotExist()
             tap(R.string.add_item)
             rule.onNodeWithText(app.getString(R.string.done)).performClick()
             rule.waitUntil(5000) { entry()!=null }
@@ -45,13 +52,21 @@ class CaffeineScreenTest {
             val description=header.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].single()
             check(description.substringAfter(prefix).substringBefore(". ").matches(Regex("[0-9]{2}:[0-9]{2}"))) { description }
             open()
-            checkAuto(120)
-            rule.onNodeWithText(labels[2]+" · 6").performScrollTo().assertIsDisplayed()
+            checkAuto(48)
+            total(1,"1.5")
+            total(2,"0")
+            val saved=entry()!!.item
+            check(saved.snapshot.nutrients.extras[18]==32*SCALE)
+            check(saved.snapshot.nutrients.extras[5]==SCALE)
+            check(saved.snapshot.nutrients.extras[4]==null)
+            check(saved.value(5)?.toDouble()==1.5)
+            check(app.store.load(day).rows.single { it.second.id==entry()!!.id }.caffeineDose()?.mg==48.0)
             if(InstrumentationRegistry.getArguments().getString("screen")=="true") {
                 val bitmap=InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
                 app.openFileOutput("caffeine.png",0).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }
             }
-            field(amount,"200")
+            field(amount,"500")
+            total(1,"5")
             checkAuto(160)
             tap(R.string.manual_dose)
             field(app.getString(R.string.dose),"25")
