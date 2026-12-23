@@ -106,7 +106,6 @@
     <string name="proxy_token">Ключ доступа к прокси</string>
     <string name="provider_error">Ошибка подключения. Проверьте сеть и данные входа.</string>
     <string name="provider_search">Искать в FatSecret</string>
-    <string name="food_source">Данные FatSecret</string>
     <string name="goal_value">Цель %1$d ккал</string>
     <string name="saved_goal">Дневная цель сохранена</string>
     <string name="share_workout">Доля расхода тренировки, %</string>

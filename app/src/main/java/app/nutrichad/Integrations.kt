@@ -174,7 +174,6 @@ import kotlinx.coroutines.*
                 }
             }
             HorizontalDivider(color = colors[Role.divider])
-            SourceBadge(false)
             key(busy) { Connection(api,true,::run) }
         }
     }

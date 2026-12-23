@@ -72,6 +72,11 @@ class CaffeineScreenTest {
             field(app.getString(R.string.dose),"25")
             tap(R.string.save)
             rule.waitUntil(5000) { entry()?.item?.caffeineMg==25*SCALE }
+            val reached=app.getString(R.string.caffeine_reached,"30")
+            rule.waitUntil(5000) {
+                rule.onAllNodesWithContentDescription(reached,substring=true).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithContentDescription(reached,substring=true).assertIsDisplayed().assertHasClickAction()
             open()
             checkAuto(160)
             tap(R.string.auto_restore)
