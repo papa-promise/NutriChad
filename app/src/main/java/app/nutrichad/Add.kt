@@ -335,8 +335,11 @@ import com.journeyapps.barcodescanner.ScanOptions
         }
         if (barcodeList.size>32 || barcodeList.any { !it.matches(Regex("[0-9]{1,32}")) }) Label(tr(R.string.additional_codes),Role.warning)
         Action(tr(R.string.extras)+(if (expanded) " ▴" else " ▾"),Modifier.fillMaxWidth()) { expanded=!expanded }
-        if (expanded) extraLabels.forEachIndexed { i,label ->
-            Field(label,extras[i],Modifier.fillMaxWidth(),true) { text -> extras=extras.toMutableList().apply { set(i,text) } }
+        if (expanded) {
+            Label(tr(R.string.per,ctx.localized(base),ctx.unitName(unit)),Role.dim)
+            extraLabels.forEachIndexed { i,label ->
+                Field(label,extras[i],Modifier.fillMaxWidth(),true) { text -> extras=extras.toMutableList().apply { set(i,text) } }
+            }
         }
         if (settings.grouping==2) Chips(ctx.meals(settings)+tr(R.string.free),group) { group=it }
         val item=runCatching {
@@ -346,7 +349,16 @@ import com.journeyapps.barcodescanner.ScanOptions
                 saved=p?.saved ?: true,providerKey=p?.providerKey)
             Item(product,portion,group.takeIf { it<4 }).also { it.validate() }
         }.getOrNull()
-        if (item!=null) { Label(tr(R.string.portion_estimate)); NutrientLine(item) }
+        if (item!=null) {
+            Label(tr(R.string.portion_estimate)+" · "+ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit),Role.hint,13)
+            NutrientLine(item)
+            extraLabels.forEachIndexed { i,label ->
+                item.value(i+4)?.let { total ->
+                    val shown=total.setScale(6,java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+                    Label(label+" · "+ctx.localized(shown))
+                }
+            }
+        }
         if (error && item==null) Label(tr(R.string.check_fields),Role.danger)
         fun finish(only: Boolean) {
             if (item==null) error=true

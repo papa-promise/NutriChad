@@ -155,7 +155,10 @@ class AdapterFlowTest {
         rule.runOnIdle { assertEquals(listOf(false to false,true to true),events) }
     }
 
-    @Test fun remoteCardSeparatesSaveAndLog() {
+    @Test fun remoteCardSeparatesSaveAndLog() = verifyRemoteCard("AMOLED")
+    @Test fun remoteCardGruvbox() = verifyRemoteCard("Gruvbox")
+
+    private fun verifyRemoteCard(theme:String) {
         val api=object:FoodLookup {
             override fun connected(name:String)=true
             override fun search(query:String,page:Int)=emptyList<FoodHit>()
@@ -164,20 +167,46 @@ class AdapterFlowTest {
         val p=Product("","Test drink",Portion(100*SCALE,"г"),Nutrients(SCALE,null,null,null))
         var catalog by mutableStateOf(emptyList<Product>())
         var logged:Product?=null
-        show {
-            FoodDetail(api,"test",FoodHit("Test drink",p,77L,detailed=true),{},catalog,
-                { catalog=catalog+it }) { product,_ -> logged=product }
+        val state=SearchState(false)
+        var selected by mutableStateOf<FoodHit?>(null)
+        show(theme) {
+            androidx.compose.foundation.lazy.LazyColumn { remoteResults(state) { selected=it } }
+            selected?.let { hit ->
+                FoodDetail(api,"test",hit,{ selected=null },catalog,
+                    { catalog=catalog+it }) { product,_ -> logged=product }
+            }
         }
-        rule.onNodeWithText(label(R.string.use_serving)).performClick()
+        rule.onNodeWithText(label(R.string.provider_search)).performClick()
+        rule.runOnIdle {
+            assertEquals(1,state.attempt)
+            state.busy=false
+            state.rows=listOf(FoodHit("Test drink",p,77L,detailed=true))
+        }
+        rule.onNodeWithText("Powered by FatSecret").assertDoesNotExist()
+        rule.onNodeWithText("FatSecret",useUnmergedTree=true).assertExists()
+        val details=rule.onNodeWithText(label(R.string.details_food))
+        details.performClick()
+        val use=rule.onNodeWithText(label(R.string.use_serving)).assertIsDisplayed()
+        val save=rule.onNodeWithText(label(R.string.save_locally)).assertIsDisplayed()
+        val close=rule.onNodeWithText(label(R.string.close)).assertIsDisplayed()
+        val top=use.fetchSemanticsNode().boundsInRoot
+        val middle=save.fetchSemanticsNode().boundsInRoot
+        val bottom=close.fetchSemanticsNode().boundsInRoot
+        assertTrue(top.bottom < middle.top && middle.bottom < bottom.top)
+        assertEquals(top.width,middle.width,1f)
+        close.performClick()
+        use.assertDoesNotExist()
+        details.performClick()
+        use.performClick()
         assertFalse(requireNotNull(logged).saved)
         assertTrue(catalog.isEmpty())
         logged=null
-        rule.onNodeWithText(label(R.string.save_locally)).performScrollTo().performClick()
+        rule.onNodeWithText(label(R.string.save_locally)).performClick()
         rule.waitUntil(5000) { rule.onAllNodesWithText(label(R.string.local_saved)).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(catalog.single().saved)
         assertNull(logged)
         rule.onNodeWithText(label(R.string.save_locally)).assertDoesNotExist()
-        rule.onNodeWithText("FatSecret").assertExists()
+        rule.onNode(hasText("FatSecret") and hasAnyAncestor(isDialog()),useUnmergedTree=true).assertExists()
     }
 
     @Test fun lookupDebouncesAndRejectsLateResponses() {

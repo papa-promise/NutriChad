@@ -19,5 +19,6 @@
     <string name="sync_idle">Intervals.icu · Not synced</string>
     <string name="local_saved">✓ Saved in My foods</string>
     <string name="residual_mg">%1$s mg</string>
+    <string name="caffeine_reached">Estimated remaining caffeine is at or below %1$s mg</string>
     <string name="caffeine_by">~%1$s mg by</string>
 </resources>

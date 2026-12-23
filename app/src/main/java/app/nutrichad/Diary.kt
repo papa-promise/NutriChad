@@ -62,7 +62,8 @@ val units = listOf("г","мл","шт","порц.","уп.","ст. л. (15 мл)",
         val p = snapshot
         require(p.providerKey==null || p.providerKey.length in 1..100)
         require(p.id.isNotBlank() && p.id.length <= 100 && p.name.length <= 180 && p.revision > 0)
-        require(p.nutrients.values().any { it != null } || p.compressed && p.exact.isNotEmpty())
+        require(p.nutrients.values().any { it != null } || p.nutrients.extras.isNotEmpty() ||
+            p.compressed && p.exact.isNotEmpty())
         require(meal == null || meal in 0..3)
         require(p.codes.size <= 32 && p.codes.all { it.matches(Regex("[0-9]{1,32}")) })
         require(p.nutrients.extras.all { (i,v) -> i in 4..18 && v in 0 until SCALE*100000000 })

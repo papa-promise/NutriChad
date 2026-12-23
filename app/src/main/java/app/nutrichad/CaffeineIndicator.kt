@@ -49,10 +49,12 @@ internal fun CaffeineIndicator(modifier:Modifier,rows:List<DiaryRow>,day:String,
     val dose=stringResource(R.string.residual_mg,Math.round(result.first.remainingMg).toString())
     val threshold=target.toBigDecimal().stripTrailingZeros().toPlainString()
     val clock=result.second
-    val prefix=if(clock==null) "" else stringResource(R.string.caffeine_by,threshold)+" "
-    val status=clock ?: stringResource(R.string.below_goal)
-    val hint=stringResource(R.string.model_hint)
-    val description="$dose · $prefix$status. $hint"
+    val status=clock ?: "✓"
+    val estimate=stringResource(R.string.model_hint)
+    val explanation=if(clock==null) stringResource(R.string.caffeine_reached,threshold)
+        else stringResource(R.string.caffeine_by,threshold)+" "+clock
+    val hint=if(clock==null) "$explanation. $estimate" else estimate
+    val description="$dose · $explanation. $estimate"
     val ink=colors[Role.summaryText]
     // Measure only the new content. The enclosing Row allocates exactly the former spacer width.
     Layout(modifier=modifier.clickable {
@@ -61,7 +63,7 @@ internal fun CaffeineIndicator(modifier:Modifier,rows:List<DiaryRow>,day:String,
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             Icon(painterResource(R.drawable.caffeine_cup),null,Modifier.size(14.dp),tint=ink)
             Text(buildAnnotatedString {
-                append(dose+" · "+prefix)
+                append(dose+" · ")
                 withStyle(SpanStyle(fontWeight=FontWeight.Bold)) { append(status) }
             },color=ink,fontSize=12.sp,lineHeight=15.sp,maxLines=1,softWrap=false)
         }

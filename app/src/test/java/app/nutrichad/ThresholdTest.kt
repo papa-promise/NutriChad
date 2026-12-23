@@ -24,6 +24,14 @@ class ThresholdTest {
         assertNull(label(60.0))
     }
 
+    @Test fun onlyUnroundedAmountAtOrBelowTargetHasNoClock() {
+        val day="2026-01-05"
+        fun reading(mg:Double)=requireNotNull(listOf(DiaryDose(day,Dose(0L,mg))).thresholdOn(day,0L,5.0,30.0))
+        assertNull(reading(29.99).crossing)
+        assertNull(reading(30.0).crossing)
+        assertNotNull(reading(30.01).crossing)
+    }
+
     @Test fun visibilityCarryoverAndLocalClock() {
         val monday = "2026-01-05"
         val tuesday = "2026-01-06"

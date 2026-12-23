@@ -19,5 +19,6 @@
     <string name="sync_idle">Intervals.icu · Не синхронизировано</string>
     <string name="local_saved">✓ Сохранено в «Моих»</string>
     <string name="residual_mg">%1$s мг</string>
+    <string name="caffeine_reached">По оценке, в организме осталось не более %1$s мг кофеина</string>
     <string name="caffeine_by">~%1$s мг к</string>
 </resources>

@@ -74,11 +74,8 @@ internal class SearchState(val auto:Boolean) {
 }
 
 internal fun LazyListScope.remoteResults(state:SearchState,choose:(FoodHit)->Unit) {
-    item {
-        SourceBadge(false,tr(R.string.food_source))
-        if(state.manual) {
-            BrandAction(tr(R.string.provider_search)) { state.attempt++ }
-        }
+    if(state.manual) item {
+        BrandAction(tr(R.string.provider_search)) { state.attempt++ }
     }
     items(state.rows) { hit ->
         val p=hit.product
@@ -96,7 +93,7 @@ internal fun LazyListScope.remoteResults(state:SearchState,choose:(FoodHit)->Uni
                 NutrientLine(Item(p))
                 Comparison(p)
             }
-            BrandAction(tr(R.string.details_food)) { choose(hit) }
+            Action(tr(R.string.details_food)) { choose(hit) }
         }
         HorizontalDivider(color=colors[Role.divider])
     }
@@ -169,9 +166,6 @@ private fun thumbnail(url:String):android.graphics.Bitmap? {
             SourceBadge(false)
             if(busy) LinearProgressIndicator()
             else if(local!=null) Label(tr(R.string.local_saved),Role.active,14,true)
-            else if(saveRemote!=null) BrandAction(tr(R.string.save_locally)) {
-                saveRemote(p.copy(id=java.util.UUID.randomUUID().toString(),saved=true))
-            }
             if(failed) Label(tr(R.string.detail_error),Role.warning)
             photo?.let { Image(it.asImageBitmap(),null,Modifier.height(120.dp)) }
             Label(tr(R.string.per,p.base.amount.raw(),ctx.unitName(p.base.unit)),Role.energy)
@@ -190,8 +184,17 @@ private fun thumbnail(url:String):android.graphics.Bitmap? {
                 }
             }
         }
-    },confirmButton={ BrandAction(tr(R.string.use_serving)) { choose(p,p.last) } },
-        dismissButton={ TextButton(close) { Text(tr(R.string.close)) } })
+    },confirmButton={
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Action(tr(R.string.use_serving),Modifier.fillMaxWidth(),primary=true) { choose(p,p.last) }
+            if(!busy && local==null && saveRemote!=null) {
+                Action(tr(R.string.save_locally),Modifier.fillMaxWidth()) {
+                    saveRemote(p.copy(id=java.util.UUID.randomUUID().toString(),saved=true))
+                }
+            }
+            TextButton(onClick=close,modifier=Modifier.fillMaxWidth(),shape=rounded) { Text(tr(R.string.close)) }
+        }
+    })
 }
 
 // Provider identity stays constant when the diary palette changes.
