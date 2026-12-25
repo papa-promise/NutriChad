@@ -1,8 +1,24 @@
 # NutriChad
 
-NutriChad is an offline food diary for Android 8.0 and later. Entries and photo thumbnails stay on your device. The diary works offline. Optional integrations use the network only when you request them.
+NutriChad is an offline-first food diary for Android 8.0 and later. Log meals on your phone, **send your daily calories and macros to Intervals.icu**, **import completed workouts from Intervals.icu**, and **search FatSecret without leaving the app**. The diary and saved foods work offline; connected services need an internet connection.
 
 [Download the Android builds](https://github.com/papa-promise/NutriChad/releases)
+
+## Integrations at a glance
+
+- **NutriChad → Intervals.icu:** Send today's total calories, protein, fat, and carbohydrates to Wellness. Sync from the diary header or leave automatic sync on. Individual foods, photos, and caffeine are not uploaded.
+- **Intervals.icu → NutriChad:** Import completed workouts for the selected date and the previous six days. See activity type, duration, and calories burned when available. Edit and confirm how many workout calories to add to that day's calorie target. You can also log a workout manually.
+- **Built-in FatSecret search (experimental):** Look up foods by name or barcode in **Add → Search**. Review available serving sizes and nutrition, add the food to your diary, or explicitly save it to **My Foods**. This is a food lookup, not a diary sync.
+
+## What else you can do
+
+- **Food diary:** Browse by date, group foods by meal or use a flat list, and see nutrition totals per food and per meal. Edit the amount, time, meal, or date of an entry; delete or repeat an entry; or copy yesterday's foods.
+- **Fast logging:** Reuse saved or pinned foods and recent entries, use **Quick Add** for calories and macros, or add several foods before saving. Attach an optional photo from the camera or a file.
+- **Flexible portions:** Enter nutrition for a reference amount, such as 100 g, then set the amount you ate. Calories, macros, caffeine, and other nutrients scale to that amount without changing the saved food.
+- **Goals and statistics:** Set a calorie target and macro goals in grams, pounds, or percentages. See what's left for the day, the last meal time, and totals and averages for a custom date range.
+- **Caffeine tracker:** On days with logged caffeine, see estimated caffeine remaining in mg and the local time it should reach your target, or a checkmark when already at or below it. The default target is 30 mg and the default half-life is 5 hours; both are adjustable.
+- **Export and backup:** Share a day's diary as TXT, JSON, or PNG. Export or restore a full ZIP backup with photos, manage storage, or compact older entries into daily totals.
+- **Themes:** Use AMOLED or Gruvbox, or import a custom JSON theme and preview it before applying.
 
 ## Language
 
@@ -34,7 +50,7 @@ The optional release signing directory is set via `NUTRICHAD_SIGNING_DIR`. It mu
 
 ## Goals and integrations
 
-Open **⋯** to enter daily targets for calories, protein, fat and carbohydrates. Enter macros in grams. Each goal is optional. Clear its field and save to disable it.
+Open **⋯** to enter daily targets for calories, protein, fat and carbohydrates. Enter macros in grams, pounds, or as percentages of the calorie target. Each goal is optional. Clear its field and save to disable it.
 
 On the diary card, switch between **kcal / g** and **%**. Each percentage compares the consumed amount with its own daily target. Percentages can exceed 100%. A dash means the target or amount is unknown. An asterisk marks a partial sum. Confirmed workouts adjust only the calorie target. The diary saves your display mode and goals in the backup.
 
@@ -52,14 +68,14 @@ NutriChad is independent of FatSecret.
 
 In Integrations → FatSecret, select Direct and sign in with your own FatSecret credentials. If you have an existing installation ID from the mobile adapter, enter the 22-character fid from device.json. Otherwise the app generates a local ID that the service may reject. Login, food search and barcode lookup were tested with a live test account on Android 14. The unofficial API can change without notice. The [private HTTPS proxy](../proxy/README.md) remains available for Platform users.
 
-In Add → Search, enter a food name or scan a barcode, then wait for results. Connected search sends text and scans automatically. Turn off automatic search in Integrations to send only by button. Local results come first. Open Details for available portions and nutrients. In Direct mode, tap a result with nutrition data, review the serving and set the amount eaten. Choose Add to list → Done to save the food and diary entry locally. Save card stores just the food. Confirmed cards and entries are available offline and included in backups. The Platform proxy remains read-only. The password is used for login only. Disconnect clears the encrypted local session. The app does not synchronize your diary with FatSecret.
+In Add → Search, enter a food name or scan a barcode, then wait for results. Connected search sends text and scans automatically. Turn off automatic search in Integrations to send only by button. Local results come first. Open Details for available portions and nutrients. In Direct mode, tap a result with nutrition data, review the serving and set the amount eaten. Choose Add to list → Done to log the food. Save locally adds it to My Foods without logging it. Confirmed cards and entries are available offline and included in backups. The Platform proxy remains read-only. The password is used for login only. Disconnect clears the encrypted local session. The app does not synchronize your diary with FatSecret.
 
 ## Offline tools
 
-Tap a diary entry to change its amount, time or meal. Use **Meals** to set meal times. Search accepts barcodes, transliteration and alternative keyboard layouts. Camera scanning uses ZXing locally. Save a food independently, pin it for quick access or copy yesterday’s entries into a draft. Check conversion factors when switching units.
+Tap a diary entry to change its amount, time, date, or meal. Use **Meals** to set meal times. Search accepts barcodes, transliteration and alternative keyboard layouts. Camera scanning uses ZXing locally. Save a food independently, pin it for quick access or copy yesterday’s entries into a draft. Check conversion factors when switching units.
 
 **Workouts** on the diary screen lists the seven days ending on the selected date. Add a manual workout offline or tap **Load 7 days from Intervals.icu** after connecting. Connecting alone does not download activities. Link a manual record to its imported counterpart to avoid counting the adjustment twice.
 
-Statistics includes custom date ranges and presets for 7, 30, 90 and 365 days. The mean counts days with a known value for the selected nutrient. An asterisk flags incomplete data. Sharing a day sends text or JSON to the app you choose. Storage tools can remove photos, days and unused foods. COMPACT replaces each selected day with one total. Back up first. Importing the original entries afterwards adds them alongside the totals because the IDs differ. This can double the totals.
+Statistics includes custom date ranges and presets for 7, 30, 90 and 365 days. The mean counts days with a known value for the selected nutrient. An asterisk flags incomplete data. Sharing a day sends TXT, JSON, or PNG to the app you choose. Storage tools can remove photos, days and unused foods. COMPACT replaces each selected day with one total. Back up first. Importing the original entries afterwards adds them alongside the totals because the IDs differ. This can double the totals.
 
 See [architecture decisions](../ADR.md).
