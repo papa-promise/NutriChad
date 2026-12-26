@@ -175,7 +175,7 @@ internal val diaryGap=3.dp
 internal val diaryRadius=10.dp
 
 @Composable fun DiaryCells(items:List<Item>?,open:(()->Unit)?=null,selected:Boolean=false,
-                          name:String?=null,photo:String?=null,watermark:Boolean=false,actions:(@Composable ()->Unit)?=null,product:@Composable RowScope.()->Unit) {
+                          name:String?=null,photo:String?=null,watermark:Boolean=false,photoColumn:Boolean=photo!=null,actions:(@Composable ()->Unit)?=null,product:@Composable RowScope.()->Unit) {
     val ctx=androidx.compose.ui.platform.LocalContext.current
     val isFood=open!=null
     val titles=listOf(R.string.short_p,R.string.short_f,R.string.short_c,R.string.short_kcal)
@@ -190,7 +190,6 @@ internal val diaryRadius=10.dp
         .then(if(selected) Modifier.border(1.dp,colors[Role.active],shape) else Modifier)
         .clickable(onClick=open)
     val thumb=if(tall) 48.dp else 40.dp
-    val inset=if(photo==null) 0.dp else thumb-3.dp
     val meal=when {
         !isFood && items!=null -> Modifier.clip(RoundedCornerShape(6.dp))
             .background(colors[Role.card]).background(colors[Role.protein].copy(alpha=.17f))
@@ -198,18 +197,15 @@ internal val diaryRadius=10.dp
         else -> Modifier
     }
     Box(Modifier.fillMaxWidth().then(meal).then(card)) {
-        if(photo!=null) Box(Modifier.matchParentSize()) {
-            PhotoView(photo,(ctx.applicationContext as NutriApp).store,thumb,Modifier.width(thumb).fillMaxHeight().clip(shape).border(1.dp,colors[Role.itemName].copy(alpha=.28f),shape))
-        }
         Row(Modifier.fillMaxWidth().padding(start=10.dp)
             .heightIn(min=if(isFood) { if(tall) 54.dp else 40.dp } else if(tall) 22.dp else 20.dp),
             verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                if(name!=null) Row(Modifier.padding(start=inset),verticalAlignment=Alignment.CenterVertically) {
+                if(name!=null) Row(verticalAlignment=Alignment.CenterVertically) {
                     Text(name,color=colors[Role.itemName],fontSize=18.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
                 }
                 Row(verticalAlignment=Alignment.CenterVertically) {
-                    Row(Modifier.weight(3.45f).padding(start=inset),verticalAlignment=Alignment.CenterVertically,content=product)
+                    Row(Modifier.weight(3.45f),verticalAlignment=Alignment.CenterVertically,content=product)
                     titles.forEachIndexed { i,id ->
                         Text(values?.get(i)?.let { ctx.localized(it) } ?: tr(id),Modifier.weight(if(i==3) 1.3f else 1f).padding(start=2.dp),
                             color=colors[macroRoles[(i+1)%4]],fontSize=if((values?.get(i)?.length ?: 0)>=5) 11.sp else if(isFood) 14.sp else 13.sp,lineHeight=17.sp,textAlign=TextAlign.End,
@@ -217,18 +213,22 @@ internal val diaryRadius=10.dp
                     }
                 }
             }
-            Box(Modifier.width(36.dp),contentAlignment=Alignment.Center) { actions?.invoke() }
+            Box(Modifier.width(36.dp).align(Alignment.Top),contentAlignment=Alignment.TopCenter) { actions?.invoke() }
+            if(photoColumn) Box(Modifier.width(thumb).align(Alignment.Top)) {
+                if(photo!=null) PhotoView(photo,(ctx.applicationContext as NutriApp).store,thumb,
+                    Modifier.size(thumb).clip(shape).border(1.dp,colors[Role.itemName].copy(alpha=.28f),shape))
+            }
         }
     }
 }
 
-@Composable fun DiaryLine(item:Item,time:String,open:()->Unit,repeat:()->Unit,delete:()->Unit) {
+@Composable fun DiaryLine(item:Item,time:String,open:()->Unit,repeat:()->Unit,delete:()->Unit,photoColumn:Boolean=item.snapshot.photoId!=null) {
     val ctx=androidx.compose.ui.platform.LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf(false) }
     val name=item.snapshot.name.ifBlank { tr(R.string.unnamed,time) }
     val portion=ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit)
-    DiaryCells(listOf(item),open,menu,name,item.snapshot.photoId,actions={
+    DiaryCells(listOf(item),open,menu,name,item.snapshot.photoId,photoColumn=photoColumn,actions={
         Box(Modifier.size(36.dp,40.dp).clickable(role=UiRole.Button,onClickLabel=tr(R.string.entry_menu)) { menu=true },
             contentAlignment=Alignment.Center) { Label("⋮",if(menu) Role.active else Role.dim,23,true) }
         DropdownMenu(menu,{menu=false},modifier=Modifier.widthIn(min=194.dp),shape=rounded,containerColor=colors[Role.card]) {
