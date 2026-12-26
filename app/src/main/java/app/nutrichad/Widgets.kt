@@ -76,9 +76,17 @@ val rounded = RoundedCornerShape(14.dp)
     }
 }
 
+@Composable fun ClearFieldButton(label: String, click: () -> Unit) {
+    val description = tr(R.string.clear_field, label)
+    IconButton(onClick = click, modifier = Modifier.semantics { contentDescription = description }) {
+        Text("×", color = colors[Role.hint], fontSize = 16.sp)
+    }
+}
+
 @Composable fun Field(label: String, value: String, modifier: Modifier = Modifier,
                       numeric: Boolean = false, tone:Role?=null, change: (String) -> Unit) {
     OutlinedTextField(value,change,modifier,singleLine = true,label = { Text(label) },shape = rounded,
+        trailingIcon = if (value.isEmpty()) null else { { ClearFieldButton(label) { change("") } } },
         keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text),
         colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colors[Role.field],
             unfocusedContainerColor = colors[Role.field],focusedTextColor = colors[tone ?: Role.fieldText],

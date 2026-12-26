@@ -148,4 +148,5 @@
     <string name="search_start">Введите название продукта или отсканируйте штрихкод.</string>
     <string name="sync_partial">* Сумма известных значений. У части продуктов нет данных.</string>
     <string name="sync_conflict">Пропущено из-за конфликта</string>
+    <string name="clear_field">Очистить поле «%1$s»</string>
 </resources>

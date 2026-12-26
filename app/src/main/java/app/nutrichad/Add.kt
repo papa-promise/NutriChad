@@ -192,7 +192,9 @@ import com.journeyapps.barcodescanner.ScanOptions
                         NutrientLine(item)
                         if(search!=null) Comparison(item.snapshot)
                     }
-                    Action("+ ${ctx.localized(item.portion.amount.raw())} ${ctx.unitName(item.portion.unit)}") {
+                    val portionLabel = "${ctx.localized(item.portion.amount.raw())} ${ctx.unitName(item.portion.unit)}"
+                    if (tab == 3) Label(portionLabel, Role.dim, 13)
+                    else Action("+ $portionLabel") {
                         select(item)
                     }
                 }
@@ -205,12 +207,14 @@ import com.journeyapps.barcodescanner.ScanOptions
             }
         }
         if (d.items.isNotEmpty()) {
-            Label(ctx.getString(R.string.selected_foods, d.items.size, ctx.localized(d.items.total(0))),Role.energy,14,true)
-            LazyColumn(Modifier.weight(0.9f)) {
-                itemsIndexed(d.items) { i,item ->
-                    FoodRow(item,"","×",{ edit(item,i) }) {
-                        val left = d.items.toMutableList().apply { removeAt(i) }
-                        change(d.copy(items = left, changes = d.changes.filter { p -> left.any { it.snapshot.id == p.id } }))
+            Column(Modifier.fillMaxWidth().weight(0.9f).border(1.dp,colors[Role.line],rounded).padding(6.dp)) {
+                Label(ctx.getString(R.string.selected_foods, d.items.size, ctx.localized(d.items.total(0))),Role.energy,14,true)
+                LazyColumn(Modifier.fillMaxWidth()) {
+                    itemsIndexed(d.items) { i,item ->
+                        FoodRow(item,"","×",{ edit(item,i) }) {
+                            val left = d.items.toMutableList().apply { removeAt(i) }
+                            change(d.copy(items = left, changes = d.changes.filter { p -> left.any { it.snapshot.id == p.id } }))
+                        }
                     }
                 }
             }
@@ -290,6 +294,17 @@ import com.journeyapps.barcodescanner.ScanOptions
             }
             UnitChooser(amount.unit,amount.choices()) { draft=draft.select(it) }
         }
+        val item=runCatching {
+            val portion=requireNotNull(amount.portion())
+            val product=Product(id,name.trim(),Portion(number(base),unit),requireNotNull(n),photo,
+                p?.revision ?: 1,if(p!=null && p.base.unit==unit) p.last else portion,barcodeList,pinned,
+                saved=p?.saved ?: true,providerKey=p?.providerKey)
+            Item(product,portion,group.takeIf { it<4 }).also { it.validate() }
+        }.getOrNull()
+        if (item!=null) {
+            Label(tr(R.string.portion_estimate)+" · "+ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit),Role.hint,13)
+            NutrientLine(item)
+        }
         recent?.takeIf { it!=p?.last && unit==p?.base?.unit }?.let { last ->
             Action(tr(R.string.recent_portion,ctx.localized(last.amount.raw()),ctx.unitName(last.unit)),tone=Role.active) {
                 draft=AmountDraft.open(requireNotNull(p),last,false)
@@ -340,16 +355,7 @@ import com.journeyapps.barcodescanner.ScanOptions
             }
         }
         if (settings.grouping==2) Chips(ctx.meals(settings)+tr(R.string.free),group) { group=it }
-        val item=runCatching {
-            val portion=requireNotNull(amount.portion())
-            val product=Product(id,name.trim(),Portion(number(base),unit),requireNotNull(n),photo,
-                p?.revision ?: 1,if(p!=null && p.base.unit==unit) p.last else portion,barcodeList,pinned,
-                saved=p?.saved ?: true,providerKey=p?.providerKey)
-            Item(product,portion,group.takeIf { it<4 }).also { it.validate() }
-        }.getOrNull()
         if (item!=null) {
-            Label(tr(R.string.portion_estimate)+" · "+ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit),Role.hint,13)
-            NutrientLine(item)
             extraLabels.forEachIndexed { i,label ->
                 item.value(i+4)?.let { total ->
                     val shown=total.setScale(6,java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
