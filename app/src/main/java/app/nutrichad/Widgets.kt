@@ -2,6 +2,8 @@ package app.nutrichad
 
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -224,14 +226,32 @@ internal val diaryRadius=10.dp
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Row(Modifier.weight(3.45f),verticalAlignment=Alignment.CenterVertically,content=product)
                     titles.forEachIndexed { i,id ->
-                        Text(values?.get(i)?.let { ctx.localized(it) } ?: tr(id),Modifier.weight(if(i==3) 1.3f else 1f).padding(horizontal=1.dp),
-                            color=colors[macroRoles[(i+1)%4]],fontSize=if((values?.get(i)?.length ?: 0)>=5) 11.sp else if(isFood) 14.sp else 13.sp,lineHeight=17.sp,textAlign=TextAlign.Center,
-                            fontWeight=if(i==3 || !isFood) FontWeight.Bold else FontWeight.Medium)
+                        val value=values?.get(i)
+                        val weight=if(i==3) 1.3f else 1f
+                        val color=colors[macroRoles[(i+1)%4]]
+                        val fontWeight=if(i==3 || !isFood) FontWeight.Bold else FontWeight.Medium
+                        val cell=Modifier.weight(weight).padding(horizontal=1.dp)
+                        if(value==null) Text(tr(id),cell,color=color,fontSize=13.sp,lineHeight=17.sp,
+                            textAlign=TextAlign.Center,fontWeight=fontWeight)
+                        else DiaryNumber(ctx.localized(value),cell,color,fontWeight)
                     }
                 }
             }
             Box(Modifier.width(36.dp).align(Alignment.Top),contentAlignment=Alignment.TopCenter) { actions?.invoke() }
         }
+    }
+}
+
+@Composable private fun DiaryNumber(value:String,modifier:Modifier,color:androidx.compose.ui.graphics.Color,fontWeight:FontWeight) {
+    val measurer=rememberTextMeasurer()
+    val style=TextStyle(fontSize=13.sp,fontWeight=fontWeight,fontFeatureSettings="tnum",
+        lineHeight=17.sp,textAlign=TextAlign.Center)
+    BoxWithConstraints(modifier,contentAlignment=Alignment.Center) {
+        val width=measurer.measure(value,style=style,softWrap=false,maxLines=1).size.width
+        val available=constraints.maxWidth
+        val scale=if(width>available && available>1) (available-1f)/width else 1f
+        Text(value,Modifier.fillMaxWidth(),color=color,style=style.copy(fontSize=(13f*scale).sp),
+            softWrap=false,maxLines=1)
     }
 }
 
@@ -280,7 +300,7 @@ internal val diaryRadius=10.dp
         }
         GoalBar(energy,Role.energy)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-            Label(tr(R.string.short_goal)+" "+(goal ?: "—")+"  (+"+extra+" "+tr(R.string.workout_kcal)+")",
+            Label(tr(R.string.short_goal)+" "+(goal ?: "—")+(if(extra==0L) "" else "  (+"+extra+" "+tr(R.string.workout_kcal)+")"),
                 Role.energy,12,true,Modifier.clickable(onClick=workouts))
             Label(tr(R.string.last_meal)+" "+last,Role.summaryText,12)
         }
