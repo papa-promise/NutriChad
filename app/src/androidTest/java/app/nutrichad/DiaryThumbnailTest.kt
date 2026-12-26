@@ -24,6 +24,7 @@ class DiaryThumbnailTest {
         val names=listOf("Rice","Rice\nwith beans","Rice\nwith beans\nand egg")
         val n=Nutrients(number("1024"),number("20"),number("30"),number("90"))
         val width=mutableStateOf(320)
+        val showPhotos=mutableStateOf(true)
         val photo=Bitmap.createBitmap(8,8,Bitmap.Config.ARGB_8888)
         file.outputStream().use { photo.compress(Bitmap.CompressFormat.PNG,100,it) }
         photo.recycle()
@@ -33,9 +34,9 @@ class DiaryThumbnailTest {
                     CompositionLocalProvider(LocalPalette provides Palette(Role.values().associateWith { Color.Gray })) {
                         Column(Modifier.width(width.value.dp)) {
                             names.forEachIndexed { index,name ->
-                                val p=Product("row$index",name,Portion(100*SCALE,"г"),n,if(index==1) null else id)
+                                val p=Product("row$index",name,Portion(100*SCALE,"г"),n,if(index==1 || !showPhotos.value) null else id)
                                 Box(Modifier.fillMaxWidth().testTag("row$index")) {
-                                    DiaryLine(Item(p),"12:34",{},{},{},photoColumn=true)
+                                    DiaryLine(Item(p),"12:34",{},{},{},photoColumn=showPhotos.value)
                                 }
                             }
                         }
@@ -66,10 +67,18 @@ class DiaryThumbnailTest {
                     } else {
                         val pic=bounds(photoMatcher)
                         check(abs((pic.right-pic.left).value-expected)<1 && abs((pic.bottom-pic.top).value-expected)<1)
-                        check(abs((row.right-pic.right).value)<1 && abs((row.top-pic.top).value)<1 && menu.right<=pic.left)
+                        check(abs((row.left-pic.left).value)<1 && abs((row.top-pic.top).value)<1 && pic.right<=title.left)
                     }
                 }
             }
+            val name=rule.onNodeWithText(names.first(),useUnmergedTree=true)
+            val withGutter=name.getUnclippedBoundsInRoot().left.value
+            rule.runOnIdle { showPhotos.value=false }
+            rule.onAllNodesWithContentDescription(app.getString(R.string.photo),useUnmergedTree=true).assertCountEquals(0)
+            val withoutGutter=name.getUnclippedBoundsInRoot().left.value
+            check(abs(withGutter-withoutGutter-(expected-3))<1)
+            rule.runOnIdle { showPhotos.value=true }
+            check(abs(name.getUnclippedBoundsInRoot().left.value-withGutter)<1)
         } finally { file.delete() }
     }
 }
