@@ -79,3 +79,7 @@ Tap a diary entry to change its amount, time, date, or meal. Use **Meals** to se
 Statistics includes custom date ranges and presets for 7, 30, 90 and 365 days. The mean counts days with a known value for the selected nutrient. An asterisk flags incomplete data. Sharing a day sends TXT, JSON, or PNG to the app you choose. Storage tools can remove photos, days and unused foods. COMPACT replaces each selected day with one total. Back up first. Importing the original entries afterwards adds them alongside the totals because the IDs differ. This can double the totals.
 
 See [architecture decisions](../ADR.md).
+
+## Contributing
+
+If you're a developer or an AI agent who found this repository, feel free to [open an issue](https://github.com/papa-promise/NutriChad/issues) or [submit a pull request](https://github.com/papa-promise/NutriChad/pulls). I'd be grateful for your help and will credit you as a supporter here in the README.
