@@ -60,6 +60,6 @@ android.defaultConfig.testInstrumentationRunnerArguments["class"]="app.nutrichad
 val fetchScreens=tasks.register<Exec>("fetchScreens") {
     val out=layout.buildDirectory.dir("reports/androidTests/frames").get().asFile
     doFirst { out.mkdirs() }
-    commandLine(System.getenv("ANDROID_HOME")+"/platform-tools/adb","pull","/data/local/tmp/ncframes/.",out.absolutePath)
+    commandLine(System.getenv("ANDROID_HOME")+"/platform-tools/adb","pull","/sdcard/Pictures/ncframes/.",out.absolutePath)
 }
 tasks.matching { it.name=="connectedDebugAndroidTest" }.configureEach { finalizedBy(fetchScreens) }
