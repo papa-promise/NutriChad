@@ -8,6 +8,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role as UiRole
@@ -95,7 +98,7 @@ import com.journeyapps.barcodescanner.ScanOptions
         produceState<List<Pair<String,Item>>?>(null) {
             value=when {
                 !showCatalog -> emptyList()
-                browsingHistory && api!=null -> withContext(Dispatchers.IO) { store.history() }
+                browsingHistory && api!=null -> withContext(Dispatchers.IO) { store.recentFoods().map { "" to it } }
                 browsingHistory -> history
                 else -> withContext(Dispatchers.Default) { store.searchCatalog(catalog,d.changes).rows }
             }
@@ -146,7 +149,18 @@ import com.journeyapps.barcodescanner.ScanOptions
     }
     val group = d.meal ?: 4
     fun select(item: Item) = change(d.copy(items=d.items+item.copy(meal=group.takeIf { it<4 })))
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var start by remember { mutableFloatStateOf(0f) }
+    var end by remember { mutableFloatStateOf(0f) }
+    val borderColor=colors[Role.itemName].copy(alpha=.28f)
+    Column(Modifier.drawWithContent {
+        drawContent()
+        if(d.items.isNotEmpty() && end>start) {
+            val px=1.dp.toPx()
+            drawRoundRect(borderColor,Offset(px/2,start-3.dp.toPx()),
+                androidx.compose.ui.geometry.Size(size.width-px,end-start+6.dp.toPx()),
+                androidx.compose.ui.geometry.CornerRadius(diaryRadius.toPx()),style=androidx.compose.ui.graphics.drawscope.Stroke(px))
+        }
+    },verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AddHeader(LocalDate.parse(d.day),false,workouts,back)
         val big=LocalDensity.current.fontScale>1.45f
         Row(if(big) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth(),
@@ -170,8 +184,7 @@ import com.journeyapps.barcodescanner.ScanOptions
         LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if(search!=null && found.isNotEmpty()) item { Label(tr(R.string.local_food),Role.active) }
             if (tab==2 && previous.isNotEmpty() && query.isBlank()) item {
-                Label(tr(R.string.yesterday)+" · $yesterday · "+ctx.localized(previous.total(0))+" kcal",Role.energy)
-                Action(tr(R.string.copy_all),Modifier.fillMaxWidth()) { change(d.copy(items=d.items+previous)) }
+                Action(tr(R.string.copy_all)+" · "+tr(R.string.yesterday)+" · "+ctx.localized(previous.total(0))+" kcal",Modifier.fillMaxWidth()) { change(d.copy(items=d.items+previous)) }
             }
             if (query.isNotBlank() && query.all(Char::isDigit) && found.size>1) item { Label(tr(R.string.choose_match),Role.warning) }
             if(!showCatalog) item { Label(tr(R.string.search_start),Role.hint,13) }
@@ -194,7 +207,8 @@ import com.journeyapps.barcodescanner.ScanOptions
                         NutrientLine(item)
                         if(search!=null) Comparison(item.snapshot)
                     }
-                    Action("+ ${ctx.localized(item.portion.amount.raw())} ${ctx.unitName(item.portion.unit)}") {
+                    if(tab==3) Label(ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit),Role.dim,14,true)
+                    else Action("+ ${ctx.localized(item.portion.amount.raw())} ${ctx.unitName(item.portion.unit)}") {
                         select(item)
                     }
                 }
@@ -207,8 +221,8 @@ import com.journeyapps.barcodescanner.ScanOptions
             }
         }
         if (d.items.isNotEmpty()) {
-            Label(ctx.getString(R.string.selected_foods, d.items.size, ctx.localized(d.items.total(0))),Role.energy,14,true)
-            LazyColumn(Modifier.weight(0.9f)) {
+            Label(ctx.getString(R.string.selected_foods, d.items.size, ctx.localized(d.items.total(0))),Role.energy,14,true,Modifier.onGloballyPositioned { start=it.positionInParent().y })
+            LazyColumn(Modifier.weight(0.9f).onGloballyPositioned { end=it.positionInParent().y+it.size.height }) {
                 itemsIndexed(d.items) { i,item ->
                     FoodRow(item,"","×",{ edit(item,i) }) {
                         val left = d.items.toMutableList().apply { removeAt(i) }

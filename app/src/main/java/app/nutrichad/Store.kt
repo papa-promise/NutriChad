@@ -45,6 +45,8 @@ data class PhotoInfo(val id: String, val size: Int)
     @Query("SELECT c.id FROM Card c LEFT JOIN Line l ON c.id=l.product LEFT JOIN GroupRow g ON g.id=l.batch GROUP BY c.id ORDER BY MAX(g.ms) DESC,c.search,c.id") fun cardOrder(): List<String>
     @Query("SELECT body FROM GroupRow ORDER BY ms,id") fun batches(): List<String>
     @Query("SELECT l.body FROM Line l JOIN GroupRow g ON l.batch=g.id ORDER BY g.ms,g.id,l.position") fun entries(): List<String>
+    @Query("""SELECT g.body AS time,l.body AS body FROM GroupRow g JOIN Line l ON l.batch=g.id
+        WHERE g.day BETWEEN :start AND :end""") fun historyRows(start:String,end:String):List<Row>
     @Query("SELECT DISTINCT day FROM GroupRow") fun days(): List<String>
     @Query("""SELECT g.body AS time,l.body AS body FROM GroupRow g JOIN Line l ON l.batch=g.id
         WHERE g.day=:day ORDER BY g.ms DESC,g.id,l.position""") fun day(day: String): List<Row>
@@ -98,6 +100,13 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
         }
     }
 
+    @Synchronized fun recentFoods(today:java.time.LocalDate=diary.today()):List<Item> {
+        val batches=mutableMapOf<String,Batch>()
+        val rows=q.historyRows(today.minusMonths(2).toString(),today.toString()).map { row ->
+            batches.getOrPut(row.time) { Json.decodeFromString<Batch>(row.time) } to Json.decodeFromString<Entry>(row.body)
+        }
+        return latestFoods(rows).map { it.second.item }
+    }
     @Synchronized fun history(): List<Pair<String,Item>> {
         val dates=q.batches().map { Json.decodeFromString<Batch>(it) }.associate { it.id to it.diaryDay }
         return q.entries().asReversed().map {
