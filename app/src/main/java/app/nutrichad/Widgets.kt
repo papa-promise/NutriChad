@@ -27,6 +27,10 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 
 val colors: Palette @Composable get() = LocalPalette.current
+internal var demo by mutableIntStateOf(0)
+@Composable internal fun DemoClear(clear:()->Unit) {
+    IconButton(onClick=clear) { Text("×",color=colors[Role.hint],fontSize=18.sp) }
+}
 val rounded = RoundedCornerShape(14.dp)
 @Composable fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPattern(pattern,androidx.compose.ui.platform.LocalConfiguration.current.locales[0]))
 @Composable fun Label(s: String, role: Role = Role.text, size: Int = 14, bold: Boolean = false) =
@@ -78,7 +82,8 @@ val rounded = RoundedCornerShape(14.dp)
 
 @Composable fun Field(label: String, value: String, modifier: Modifier = Modifier,
                       numeric: Boolean = false, tone:Role?=null, change: (String) -> Unit) {
-    OutlinedTextField(value,change,modifier,singleLine = true,label = { Text(label) },shape = rounded,
+    OutlinedTextField(value,change,modifier,singleLine = true,
+        trailingIcon=if(demo==33 && value.isNotEmpty()) { { DemoClear { change("") } } } else null,label = { Text(label) },shape = rounded,
         keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text),
         colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colors[Role.field],
             unfocusedContainerColor = colors[Role.field],focusedTextColor = colors[tone ?: Role.fieldText],
@@ -212,12 +217,12 @@ internal val diaryRadius=10.dp
                     Row(Modifier.weight(3.45f).padding(start=inset),verticalAlignment=Alignment.CenterVertically,content=product)
                     titles.forEachIndexed { i,id ->
                         Text(values?.get(i)?.let { ctx.localized(it) } ?: tr(id),Modifier.weight(if(i==3) 1.3f else 1f).padding(start=2.dp),
-                            color=colors[macroRoles[(i+1)%4]],fontSize=if((values?.get(i)?.length ?: 0)>=5) 11.sp else if(isFood) 14.sp else 13.sp,lineHeight=17.sp,textAlign=TextAlign.End,
+                            color=colors[macroRoles[(i+1)%4]],fontSize=if((values?.get(i)?.length ?: 0)>=5) 11.sp else if(isFood) 14.sp else 13.sp,lineHeight=17.sp,textAlign=if(demo==32) TextAlign.Center else TextAlign.End,
                             fontWeight=if(i==3 || !isFood) FontWeight.Bold else FontWeight.Medium)
                     }
                 }
             }
-            Box(Modifier.width(36.dp),contentAlignment=Alignment.Center) { actions?.invoke() }
+            Box(Modifier.width(36.dp).align(if(demo==37) Alignment.Top else Alignment.CenterVertically),contentAlignment=Alignment.Center) { actions?.invoke() }
         }
     }
 }

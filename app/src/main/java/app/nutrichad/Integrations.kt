@@ -108,6 +108,7 @@ import kotlinx.coroutines.*
         Label(stringResource(if (direct) R.string.fs_hint else if (food) R.string.food_hint else R.string.icu_hint),Role.hint)
         if (food) Field(stringResource(if (direct) R.string.fs_login else R.string.proxy_url),url,Modifier.fillMaxWidth()) { url = it }
         OutlinedTextField(secret,{ secret = it },Modifier.fillMaxWidth(),singleLine = true,
+            trailingIcon=if(demo==33 && secret.isNotEmpty()) { { DemoClear { secret="" } } } else null,
             visualTransformation = PasswordVisualTransformation(),shape = rounded,
             label = { Text(stringResource(if (direct) R.string.fs_password else if (food) R.string.proxy_token else R.string.key)) })
         if (direct) Field(stringResource(R.string.fs_device),deviceId,Modifier.fillMaxWidth()) { deviceId = it }
