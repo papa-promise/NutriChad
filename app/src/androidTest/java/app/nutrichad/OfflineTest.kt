@@ -108,7 +108,7 @@ class FlowTest {
     @Test fun caloriesDraftAndThemes() {
         val app=rule.activity.application as NutriApp
         val initial=app.store.load(app.store.diary.today().toString()).rows.map { it.second.item }
-        val expected=(initial.mapNotNull { it.value(0) }.sumOf { it } + 6000.toBigDecimal()).display()
+        val expected=(initial.mapNotNull { it.value(0) }.sumOf { it } + 6000.toBigDecimal()).setScale(0,java.math.RoundingMode.HALF_UP).toPlainString()
         fun tap(s: String) = rule.onNodeWithText(s).performClick()
         rule.onNodeWithContentDescription(rule.activity.getString(R.string.add)).performClick()
         tap(rule.activity.getString(R.string.new_food))
