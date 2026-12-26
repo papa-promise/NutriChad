@@ -449,7 +449,8 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         Summary(rows,current,day.toString(),toggle) { navigate("workouts") }
         val names=ctx.meals(current)+tr(R.string.free)
         val groups=remember(rows,current) { rows.groupBy { it.group(current) }.toSortedMap() }
-        DiaryCells(null) { Label(tr(R.string.product_column),Role.dim,13,true) }
+        val photoColumn=remember(rows) { rows.any { it.second.item.snapshot.photoId!=null } }
+        DiaryCells(null,photoColumn=photoColumn) { Label(tr(R.string.product_column),Role.dim,13,true) }
         val visible=!current.hideChad
         key(day) {
             val list=rememberLazyListState()
@@ -477,7 +478,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     groups.forEach { (i,group) ->
                         if(current.grouping!=0) item {
                             Spacer(Modifier.height(if(i==firstGroup) 2.dp else mealGap))
-                            DiaryCells(remember(group) { group.map { it.second.item } },watermark=visible) {
+                            DiaryCells(remember(group) { group.map { it.second.item } },watermark=visible,photoColumn=photoColumn) {
                                 listOf(Glyph.morning,Glyph.noon,Glyph.evening).getOrNull(i)?.let {
                                     it.draw(Role.dim,15)
                                     Spacer(Modifier.width(4.dp))
@@ -488,7 +489,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         }
                         items(group,key={it.second.id},contentType={"food"}) { row ->
                             val item=row.second.item
-                            DiaryLine(item,row.time().toLocalTime().toString().take(5),{edit(row.second)},{use(item)},{delete(row.second)})
+                            DiaryLine(item,row.time().toLocalTime().toString().take(5),{edit(row.second)},{use(item)},{delete(row.second)},photoColumn)
                         }
                     }
                 }
