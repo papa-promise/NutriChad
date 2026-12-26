@@ -205,10 +205,14 @@ internal val diaryRadius=10.dp
         else -> Modifier
     }
     Box(Modifier.fillMaxWidth().then(meal).then(card)) {
-        Row(Modifier.fillMaxWidth().padding(start=10.dp)
+        Row(Modifier.fillMaxWidth()
             .heightIn(min=if(isFood) { if(tall) 54.dp else 40.dp } else if(tall) 22.dp else 20.dp),
             verticalAlignment=Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+            if(photoColumn) Box(Modifier.width(thumb).align(Alignment.Top)) {
+                if(photo!=null) PhotoView(photo,(ctx.applicationContext as NutriApp).store,thumb,
+                    Modifier.size(thumb).clip(shape).border(1.dp,colors[Role.itemName].copy(alpha=.28f),shape))
+            }
+            Column(Modifier.weight(1f).padding(start=if(photoColumn) 7.dp else 10.dp)) {
                 if(name!=null) Row(verticalAlignment=Alignment.CenterVertically) {
                     Text(name,color=colors[Role.itemName],fontSize=18.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
                 }
@@ -222,10 +226,6 @@ internal val diaryRadius=10.dp
                 }
             }
             Box(Modifier.width(36.dp).align(Alignment.Top),contentAlignment=Alignment.TopCenter) { actions?.invoke() }
-            if(photoColumn) Box(Modifier.width(thumb).align(Alignment.Top)) {
-                if(photo!=null) PhotoView(photo,(ctx.applicationContext as NutriApp).store,thumb,
-                    Modifier.size(thumb).clip(shape).border(1.dp,colors[Role.itemName].copy(alpha=.28f),shape))
-            }
         }
     }
 }
