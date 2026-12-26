@@ -95,7 +95,7 @@ import com.journeyapps.barcodescanner.ScanOptions
         produceState<List<Pair<String,Item>>?>(null) {
             value=when {
                 !showCatalog -> emptyList()
-                browsingHistory && api!=null -> withContext(Dispatchers.IO) { store.history() }
+                browsingHistory && api!=null -> withContext(Dispatchers.IO) { store.recentFoods().map { "" to it } }
                 browsingHistory -> history
                 else -> withContext(Dispatchers.Default) { store.searchCatalog(catalog,d.changes).rows }
             }
@@ -170,8 +170,7 @@ import com.journeyapps.barcodescanner.ScanOptions
         LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if(search!=null && found.isNotEmpty()) item { Label(tr(R.string.local_food),Role.active) }
             if (tab==2 && previous.isNotEmpty() && query.isBlank()) item {
-                Label(tr(R.string.yesterday)+" · $yesterday · "+ctx.localized(previous.total(0))+" kcal",Role.energy)
-                Action(tr(R.string.copy_all),Modifier.fillMaxWidth()) { change(d.copy(items=d.items+previous)) }
+                Action(tr(R.string.copy_all)+" · "+tr(R.string.yesterday)+" · "+ctx.localized(previous.total(0))+" kcal",Modifier.fillMaxWidth()) { change(d.copy(items=d.items+previous)) }
             }
             if (query.isNotBlank() && query.all(Char::isDigit) && found.size>1) item { Label(tr(R.string.choose_match),Role.warning) }
             if(!showCatalog) item { Label(tr(R.string.search_start),Role.hint,13) }
@@ -182,8 +181,7 @@ import com.journeyapps.barcodescanner.ScanOptions
             if (!loading && found.isEmpty() && query.isNotBlank() && api!=null && search==null) item {
                 Action(tr(R.string.create_food)) { prefill(query.trim()) }
             }
-            itemsIndexed(found) { index,(date,item) ->
-                if (date.isNotEmpty() && found.getOrNull(index-1)?.first!=date) Label(date,Role.headerText,14,true)
+            itemsIndexed(found) { _,(_,item) ->
                 Row(Modifier.fillMaxWidth().clip(rounded).background(colors[Role.foodBg])
                     .clickable { if(tab==3) select(item) else edit(item,-1) }.padding(7.dp),
                     verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
