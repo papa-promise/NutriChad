@@ -57,7 +57,15 @@ class DiaryThumbnailTest {
                     val menu=bounds(hasText("⋮"))
                     val kcal=bounds(hasText("1024"))
                     val protein=bounds(hasText("705.6"))
-                    check(protein.right<=kcal.left && abs((protein.top-kcal.top).value)<1)
+                    check(protein.right<=kcal.left) { "Protein overlaps kcal at ${w}dp: $protein / $kcal" }
+                    val proteinCenter=(protein.top+protein.bottom)/2
+                    val kcalCenter=(kcal.top+kcal.bottom)/2
+                    check(abs((proteinCenter-kcalCenter).value)<1.5f) {
+                        "Nutrition values are not vertically centered together at ${w}dp: $protein / $kcal"
+                    }
+                    check((protein.bottom-protein.top).value<24f && (kcal.bottom-kcal.top).value<24f) {
+                        "Nutrition values occupy more than one line at ${w}dp"
+                    }
                     val row=rule.onNodeWithTag("row$i",useUnmergedTree=true).getUnclippedBoundsInRoot()
                     check(abs((start ?: title.left.value)-title.left.value)<1)
                     check(abs((kcalEnd ?: kcal.right.value)-kcal.right.value)<1)
