@@ -7,7 +7,7 @@ import org.junit.Test
 class HistoryTest {
     private fun row(id: String, iso: String, grams: Long = 100, key: String? = null): DiaryRow {
         val ms = Instant.parse(iso).toEpochMilli()
-        val batch = Batch("batch-$ms", iso.take(10), ms, "UTC", "Z", iso)
+        val batch = Batch("batch-$ms", iso.take(10), ms, "UTC", 0, iso)
         val food = Product(id, "Yogurt", Portion(100*SCALE, "г"),
             Nutrients(60*SCALE, null, null, null), providerKey = key)
         return batch to Entry("line-$ms", batch.id, 0, Item(food, Portion(grams*SCALE, "г")))
