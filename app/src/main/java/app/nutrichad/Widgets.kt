@@ -27,6 +27,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 
 val colors: Palette @Composable get() = LocalPalette.current
+internal var photoLayout by mutableIntStateOf(0)
 val rounded = RoundedCornerShape(14.dp)
 @Composable fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPattern(pattern,androidx.compose.ui.platform.LocalConfiguration.current.locales[0]))
 @Composable fun Label(s: String, role: Role = Role.text, size: Int = 14, bold: Boolean = false) =
@@ -189,8 +190,8 @@ internal val diaryRadius=10.dp
     val card=if(open==null) Modifier else Modifier.padding(bottom=diaryGap).clip(shape)
         .then(if(selected) Modifier.border(1.dp,colors[Role.active],shape) else Modifier)
         .clickable(onClick=open)
-    val thumb=if(tall) 48.dp else 40.dp
-    val inset=if(photo==null) 0.dp else thumb-3.dp
+    val thumb=if(photoLayout==1) 32.dp else if(tall) 48.dp else 40.dp
+    val inset=if(isFood && photoLayout==1) thumb-3.dp else if(photo==null) 0.dp else thumb-3.dp
     val meal=when {
         !isFood && items!=null -> Modifier.clip(RoundedCornerShape(6.dp))
             .background(colors[Role.card]).background(colors[Role.protein].copy(alpha=.17f))
@@ -199,13 +200,18 @@ internal val diaryRadius=10.dp
     }
     Box(Modifier.fillMaxWidth().then(meal).then(card)) {
         if(photo!=null) Box(Modifier.matchParentSize()) {
-            PhotoView(photo,(ctx.applicationContext as NutriApp).store,thumb,Modifier.width(thumb).fillMaxHeight().clip(shape).border(1.dp,colors[Role.itemName].copy(alpha=.28f),shape))
+            if(photoLayout==2) {
+                val small=RoundedCornerShape(4.dp)
+                PhotoView(photo,(ctx.applicationContext as NutriApp).store,16.dp,
+                    Modifier.align(Alignment.BottomStart).padding(start=10.dp,bottom=2.dp).size(16.dp)
+                        .clip(small).border(1.dp,colors[Role.itemName].copy(alpha=.28f),small))
+            } else PhotoView(photo,(ctx.applicationContext as NutriApp).store,thumb,Modifier.width(thumb).fillMaxHeight().clip(shape).border(1.dp,colors[Role.itemName].copy(alpha=.28f),shape))
         }
         Row(Modifier.fillMaxWidth().padding(start=10.dp)
             .heightIn(min=if(isFood) { if(tall) 54.dp else 40.dp } else if(tall) 22.dp else 20.dp),
             verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                if(name!=null) Row(Modifier.padding(start=inset),verticalAlignment=Alignment.CenterVertically) {
+                if(name!=null) Row(Modifier.padding(start=if(photoLayout==2) 0.dp else inset),verticalAlignment=Alignment.CenterVertically) {
                     Text(name,color=colors[Role.itemName],fontSize=18.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
                 }
                 Row(verticalAlignment=Alignment.CenterVertically) {

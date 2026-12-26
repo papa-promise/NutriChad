@@ -54,3 +54,12 @@ dependencies {
     androidTestImplementation(libs.runner)
     androidTestImplementation(libs.uitest)
 }
+
+// Isolated emulator capture only; leave all application sources on main.
+android.defaultConfig.testInstrumentationRunnerArguments["class"]="app.nutrichad.BaselineTest"
+val fetchScreens=tasks.register<Exec>("fetchScreens") {
+    val out=layout.buildDirectory.dir("reports/androidTests/frames").get().asFile
+    doFirst { out.mkdirs() }
+    commandLine(System.getenv("ANDROID_HOME")+"/platform-tools/adb","pull","/data/local/tmp/ncframes/.",out.absolutePath)
+}
+tasks.matching { it.name=="connectedDebugAndroidTest" }.configureEach { finalizedBy(fetchScreens) }
