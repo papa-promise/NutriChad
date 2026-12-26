@@ -192,7 +192,8 @@ internal val diaryRadius=10.dp
     val titles=listOf(R.string.short_p,R.string.short_f,R.string.short_c,R.string.short_kcal)
     val values=remember(items) {
         items?.let { group -> listOf(1,2,3,0).map { i ->
-            group.total(i).removeSuffix("*").removeSuffix(",0")
+            val known=group.mapNotNull { it.value(i) }
+            diaryWhole(known.takeIf { it.isNotEmpty() }?.sumOf { it })
         } }
     }
     val tall=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>=700
@@ -277,6 +278,12 @@ internal val diaryRadius=10.dp
     }
 }
 
+internal fun diaryWhole(value:java.math.BigDecimal?):String =
+    value?.setScale(0,java.math.RoundingMode.HALF_UP)?.toPlainString() ?: "—"
+
+private fun GoalProgress.diaryValue(asPercent:Boolean):String =
+    if(asPercent) value(true).removeSuffix("*") else diaryWhole(amount)
+
 @Composable fun Summary(rows:List<DiaryRow>,settings:Settings,day:String,toggle:(Boolean)->Unit,workouts:()->Unit) {
     val ctx=androidx.compose.ui.platform.LocalContext.current
     val stats=remember(rows,settings,day) { rows.map { it.second.item }.progress(settings,day) }
@@ -289,13 +296,13 @@ internal val diaryRadius=10.dp
     Column(Modifier.background(colors[Role.summaryBg],rounded).padding(horizontal=6.dp,vertical=if(compact) 3.dp else 5.dp),
         verticalArrangement=Arrangement.spacedBy(if(compact) 1.dp else 2.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
-            Label(ctx.localized(energy.value(percent).removeSuffix("*")),Role.energy,17,true)
+            Label(ctx.localized(energy.diaryValue(percent)),Role.energy,17,true)
             if(!percent) Label(" "+tr(R.string.short_kcal),Role.energy,12,true)
             CaffeineIndicator(Modifier.weight(1f),rows,day,settings)
             if(goal!=null && !energy.partial && energy.amount!=null) {
                 val left=goal.toBigDecimal()-energy.amount
                 Label(tr(if(left.signum()<0) R.string.over_goal else R.string.left_goal,
-                    ctx.localized(left.abs().display())),Role.energy,12)
+                    ctx.localized(diaryWhole(left.abs()))),Role.energy,12)
             }
         }
         GoalBar(energy,Role.energy)
@@ -308,10 +315,10 @@ internal val diaryRadius=10.dp
             listOf(R.string.short_p,R.string.short_f,R.string.short_c).forEachIndexed { i,id ->
                 val role=listOf(Role.protein,Role.fat,Role.carbs)[i]
                 val stat=stats[i+1]
-                val target=stat.target?.setScale(1,java.math.RoundingMode.HALF_UP)?.stripTrailingZeros()?.toPlainString()
+                val target=stat.target?.let { diaryWhole(it) }
                 val suffix=if(percent) "" else (target?.let { "/"+ctx.localized(it) } ?: "")+tr(R.string.grams)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                    Label(tr(id)+" "+ctx.localized(stat.value(percent).removeSuffix("*"))+suffix,role,12,true)
+                    Label(tr(id)+" "+ctx.localized(stat.diaryValue(percent))+suffix,role,12,true)
                     GoalBar(stat,role)
                 }
             }
