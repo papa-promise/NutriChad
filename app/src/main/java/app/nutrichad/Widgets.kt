@@ -210,9 +210,10 @@ internal val diaryRadius=10.dp
             .heightIn(min=if(isFood) { if(tall) 54.dp else 40.dp } else if(tall) 22.dp else 20.dp),
             verticalAlignment=Alignment.CenterVertically) {
             if(photoColumn) Box(Modifier.width(thumb).align(Alignment.Top)) {
+                val frame=Modifier.size(thumb).clip(shape).border(1.dp,colors[Role.itemName].copy(alpha=.28f),shape)
                 if(photo!=null) PhotoView(photo,(ctx.applicationContext as NutriApp).store,thumb,
-                    Modifier.size(thumb).clip(shape).border(1.dp,colors[Role.itemName].copy(alpha=.28f),shape))
-                else if(isFood) Box(Modifier.size(thumb),contentAlignment=Alignment.Center) {
+                    frame)
+                else if(isFood) Box(frame,contentAlignment=Alignment.Center) {
                     Glyph.bowl.draw(Role.hint,20,Modifier.testTag("diaryPhotoPlaceholder"),opacity=.72f,stroke=1.65f)
                 }
             }
