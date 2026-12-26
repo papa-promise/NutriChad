@@ -12,8 +12,8 @@ android {
         applicationId = "app.nutrichad"
         minSdk = 26
         targetSdk = 35
-        versionCode = 30
-        versionName = "0.4.20"
+        versionCode = 31
+        versionName = "0.4.21"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
