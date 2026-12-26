@@ -67,7 +67,7 @@ internal fun reflectedPosition(distance:Float,limit:Float):Float {
         // Android render node translation, without invalidating the Compose list.
         val sprite=remember(side,palette,empty) {
             val bitmap=createBitmap(side,side)
-            Chad(ctx,palette,if(empty) 0.13f else 0.075f).draw(Canvas(bitmap),side/2f,side/2f,side.toFloat())
+            Chad(ctx,palette,if(empty) 0.13f else 0.04f).draw(Canvas(bitmap),side/2f,side/2f,side.toFloat())
             bitmap
         }
         val host=remember(ctx) { FrameLayout(ctx) }
