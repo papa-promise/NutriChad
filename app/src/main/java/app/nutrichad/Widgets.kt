@@ -27,6 +27,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 
 val colors: Palette @Composable get() = LocalPalette.current
+internal var variant by mutableIntStateOf(0)
 val rounded = RoundedCornerShape(14.dp)
 @Composable fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPattern(pattern,androidx.compose.ui.platform.LocalConfiguration.current.locales[0]))
 @Composable fun Label(s: String, role: Role = Role.text, size: Int = 14, bold: Boolean = false) =
@@ -191,6 +192,13 @@ internal val diaryRadius=10.dp
         .clickable(onClick=open)
     val thumb=if(tall) 48.dp else 40.dp
     val inset=if(photo==null) 0.dp else thumb-3.dp
+    @Composable fun tile(w:Int,h:Int,modifier:Modifier=Modifier) {
+        if(photo!=null) {
+            val frame=RoundedCornerShape(6.dp)
+            PhotoView(photo,(ctx.applicationContext as NutriApp).store,maxOf(w,h).dp,modifier.size(w.dp,h.dp)
+                .clip(frame).border(1.dp,colors[Role.itemName].copy(alpha=.28f),frame))
+        }
+    }
     val meal=when {
         !isFood && items!=null -> Modifier.clip(RoundedCornerShape(6.dp))
             .background(colors[Role.card]).background(colors[Role.protein].copy(alpha=.17f))
@@ -198,18 +206,26 @@ internal val diaryRadius=10.dp
         else -> Modifier
     }
     Box(Modifier.fillMaxWidth().then(meal).then(card)) {
-        if(photo!=null) Box(Modifier.matchParentSize()) {
+        if(photo!=null && variant==0) Box(Modifier.matchParentSize()) {
             PhotoView(photo,(ctx.applicationContext as NutriApp).store,thumb,Modifier.width(thumb).fillMaxHeight().clip(shape).border(1.dp,colors[Role.itemName].copy(alpha=.28f),shape))
         }
         Row(Modifier.fillMaxWidth().padding(start=10.dp)
             .heightIn(min=if(isFood) { if(tall) 54.dp else 40.dp } else if(tall) 22.dp else 20.dp),
             verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                if(name!=null) Row(Modifier.padding(start=inset),verticalAlignment=Alignment.CenterVertically) {
-                    Text(name,color=colors[Role.itemName],fontSize=18.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
+                if(name!=null) Row(Modifier.padding(start=if(variant==0) inset else 0.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Text(name,Modifier.weight(1f,fill=variant!=6),color=colors[Role.itemName],fontSize=18.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
+                    if(photo!=null) when(variant) {
+                        1 -> tile(30,30,Modifier.padding(start=4.dp,top=1.dp))
+                        3 -> tile(56,36,Modifier.padding(start=4.dp))
+                        6 -> tile(38,24,Modifier.padding(start=6.dp))
+                    }
                 }
                 Row(verticalAlignment=Alignment.CenterVertically) {
-                    Row(Modifier.weight(3.45f).padding(start=inset),verticalAlignment=Alignment.CenterVertically,content=product)
+                    Box(Modifier.weight(3.45f),contentAlignment=Alignment.CenterStart) {
+                        if(variant==4 && photo!=null) tile(34,22)
+                        Row(Modifier.fillMaxWidth().padding(start=inset),verticalAlignment=Alignment.CenterVertically,content=product)
+                    }
                     titles.forEachIndexed { i,id ->
                         Text(values?.get(i)?.let { ctx.localized(it) } ?: tr(id),Modifier.weight(if(i==3) 1.3f else 1f).padding(start=2.dp),
                             color=colors[macroRoles[(i+1)%4]],fontSize=if((values?.get(i)?.length ?: 0)>=5) 11.sp else if(isFood) 14.sp else 13.sp,lineHeight=17.sp,textAlign=TextAlign.End,
@@ -217,7 +233,10 @@ internal val diaryRadius=10.dp
                     }
                 }
             }
-            Box(Modifier.width(36.dp),contentAlignment=Alignment.Center) { actions?.invoke() }
+            if(variant==2 && photo!=null) Column(Modifier.width(36.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                Box { actions?.invoke() }
+                tile(32,32,Modifier.padding(bottom=2.dp))
+            } else Box(Modifier.width(36.dp).align(if(variant==3 && photo!=null) Alignment.Top else Alignment.CenterVertically),contentAlignment=Alignment.Center) { actions?.invoke() }
         }
     }
 }
@@ -232,6 +251,9 @@ internal val diaryRadius=10.dp
         Box(Modifier.size(36.dp,40.dp).clickable(role=UiRole.Button,onClickLabel=tr(R.string.entry_menu)) { menu=true },
             contentAlignment=Alignment.Center) { Label("⋮",if(menu) Role.active else Role.dim,23,true) }
         DropdownMenu(menu,{menu=false},modifier=Modifier.widthIn(min=194.dp),shape=rounded,containerColor=colors[Role.card]) {
+            if(variant==5 && item.snapshot.photoId!=null) {
+                PhotoView(item.snapshot.photoId,(ctx.applicationContext as NutriApp).store,170.dp,Modifier.padding(horizontal=12.dp).size(170.dp).clip(rounded))
+            }
             DropdownMenuItem({ Label(tr(R.string.duplicate),Role.text,15,true) },{ menu=false;repeat() },leadingIcon={ Glyph.copy.draw(Role.active) })
             HorizontalDivider(color=colors[Role.line])
             DropdownMenuItem({ Label(tr(R.string.delete),Role.danger,15,true) },{ menu=false;ask=true },leadingIcon={ Glyph.bin.draw(Role.danger) })
