@@ -148,4 +148,5 @@
     <string name="search_start">Enter a food name or scan a barcode.</string>
     <string name="sync_partial">* Sum of known values. Some foods have missing data.</string>
     <string name="sync_conflict">Skipped due to a conflict</string>
+    <string name="clear_field">Clear %1$s</string>
 </resources>
