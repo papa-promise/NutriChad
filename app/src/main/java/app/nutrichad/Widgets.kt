@@ -210,7 +210,7 @@ internal val diaryRadius=10.dp
             verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 if(name!=null) Row(verticalAlignment=Alignment.CenterVertically) {
-                    Text(name,color=colors[Role.itemName],fontSize=18.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
+                    Text(name,color=colors[Role.itemName],fontSize=17.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
                 }
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Row(Modifier.weight(3.45f),verticalAlignment=Alignment.CenterVertically,content=product)
