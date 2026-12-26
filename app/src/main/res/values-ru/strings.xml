@@ -68,7 +68,7 @@
     <string name="fat">"Жиры"</string>
     <string name="carbs">"Углеводы"</string>
     <string name="grams">" г"</string>
-    <string name="partial">"* Неполные данные"</string>
+
     <string name="today">"Сегодня"</string>
     <string name="back">"Назад"</string>
     <string name="cancelled">"Импорт отменён"</string>
@@ -115,7 +115,7 @@
     <string name="left_goal">Осталось %1$s ккал</string>
     <string name="over_goal">Сверх цели %1$s ккал</string>
     <string name="no_updates">Нечего отправлять. Изменений не будет.</string>
-    <string name="incomplete">Неполные данные</string>
+
     <string name="optional_goals">Оставьте поле пустым, чтобы отключить цель.</string>
     <string name="invalid_macro">Укажите положительные значения. Сумма долей не должна превышать 100%.</string>
     <string name="amount_mode">ккал / г</string>
@@ -129,7 +129,7 @@
     <string name="fs_device">ID устройства из адаптера (необязательно)</string>
     <string name="sync_today">Синхронизировать сегодня · Intervals.icu</string>
     <string name="auto_today">Автоматически отправлять КБЖУ за сегодня</string>
-    <string name="sync_hint">Только сегодня по времени телефона. Отправляются известные суммы, включая неполные (*). Пропуски не считаются нулями. Очистить можно только прежние значения NutriChad.</string>
+    <string name="sync_hint">Только сегодня по времени телефона. Отправляются известные суммы, включая неполные. Пропуски не считаются нулями. Очистить можно только прежние значения NutriChad.</string>
     <string name="more_food">Показать ещё</string>
     <string name="retry_food">Повторить</string>
     <string name="expired_food">Сессия истекла. Подключитесь снова в интеграциях.</string>
@@ -146,7 +146,7 @@
     <string name="use_serving">Выбрать порцию</string>
     <string name="detail_error">Не удалось загрузить подробности. Можно использовать данные из поиска.</string>
     <string name="search_start">Введите название продукта или отсканируйте штрихкод.</string>
-    <string name="sync_partial">* Сумма известных значений. У части продуктов нет данных.</string>
+
     <string name="sync_conflict">Пропущено из-за конфликта</string>
     <string name="clear_field">Очистить поле «%1$s»</string>
 </resources>
