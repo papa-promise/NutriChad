@@ -207,8 +207,8 @@ internal val diaryRadius=10.dp
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Row(Modifier.weight(3.45f),verticalAlignment=Alignment.CenterVertically,content=product)
                     titles.forEachIndexed { i,id ->
-                        Text(values?.get(i)?.let { ctx.localized(it) } ?: tr(id),Modifier.weight(if(i==3) 1.3f else 1f).padding(start=2.dp),
-                            color=colors[macroRoles[(i+1)%4]],fontSize=if((values?.get(i)?.length ?: 0)>=5) 11.sp else if(isFood) 14.sp else 13.sp,lineHeight=17.sp,textAlign=TextAlign.End,
+                        Text(values?.get(i)?.let { ctx.localized(it) } ?: tr(id),Modifier.weight(if(i==3) 1.3f else 1f).padding(horizontal=1.dp),
+                            color=colors[macroRoles[(i+1)%4]],fontSize=if((values?.get(i)?.length ?: 0)>=5) 11.sp else if(isFood) 14.sp else 13.sp,lineHeight=17.sp,textAlign=TextAlign.Center,
                             fontWeight=if(i==3 || !isFood) FontWeight.Bold else FontWeight.Medium)
                     }
                 }
