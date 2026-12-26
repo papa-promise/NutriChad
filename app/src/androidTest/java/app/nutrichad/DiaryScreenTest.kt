@@ -68,7 +68,15 @@ class DiaryScreenTest {
         icon.draw(Canvas(rendered))
         app.openFileOutput("icon.png",0).use { rendered.compress(Bitmap.CompressFormat.PNG,100,it) }
         val photoBounds=rule.onNodeWithContentDescription(app.getString(R.string.photo),useUnmergedTree=true).getUnclippedBoundsInRoot()
-        check((photoBounds.bottom-photoBounds.top).value>=40 && photoBounds.right<rule.onNodeWithText("Apple",useUnmergedTree=true).getUnclippedBoundsInRoot().left)
+        val expectedThumb=if(rule.activity.resources.configuration.screenHeightDp>=700) 48f else 40f
+        check(kotlin.math.abs((photoBounds.bottom-photoBounds.top).value-expectedThumb)<1f)
+        check(kotlin.math.abs((photoBounds.right-photoBounds.left).value-expectedThumb)<1f)
+        val apple=rule.onNodeWithText("Apple",useUnmergedTree=true).getUnclippedBoundsInRoot()
+        check(apple.right<=photoBounds.left)
+        for(food in foods) {
+            val nameBounds=rule.onNodeWithText(food,useUnmergedTree=true).getUnclippedBoundsInRoot()
+            check(kotlin.math.abs((apple.left-nameBounds.left).value)<1f)
+        }
         rule.onNodeWithText("⋯").performClick()
         rule.onNodeWithText(app.getString(R.string.stats_title)).performClick()
         waitFor(app.getString(R.string.logged_days))
