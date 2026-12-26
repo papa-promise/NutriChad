@@ -19,6 +19,7 @@ enum class Glyph(val path:String) {
     evening("M20.5 14A9 9 0 0 1 10 3.5a9 9 0 1 0 10.5 10.5Z"),
     workout("M3 9v6m3-9v12m12-12v12m3-9v6M1 12h2m3 0h12m3 0h2"),
     meals("M3 3v6a3 3 0 0 0 6 0V3M6 3v18M19 21V3c-3 1-5 5-5 10h5"),
+    bowl("M3 12h18c-.7 4.5-3.8 7-7.7 7h-2.6C6.8 19 3.7 16.5 3 12Zm8 0 7.5-10M15 12 21 3"),
     share("M8 11L16 6M8 13l8 5M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0"),
     copy("M10 8h9q2 0 2 2v10q0 2-2 2h-9q-2 0-2-2V10q0-2 2-2M5 16H4q-2 0-2-2V4q0-2 2-2h10q2 0 2 2v1"),
     bin("M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7"),
@@ -28,12 +29,12 @@ enum class Glyph(val path:String) {
     pct("M5 19L19 5M9 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M19 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"),
 }
 
-@Composable fun Glyph.draw(role:Role,size:Int=20) {
+@Composable fun Glyph.draw(role:Role,size:Int=20,modifier:Modifier=Modifier,opacity:Float=1f,stroke:Float=2f) {
     val outline=remember(this) { PathParser().parsePathString(path).toPath() }
-    val tint=colors[role]
-    Canvas(Modifier.size(size.dp)) {
+    val tint=colors[role].let { it.copy(alpha=it.alpha*opacity) }
+    Canvas(modifier.size(size.dp)) {
         scale(this.size.width/24f,pivot=androidx.compose.ui.geometry.Offset.Zero) {
-            drawPath(outline,tint,style=Stroke(2f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+            drawPath(outline,tint,style=Stroke(stroke,cap=StrokeCap.Round,join=StrokeJoin.Round))
         }
     }
 }
