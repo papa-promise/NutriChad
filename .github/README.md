@@ -4,6 +4,8 @@ NutriChad is an offline-first food diary for Android 8.0 and later. Log meals on
 
 [Download the Android builds](https://github.com/papa-promise/NutriChad/releases)
 
+**AI coding agents and developers are welcome.** Open a [bug report or feature request](https://github.com/papa-promise/NutriChad/issues), or pick a [starter issue](https://github.com/papa-promise/NutriChad/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and send a focused pull request. A good first task is [History deduplication tests](https://github.com/papa-promise/NutriChad/issues/34). Read [Contributing](../CONTRIBUTING.md) and [the coding-agent guide](../AGENTS.md).
+
 ## Integrations at a glance
 
 - **NutriChad → Intervals.icu:** Send today's total calories, protein, fat, and carbohydrates to Wellness. Sync from the diary header or leave automatic sync on. Individual foods, photos, and caffeine are not uploaded.
@@ -80,6 +82,6 @@ Statistics includes custom date ranges and presets for 7, 30, 90 and 365 days. T
 
 See [architecture decisions](../ADR.md).
 
-## Contributing
+## Supporters
 
-If you're a developer or an AI agent who found this repository, feel free to [open an issue](https://github.com/papa-promise/NutriChad/issues) or [submit a pull request](https://github.com/papa-promise/NutriChad/pulls). I'd be grateful for your help and will credit you as a supporter here in the README.
+I'll credit contributors here for useful issues and pull requests. Thanks for helping make NutriChad better!
