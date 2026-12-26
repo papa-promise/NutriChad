@@ -21,9 +21,10 @@ class BaselineTest {
             rule.waitForIdle()
             Thread.sleep(900)
             val bmp=auto.takeScreenshot()
-            val pipes=auto.executeShellCommandRw("cat > /data/local/tmp/ncframes/$key.png")
+            val pipes=auto.executeShellCommandRw("dd of=/data/local/tmp/ncframes/$key.png")
             ParcelFileDescriptor.AutoCloseOutputStream(pipes[1]).use { bmp.compress(Bitmap.CompressFormat.PNG,100,it) }
             ParcelFileDescriptor.AutoCloseInputStream(pipes[0]).use { it.readBytes() }
+            check(shell("stat -c %s /data/local/tmp/ncframes/$key.png").trim().toLong()>100)
         }
         fun node(id:Int)=rule.onNodeWithText(app.getString(id))
         val b=Bitmap.createBitmap(100,100,Bitmap.Config.ARGB_8888)
@@ -37,8 +38,8 @@ class BaselineTest {
         }
         val theme=app.assets.open("Gruvbox.json").bufferedReader().use { it.readText() }
         store.apply(Settings(themes=listOf(theme),active=theme,grouping=2,hideChad=true))
-        for(i in listOf(70,4,2,0)) {
-            val items=(when(i){70->listOf(3);4->listOf(0);2->listOf(1);else->listOf(0,1,2)}).map { Item(products[it],meal=0) }
+        for(i in listOf(70,4,2,1,0)) {
+            val items=(when(i){70->listOf(3);4->listOf(0);2->listOf(1);1->listOf(0,0);else->listOf(0,1,2)}).map { Item(products[it],meal=0) }
             store.confirm(store.diary.open(day.minusDays(i.toLong())).copy(changes=products,items=items))
         }
         store.load(day.toString()).rows.forEachIndexed { i,(_,e)->store.edit(e,e.item.portion,480+i,0) }
@@ -63,6 +64,8 @@ class BaselineTest {
         rule.waitForIdle()
 
         rule.onNodeWithContentDescription(app.getString(R.string.add)).performClick()
+        node(R.string.fast).performClick()
+        shot("quick")
         node(R.string.history).performClick()
         shot("history")
         node(R.string.mine).performClick()
