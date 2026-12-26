@@ -17,6 +17,17 @@ import kotlin.math.abs
 class DiaryThumbnailTest {
     @get:Rule val rule=createAndroidComposeRule<MainActivity>()
 
+    @Test fun wholeDisplayRoundsOnlyTheText() {
+        for((raw,expected) in listOf("0.49" to "0","0.50" to "1","0.51" to "1","1.49" to "1","1.50" to "2","1.51" to "2")) {
+            val p=Product("boundary",raw,Portion(100*SCALE,"г"),Nutrients(number(raw),null,null,null))
+            val item=Item(p)
+            check(diaryWhole(item.value(0))==expected)
+            check(item.value(0)?.compareTo(raw.toBigDecimal())==0 && p.nutrients.values()[0]==number(raw))
+            check(diaryWhole(item.value(1))=="—")
+        }
+        check(diaryWhole(java.math.BigDecimal.ZERO)=="0")
+    }
+
     @Test fun mixedRowsKeepNamesNumbersAndPhotosAligned() {
         val app=rule.activity.application as NutriApp
         val id="layout-test-photo".toByteArray().digest()
@@ -56,7 +67,7 @@ class DiaryThumbnailTest {
                     val title=bounds(hasText(name))
                     val menu=bounds(hasText("⋮"))
                     val kcal=bounds(hasText("1024"))
-                    val protein=bounds(hasText("705.6"))
+                    val protein=bounds(hasText("706"))
                     check(protein.right<=kcal.left) { "Protein overlaps kcal at ${w}dp: $protein / $kcal" }
                     val proteinCenter=(protein.top+protein.bottom)/2
                     val kcalCenter=(kcal.top+kcal.bottom)/2
