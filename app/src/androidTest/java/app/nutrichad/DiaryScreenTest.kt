@@ -72,7 +72,7 @@ class DiaryScreenTest {
         check(kotlin.math.abs((photoBounds.bottom-photoBounds.top).value-expectedThumb)<1f)
         check(kotlin.math.abs((photoBounds.right-photoBounds.left).value-expectedThumb)<1f)
         val apple=rule.onNodeWithText("Apple",useUnmergedTree=true).getUnclippedBoundsInRoot()
-        check(apple.right<=photoBounds.left)
+        check(photoBounds.right<=apple.left)
         for(food in foods) {
             val nameBounds=rule.onNodeWithText(food,useUnmergedTree=true).getUnclippedBoundsInRoot()
             check(kotlin.math.abs((apple.left-nameBounds.left).value)<1f)
