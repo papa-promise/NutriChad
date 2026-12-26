@@ -264,7 +264,7 @@ internal val diaryRadius=10.dp
     Column(Modifier.background(colors[Role.summaryBg],rounded).padding(horizontal=6.dp,vertical=if(compact) 3.dp else 5.dp),
         verticalArrangement=Arrangement.spacedBy(if(compact) 1.dp else 2.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
-            Label(ctx.localized(energy.value(percent)),Role.energy,17,true)
+            Label(ctx.localized(energy.value(percent).removeSuffix("*")),Role.energy,17,true)
             if(!percent) Label(" "+tr(R.string.short_kcal),Role.energy,12,true)
             CaffeineIndicator(Modifier.weight(1f),rows,day,settings)
             if(goal!=null && !energy.partial && energy.amount!=null) {
