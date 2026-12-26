@@ -16,6 +16,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource as tr
 import androidx.compose.ui.semantics.Role as UiRole
 import androidx.compose.ui.text.font.FontWeight
@@ -211,6 +212,9 @@ internal val diaryRadius=10.dp
             if(photoColumn) Box(Modifier.width(thumb).align(Alignment.Top)) {
                 if(photo!=null) PhotoView(photo,(ctx.applicationContext as NutriApp).store,thumb,
                     Modifier.size(thumb).clip(shape).border(1.dp,colors[Role.itemName].copy(alpha=.28f),shape))
+                else if(isFood) Box(Modifier.size(thumb),contentAlignment=Alignment.Center) {
+                    Glyph.bowl.draw(Role.hint,20,Modifier.testTag("diaryPhotoPlaceholder"),opacity=.72f,stroke=1.65f)
+                }
             }
             Column(Modifier.weight(1f).padding(start=if(photoColumn) 7.dp else 10.dp)) {
                 if(name!=null) Row(verticalAlignment=Alignment.CenterVertically) {
