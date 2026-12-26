@@ -47,6 +47,21 @@ class BaselineTest {
         store.changeSettings { it.copy(grouping=0) }
         rule.activityRule.scenario.recreate()
         shot("plain")
+        val locale=app.resources.configuration.locales[0]
+        rule.onNodeWithText(day.format(java.time.format.DateTimeFormatter.ofPattern("EE, d MMMM",locale))).performClick()
+        shot("calendar")
+        node(R.string.today).performScrollTo().performClick()
+        rule.onNodeWithText("⋯").performClick()
+        shot("menu")
+        node(R.string.settings).performClick()
+        node(R.string.integrations).performScrollTo().performClick()
+        node(R.string.key).performScrollTo().performTextReplacement("example")
+        shot("masked")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+
         rule.onNodeWithContentDescription(app.getString(R.string.add)).performClick()
         node(R.string.history).performClick()
         shot("history")
@@ -66,5 +81,14 @@ class BaselineTest {
         shot("scan")
         shell("input keyevent 4")
         shot("return")
+        auto.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
+        Thread.sleep(1300)
+        shot("wide")
+        rule.onNodeWithContentDescription(app.getString(R.string.scan)).performClick()
+        Thread.sleep(2000)
+        shot("widescan")
+        shell("input keyevent 4")
+        shot("widereturn")
+        auto.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
     }
 }
