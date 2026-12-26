@@ -189,7 +189,7 @@ internal val diaryRadius=10.dp
     val titles=listOf(R.string.short_p,R.string.short_f,R.string.short_c,R.string.short_kcal)
     val values=remember(items) {
         items?.let { group -> listOf(1,2,3,0).map { i ->
-            group.total(i).replace(",0*","*").removeSuffix(",0")
+            group.total(i).removeSuffix("*").removeSuffix(",0")
         } }
     }
     val tall=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>=700
@@ -286,12 +286,12 @@ internal val diaryRadius=10.dp
                 val target=stat.target?.setScale(1,java.math.RoundingMode.HALF_UP)?.stripTrailingZeros()?.toPlainString()
                 val suffix=if(percent) "" else (target?.let { "/"+ctx.localized(it) } ?: "")+tr(R.string.grams)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                    Label(tr(id)+" "+ctx.localized(stat.value(percent))+suffix,role,12,true)
+                    Label(tr(id)+" "+ctx.localized(stat.value(percent).removeSuffix("*"))+suffix,role,12,true)
                     GoalBar(stat,role)
                 }
             }
         }
-        if(stats.any { it.partial }) Label(tr(R.string.partial),Role.warning,11)
+
         if(percent && stats.any { it.target==null }) Label(tr(R.string.missing_goal),Role.hint,11)
     }
 }
