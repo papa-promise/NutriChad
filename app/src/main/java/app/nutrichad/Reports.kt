@@ -154,13 +154,12 @@ fun dayContent(ctx: Context,day: LocalDate,data: ViewData,json: Boolean):String 
                         ReportValue(tr(R.string.logged_days),days.size.toString(),Role.hint)
                         if(values.isNotEmpty()) {
                             val sum=values.sumOf { it }
-                            val partial=stats.values.any { it.second }
-                            val suffix=if(partial) "*" else ""
-                            ReportValue(tr(R.string.range_sum),ctx.localized(sum.display())+suffix,role)
+
+                            ReportValue(tr(R.string.range_sum),ctx.localized(sum.display()),role)
                             val avg=sum.divide(values.size.toBigDecimal(),1,java.math.RoundingMode.HALF_UP)
-                            ReportValue(tr(R.string.mean_day)+" ("+values.size+")",ctx.localized(avg.display())+suffix,role)
-                            if(partial) Label(tr(R.string.partial),Role.warning,12)
-                        } else if(metric!=18) Label(tr(R.string.incomplete),Role.hint) else Label("—",Role.hint)
+                            ReportValue(tr(R.string.mean_day)+" ("+values.size+")",ctx.localized(avg.display()),role)
+
+                        } else Label("—",Role.hint)
                     }
                 }
             }
@@ -168,7 +167,7 @@ fun dayContent(ctx: Context,day: LocalDate,data: ViewData,json: Boolean):String 
         items(stats.entries.toList(),key={it.key}) { (date,row) ->
             Column(Modifier.fillMaxWidth().clickable { pick(LocalDate.parse(date)) }.padding(vertical=6.dp),
                 verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                ReportValue(date,row.first?.let { ctx.localized(it.display())+if(row.second) "*" else "" } ?: "—",role)
+                ReportValue(date,row.first?.let { ctx.localized(it.display()) } ?: "—",role)
                 LinearProgressIndicator(progress={ (row.first?.toFloat() ?: 0f)/max },
                     modifier=Modifier.fillMaxWidth(),color=color,trackColor=colors[Role.track])
             }

@@ -33,10 +33,8 @@ private fun NutriApp.describe(update:Update):String {
             val value=summary.values[name]?.jsonPrimitive?.content
             append("\n"+getString(labels[i])+"  ")
             append(value?.let { localized(it.toBigDecimal().stripTrailingZeros().toPlainString()) } ?: "—")
-            if(name in summary.partial) append("*")
             if(name in update.conflicts) append(" · "+getString(R.string.sync_conflict))
         }
-        if(summary.partial.isNotEmpty()) append("\n"+getString(R.string.sync_partial))
     }
 }
 private val NutriApp.prefs get()=getSharedPreferences("wellness",Context.MODE_PRIVATE)

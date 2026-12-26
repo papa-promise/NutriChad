@@ -68,7 +68,7 @@
     <string name="fat">"Fat"</string>
     <string name="carbs">"Carbs"</string>
     <string name="grams">" g"</string>
-    <string name="partial">"* Incomplete data"</string>
+
     <string name="today">"Today"</string>
     <string name="back">"Back"</string>
     <string name="cancelled">"Import cancelled"</string>
@@ -115,7 +115,7 @@
     <string name="left_goal">%1$s kcal remaining</string>
     <string name="over_goal">%1$s kcal over goal</string>
     <string name="no_updates">Nothing to send. No changes will be made.</string>
-    <string name="incomplete">Incomplete, skipped</string>
+
     <string name="optional_goals">Leave a goal blank to turn it off.</string>
     <string name="invalid_macro">Use positive values. Total calorie shares cannot exceed 100%.</string>
     <string name="amount_mode">kcal / g</string>
@@ -129,7 +129,7 @@
     <string name="fs_device">Adapter device ID (optional)</string>
     <string name="sync_today">Sync today · Intervals.icu</string>
     <string name="auto_today">Automatically send today’s nutrition</string>
-    <string name="sync_hint">Today only, in phone time. Sends known totals including partial sums (*). Missing values are never counted as zero. Only previous NutriChad values can be cleared.</string>
+    <string name="sync_hint">Today only, in phone time. Sends known totals including partial sums. Missing values are never counted as zero. Only previous NutriChad values can be cleared.</string>
     <string name="more_food">Show more</string>
     <string name="retry_food">Retry</string>
     <string name="expired_food">Session expired. Reconnect in Integrations.</string>
@@ -146,7 +146,7 @@
     <string name="use_serving">Use serving</string>
     <string name="detail_error">Could not load details. Search values are still available.</string>
     <string name="search_start">Enter a food name or scan a barcode.</string>
-    <string name="sync_partial">* Sum of known values. Some foods have missing data.</string>
+
     <string name="sync_conflict">Skipped due to a conflict</string>
     <string name="clear_field">Clear %1$s</string>
 </resources>

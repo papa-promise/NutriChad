@@ -189,7 +189,7 @@ internal val diaryRadius=10.dp
     val titles=listOf(R.string.short_p,R.string.short_f,R.string.short_c,R.string.short_kcal)
     val values=remember(items) {
         items?.let { group -> listOf(1,2,3,0).map { i ->
-            group.total(i).replace(",0*","*").removeSuffix(",0")
+            group.total(i).removeSuffix("*").removeSuffix(",0")
         } }
     }
     val tall=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>=700
@@ -214,7 +214,7 @@ internal val diaryRadius=10.dp
             }
             Column(Modifier.weight(1f).padding(start=if(photoColumn) 7.dp else 10.dp)) {
                 if(name!=null) Row(verticalAlignment=Alignment.CenterVertically) {
-                    Text(name,color=colors[Role.itemName],fontSize=18.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
+                    Text(name,color=colors[Role.itemName],fontSize=17.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
                 }
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Row(Modifier.weight(3.45f),verticalAlignment=Alignment.CenterVertically,content=product)
@@ -264,7 +264,7 @@ internal val diaryRadius=10.dp
     Column(Modifier.background(colors[Role.summaryBg],rounded).padding(horizontal=6.dp,vertical=if(compact) 3.dp else 5.dp),
         verticalArrangement=Arrangement.spacedBy(if(compact) 1.dp else 2.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
-            Label(ctx.localized(energy.value(percent)),Role.energy,17,true)
+            Label(ctx.localized(energy.value(percent).removeSuffix("*")),Role.energy,17,true)
             if(!percent) Label(" "+tr(R.string.short_kcal),Role.energy,12,true)
             CaffeineIndicator(Modifier.weight(1f),rows,day,settings)
             if(goal!=null && !energy.partial && energy.amount!=null) {
@@ -286,12 +286,12 @@ internal val diaryRadius=10.dp
                 val target=stat.target?.setScale(1,java.math.RoundingMode.HALF_UP)?.stripTrailingZeros()?.toPlainString()
                 val suffix=if(percent) "" else (target?.let { "/"+ctx.localized(it) } ?: "")+tr(R.string.grams)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                    Label(tr(id)+" "+ctx.localized(stat.value(percent))+suffix,role,12,true)
+                    Label(tr(id)+" "+ctx.localized(stat.value(percent).removeSuffix("*"))+suffix,role,12,true)
                     GoalBar(stat,role)
                 }
             }
         }
-        if(stats.any { it.partial }) Label(tr(R.string.partial),Role.warning,11)
+
         if(percent && stats.any { it.target==null }) Label(tr(R.string.missing_goal),Role.hint,11)
     }
 }
