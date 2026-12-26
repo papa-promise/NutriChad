@@ -64,7 +64,9 @@ class DiaryThumbnailTest {
                     check(title.right<=menu.left && kcal.right<=menu.left && kcal.bottom<=row.bottom)
                     if(i==1) {
                         rule.onNode(inRow(i,photoMatcher),useUnmergedTree=true).assertDoesNotExist()
+                        rule.onNode(inRow(i,hasTestTag("diaryPhotoPlaceholder")),useUnmergedTree=true).assertIsDisplayed()
                     } else {
+                        rule.onNode(inRow(i,hasTestTag("diaryPhotoPlaceholder")),useUnmergedTree=true).assertDoesNotExist()
                         val pic=bounds(photoMatcher)
                         check(abs((pic.right-pic.left).value-expected)<1 && abs((pic.bottom-pic.top).value-expected)<1)
                         check(abs((row.left-pic.left).value)<1 && abs((row.top-pic.top).value)<1 && pic.right<=title.left)
@@ -75,6 +77,7 @@ class DiaryThumbnailTest {
             val withGutter=name.getUnclippedBoundsInRoot().left.value
             rule.runOnIdle { showPhotos.value=false }
             rule.onAllNodesWithContentDescription(app.getString(R.string.photo),useUnmergedTree=true).assertCountEquals(0)
+            rule.onAllNodesWithTag("diaryPhotoPlaceholder",useUnmergedTree=true).assertCountEquals(0)
             val withoutGutter=name.getUnclippedBoundsInRoot().left.value
             check(abs(withGutter-withoutGutter-(expected-3))<1)
             rule.runOnIdle { showPhotos.value=true }
