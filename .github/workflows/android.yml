@@ -1,37 +1,33 @@
-name: One-off private palette proof
-on: [push]
+name: One-off Android system palette proof
+on: [push, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  capture:
+  verify:
     if: github.ref_name == 'dot/private-palette-proof-20261228'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { palette: Gruvbox, sha: '1172bc08b0c60c237bc1757e4c9aafaaa2004840' }
-          - { palette: Lagoon, sha: '471dbe273024da9038e495a16e355a213a825ac7' }
-          - { palette: Plum, sha: '471dbe273024da9038e495a16e355a213a825ac7' }
+        api: [30, 34]
     steps:
       - uses: actions/checkout@v4
         with: {path: harness, persist-credentials: false}
       - uses: actions/checkout@v4
-        with: {path: code, ref: '${{ matrix.sha }}', persist-credentials: false}
+        with: {path: code, ref: '56b0012ee56dbf9b99918d2b78c87126af910642', persist-credentials: false}
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: 17}
       - uses: gradle/actions/setup-gradle@v4
       - run: |
-          cp harness/private-qa/ThemeCaptureTest.kt code/app/src/androidTest/java/app/nutrichad/
-          cp harness/private-qa/{Lagoon,Plum}.json code/themes/
+          cp harness/private-qa/LivePaletteCaptureTest.kt code/app/src/androidTest/java/app/nutrichad/
           cd code && ./gradlew assembleDebug assembleDebugAndroidTest
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: default
           disable-animations: true
@@ -43,13 +39,11 @@ jobs:
             adb shell cmd connectivity airplane-mode enable
             adb install code/app/build/outputs/apk/debug/app-debug.apk
             adb install code/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -e class app.nutrichad.ThemeCaptureTest -e palette ${{ matrix.palette }} app.nutrichad.debug.test/androidx.test.runner.AndroidJUnitRunner
-            mkdir -p private-frames
-            for name in diary menu settings style add editor dialog search; do adb exec-out run-as app.nutrichad.debug cat files/qa-$name.png > private-frames/$name.png; done
-            for f in private-frames/*.png; do file "$f" | grep 'PNG image data'; done
-            tar -C private-frames -czf - . | openssl cms -encrypt -binary -aes-256-cbc -outform DER -out private-frames.p7m harness/private-qa/public.pem
+            bash harness/private-qa/run-live.sh ${{ matrix.api }}
       - uses: actions/upload-artifact@v4
+        if: matrix.api == 34 && always()
         with:
-          name: sealed-${{ matrix.palette }}
+          name: sealed-live-system
           retention-days: 1
+          if-no-files-found: ignore
           path: private-frames.p7m
