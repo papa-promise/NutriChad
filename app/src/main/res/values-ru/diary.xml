@@ -31,4 +31,15 @@
     <string name="delete_photo_kept">Это фото используется и не будет удалено.</string>
     <string name="delete_photo_unique">Фото также будет удалено.</string>
     <string name="delete_keeps_diary">Записи в дневнике останутся как есть.</string>
+    <string name="ai_date_range">Диапазон дат</string>
+    <string name="ai_range_hint">Выбери первый и последний день дневника.</string>
+    <string name="ai_from">С</string>
+    <string name="ai_to">По</string>
+    <string name="ai_continue">Продолжить</string>
+    <string name="ai_range_order">Конец диапазона не может быть раньше начала.</string>
+    <string name="ai_range_display">%1$s → %2$s</string>
+    <string name="ai_save_txt">Сохранить TXT</string>
+    <string name="ai_export_saved">TXT сохранён</string>
+    <string name="ai_copy_limit">Слишком много текста. Поделись файлом или сохрани TXT.</string>
+    <string name="ai_export_failed">Не удалось экспортировать диапазон. Попробуй ещё раз.</string>
 </resources>

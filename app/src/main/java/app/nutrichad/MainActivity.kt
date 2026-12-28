@@ -103,6 +103,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     var repeat by remember { mutableStateOf<Item?>(null) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var sharing by rememberSaveable(day) { mutableStateOf<String?>(null) }
     var gate by remember { mutableStateOf<ImportGate?>(null) }
     var confirmStop by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Plan?>(null) }
@@ -113,7 +114,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         while (true) {
             delay(10000)
             val now=diary.today().toString()
-            if (!busy && preview==null && !previewSystem && s.page=="day" && now!=seen) {
+            if (!busy && sharing!="ai" && preview==null && !previewSystem && s.page=="day" && now!=seen) {
                 if (s.date==seen) s=Session(now)
                 seen=now
             }
@@ -219,7 +220,6 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     val themePicker = rememberLauncherForActivityResult(OpenDocument()) { uri ->
         if (uri != null) work({ files.theme(uri).also { themes.resolve(it) } }) { preview = it }
     }
-    var sharing by rememberSaveable(day) { mutableStateOf<String?>(null) }
     val output = rememberLauncherForActivityResult(CreateDocument("application/zip")) { uri ->
         if (uri != null) work({ files.export(uri) }) { message = ctx.getString(R.string.saved) }
     }
@@ -293,7 +293,10 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         cameraPermission.launch(android.Manifest.permission.CAMERA)
                     }
                 } },confirmButton={ TextButton({ photoMenu=false }) { Text(tr(R.string.cancel)) } })
-            sharing?.let { DayShare(day,data,it) { sharing=null } }
+            sharing?.let { format ->
+                if(format=="ai") AiRangeShare(day,store) { sharing=null }
+                else DayShare(day,data,format) { sharing=null }
+            }
             Column(Modifier.fillMaxSize().background(colors[Role.bg]).safeDrawingPadding().imePadding()
                 .padding(horizontal = 6.dp, vertical = 2.dp)) {
                 if (message.isNotBlank()) Label("$message   ×",Role.warning,14,true,
@@ -443,7 +446,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                             work({ store.displayMode(percent) }) { data = data.copy(settings = it) }
                         },{ page ->
                             when(page) {
-                                "json","txt","png" -> sharing=page
+                                "json","txt","png","ai" -> sharing=page
                                 "search" -> s=Session(s.date,"add",diary.open(day),tab=1)
                                 else -> s=s.copy(page=page)
                             }
@@ -549,6 +552,9 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         DropdownMenuItem({ Label("$label · $day",Role.text,15,true) },
                             { formats=false; navigate(format) })
                     }
+                    HorizontalDivider(color=colors[Role.line])
+                    DropdownMenuItem({ Label("AI",Role.text,15,true) },{ formats=false; navigate("ai") },
+                        leadingIcon={ Glyph.calendar.draw(Role.dim) })
                 }
             }
         }

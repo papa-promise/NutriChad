@@ -31,4 +31,15 @@
     <string name="delete_photo_kept">This photo is still in use and will be kept.</string>
     <string name="delete_photo_unique">The photo will also be deleted.</string>
     <string name="delete_keeps_diary">Existing diary entries are not changed.</string>
+    <string name="ai_date_range">Date range</string>
+    <string name="ai_range_hint">Choose the first and last diary day.</string>
+    <string name="ai_from">From</string>
+    <string name="ai_to">To</string>
+    <string name="ai_continue">Continue</string>
+    <string name="ai_range_order">The end date must be on or after the start date.</string>
+    <string name="ai_range_display">%1$s → %2$s</string>
+    <string name="ai_save_txt">Save TXT</string>
+    <string name="ai_export_saved">TXT saved</string>
+    <string name="ai_copy_limit">Too large to copy. Use Share or Save TXT.</string>
+    <string name="ai_export_failed">Could not export this range. Try again.</string>
 </resources>
