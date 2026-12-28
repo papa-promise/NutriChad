@@ -39,17 +39,17 @@ class DraftSearchTest {
             assertIsEnabled()
             performSemanticsAction(SemanticsActions.OnClick) { click -> check(click()) }
         }
-        fun scrollToRemote(id:Int) {
+        fun scrollToRemote(id:Int,offset:Int=0) {
             val list=rule.onAllNodes(hasScrollToIndexAction())[0]
             val node=list.fetchSemanticsNode()
             val index=rule.runOnIdle { node.config[SemanticsProperties.IndexForKey]("remote:$id") }
             check(index>=0) { "Missing remote result $id" }
-            list.performScrollToIndex(index)
+            list.performScrollToIndex(index+offset)
         }
         fun more(lastId:Int) {
-            // The keyed last result brings its trailing page button into the viewport
-            // without a semantics scroll-to-node traversal across the lazy list.
-            scrollToRemote(lastId)
+            // The pagination footer immediately follows the last remote result.
+            // Scroll directly to the footer even when the keyboard shrinks the list.
+            scrollToRemote(lastId,offset=1)
             val label=ctx.getString(R.string.more_food)
             waitText(label)
             rule.onNodeWithText(label).assertIsDisplayed().activate()
