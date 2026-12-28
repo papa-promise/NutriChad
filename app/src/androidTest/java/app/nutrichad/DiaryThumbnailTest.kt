@@ -72,6 +72,10 @@ class DiaryThumbnailTest {
                     check(l.right<=v.left+0.5.dp && l.bottom>v.top && l.top<v.bottom) {
                         "Label is not beside its value: $at $i/$k: $l vs $v"
                     }
+                    if(k==0) {
+                        val d=metadata.getUnclippedBoundsInRoot()
+                        check(d.right<=l.left+0.5.dp) { "Time or amount overlaps P: $at row $i" }
+                    }
                     check(previousRight?.let { it<=l.left+0.5.dp } != false) {
                         "Previous value overlaps this label: $at $i/$k"
                     }
