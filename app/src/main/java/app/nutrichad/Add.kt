@@ -156,7 +156,8 @@ internal class RemoteServingSelection {
     selection.hit?.let { hit ->
         FoodDetail(requireNotNull(api),query.trim(),hit,selection::dismiss,catalog,saveRemote) choose@{ result,portion ->
             if(!selection.begin(hit)) return@choose
-            lookupScope.launch {
+            // Resume on the Android UI thread after matching the saved card.
+            lookupScope.launch(Dispatchers.Main.immediate) {
                 try {
                     val existing=withContext(Dispatchers.Default) {
                         val changed=d.changes.mapTo(mutableSetOf()) { it.id }
