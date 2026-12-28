@@ -52,6 +52,7 @@ class SystemThemeScreenTest {
                 rule.onNodeWithText(tr(R.string.material_you)).assertDoesNotExist()
                 return
             }
+            assertNotEquals(system.getValue(Role.energy).toArgb(),system.getValue(Role.carbs).toArgb())
             checkRowColor(tr(R.string.material_you),base[Role.card])
             tap(R.string.material_you)
             rule.onNodeWithText(tr(R.string.apply_theme)).assertExists()

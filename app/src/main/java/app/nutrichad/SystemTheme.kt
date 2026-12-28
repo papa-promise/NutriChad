@@ -26,7 +26,9 @@ internal fun readSystemTheme(context: Context, dark: Boolean): Map<Role,Color>? 
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
     return try {
         val scheme = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        val accent = if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_700
+        // The usual primary tone is already used by kcal; use a different
+        // Android tone for carbs without inventing a fourth accent palette.
+        val accent = if (dark) android.R.color.system_accent1_100 else android.R.color.system_accent1_800
         systemRoles(scheme,Color(context.getColor(accent)))
     } catch (_: Resources.NotFoundException) {
         null
