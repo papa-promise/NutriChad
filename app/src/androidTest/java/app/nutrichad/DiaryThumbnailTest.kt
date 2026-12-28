@@ -84,8 +84,13 @@ class DiaryThumbnailTest {
                     check(abs((((v.left+v.right)/2)-anchors[k]).value)<1.5f) { "Moved column: $at $i/$k" }
                     val layouts=mutableListOf<TextLayoutResult>()
                     value.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-                    check(!layouts.single().hasVisualOverflow) { "Clipped value: $at $i/$k" }
-                    val font=layouts.single().layoutInput.style.fontSize
+                    val numberLayout=layouts.single()
+                    check(!numberLayout.didOverflowWidth && numberLayout.lineCount==1 &&
+                        numberLayout.getLineEnd(0)==expectedMetrics[i][k].length) {
+                        "Clipped value: $at $i/$k (width overflow=${numberLayout.didOverflowWidth}, " +
+                            "lines=${numberLayout.lineCount}, end=${numberLayout.getLineEnd(0)})"
+                    }
+                    val font=numberLayout.layoutInput.style.fontSize
                     check(numberFont==null || numberFont==font) { "Number density varied with value: $at $i/$k" }
                     numberFont=font
                     previousRight=v.right
