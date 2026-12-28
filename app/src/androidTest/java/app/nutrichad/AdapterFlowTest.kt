@@ -250,18 +250,28 @@ class AdapterFlowTest {
         }
         show { Add(draft,emptyList(),emptyList(),store,{},{ _,_ -> },{},{},
             api=api,initialTab=1,draftSearch=cache) }
-        fun tap(id:Int)=rule.onNodeWithText(label(id)).performClick()
+        fun tap(id:Int) {
+            rule.onNodeWithText(label(id)).assertIsEnabled().performSemanticsAction(
+                androidx.compose.ui.semantics.SemanticsActions.OnClick) { click -> check(click()) }
+        }
         fun waitRows(n:Int)=rule.waitUntil(5000) { rule.runOnIdle { cache.current?.rows?.size==n } }
-        fun list()=rule.onNode(hasScrollToIndexAction())
-        fun more() {
-            list().performScrollToNode(hasText(label(R.string.more_food)))
+        fun scrollToRemote(id:Int,offset:Int=0) {
+            val list=rule.onAllNodes(hasScrollToIndexAction())[0]
+            val node=list.fetchSemanticsNode()
+            val index=rule.runOnIdle { node.config[androidx.compose.ui.semantics.SemanticsProperties.IndexForKey]("remote:$id") }
+            check(index>=0) { "Missing remote result $id" }
+            list.performScrollToIndex(index+offset)
+        }
+        fun more(lastId:Int) {
+            scrollToRemote(lastId,offset=1)
+            rule.onNodeWithText(label(R.string.more_food)).assertIsDisplayed()
             tap(R.string.more_food)
         }
-        rule.onNodeWithText(label(R.string.search_code)).performTextReplacement("oat")
+        rule.onNode(hasSetTextAction()).performTextReplacement("oat")
         waitRows(20)
-        more()
+        more(20)
         waitRows(40)
-        list().performScrollToIndex(26)
+        scrollToRemote(27)
         rule.onNodeWithText("Fixture oat 1 row 6").assertIsDisplayed()
         val first=rule.runOnIdle { cache.current!!.list.let { it.firstVisibleItemIndex to it.firstVisibleItemScrollOffset } }
         tap(R.string.mine)
@@ -269,11 +279,11 @@ class AdapterFlowTest {
         rule.onNodeWithText("Fixture oat 1 row 6").assertIsDisplayed()
         assertEquals(first,rule.runOnIdle { cache.current!!.list.let { it.firstVisibleItemIndex to it.firstVisibleItemScrollOffset } })
         assertEquals(listOf("oat" to 0,"oat" to 1),calls.toList())
-        more()
+        more(40)
         waitRows(41)
         assertEquals(listOf("oat" to 0,"oat" to 1,"oat" to 2),calls.toList())
         tap(R.string.mine)
-        rule.onNodeWithText(label(R.string.name)).performTextReplacement("rice")
+        rule.onNode(hasSetTextAction()).assertTextContains("oat").performTextReplacement("rice")
         assertEquals(3,calls.size)
         tap(R.string.search)
         waitRows(1)
