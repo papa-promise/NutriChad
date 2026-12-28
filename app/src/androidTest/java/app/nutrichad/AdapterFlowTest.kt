@@ -212,6 +212,27 @@ class AdapterFlowTest {
         rule.onNode(hasText("FatSecret") and hasAnyAncestor(isDialog()),useUnmergedTree=true).assertExists()
     }
 
+    @Test fun waitForDetailBeforeUseServing() {
+        val gate=CountDownLatch(1)
+        val p=Product("","Fixture",Portion(100*SCALE,"г"),Nutrients(SCALE,null,null,null))
+        val hit=FoodHit("Fixture",p,19L)
+        val api=object:FoodLookup {
+            override fun connected(name:String)=true
+            override fun search(query:String,page:Int)=emptyList<FoodHit>()
+            override fun detail(query:String,id:Long):FoodHit {
+                check(gate.await(20,TimeUnit.SECONDS))
+                return hit.copy(product=p.copy(nutrients=p.nutrients.copy(extras=mapOf(14 to number("0.02")))),detailed=true)
+            }
+        }
+        var result:Product?=null
+        show { FoodDetail(api,"fixture",hit,{}) { product,_ -> result=product } }
+        val use=rule.onNodeWithText(label(R.string.use_serving))
+        try { use.assertIsNotEnabled() } finally { gate.countDown() }
+        rule.waitUntil(5000) { rule.onAllNodes(hasText(label(R.string.use_serving)) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        use.performClick()
+        rule.runOnIdle { assertEquals(number("0.02"),result?.nutrients?.extras?.get(14)) }
+    }
+
     @Test fun lookupDebouncesAndRejectsLateResponses() {
         val calls=CopyOnWriteArrayList<String>()
         val pending=CountDownLatch(1)
