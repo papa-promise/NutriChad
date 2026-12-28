@@ -25,6 +25,17 @@ class DiaryTest {
         assertEquals("10,0*",both.total(1))
         assertEquals("—",both.total(2))
     }
+    @Test fun mealDoesNotMoveLateEntriesOrChangeTheSchedule() {
+        val (batch,lines)=diary.confirm(draft.copy(items=listOf(Item(p,meal=1),Item(p))))
+        val rows=lines.map { batch to it }
+        assertEquals("2026-12-19",batch.diaryDay)
+        assertEquals("2026-12-20T00:05+03:00",batch.iso)
+        assertEquals(listOf(0,0),rows.map { it.group(Settings(grouping=0)) })
+        assertEquals(listOf(3,3),rows.map { it.group(Settings(grouping=1)) })
+        assertEquals(listOf(1,4),rows.map { it.group(Settings(grouping=2)) })
+        assertEquals(rows,rows.inDiaryOrder(Settings(grouping=1)))
+    }
+
     @Test fun arithmetic() {
         val item = Item(p,Portion(number("0,098"),"г"))
         assertEquals("1,0",listOf(item,item).total(0))
