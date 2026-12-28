@@ -123,21 +123,36 @@ class Providers(context: Context,namespace:String="connections",
         return current
     }
     @Synchronized fun sync(store:Store,active:()->Boolean = { true }):Update {
-        check(active() && connected("icu"))
         val today=store.diary.today()
-        val day=today.toString()
-        val revision=store.revision(day)
+        return syncNutrition(store,today,store.revision(today.toString()),active,todayOnly=true)
+    }
+
+    @Synchronized fun syncDate(store:Store,date:LocalDate,expectedRevision:String,
+                               active:()->Boolean = { true }):Update =
+        syncNutrition(store,date,expectedRevision,active,todayOnly=false)
+
+    private fun syncNutrition(store:Store,date:LocalDate,revision:String,
+                              active:()->Boolean,todayOnly:Boolean):Update {
+        check(active() && connected("icu"))
+        val day=date.toString()
+        fun verifyDateAndRevision() {
+            val today=store.diary.today()
+            check(active() && date<=today && (!todayOnly || date==today) &&
+                store.revision(day)==revision) { "day_changed" }
+        }
+        verifyDateAndRevision()
         check(status.edit().remove(day).commit())
         statusChanges.value++
-        val totals=store.totals(today)
-        fun current(date:LocalDate):JsonObject {
-            check(date==today && store.revision(day)==revision) { "day_changed" }
+        val totals=store.totals(date)
+        fun current(requested:LocalDate):JsonObject {
+            check(requested==date) { "day_changed" }
+            verifyDateAndRevision()
             return totals.values
         }
-        val result=syncToday(store.diary::today, ::current, ::review) { plan,verify ->
-            upload(plan) { check(active()); verify() }
+        val result=syncToday({ date }, ::current, ::review) { plan,verify ->
+            upload(plan,verify)
         }.copy(totals=totals)
-        check(active() && store.diary.today()==today && store.revision(day)==revision) { "day_changed" }
+        verifyDateAndRevision()
         if(result.conflicts.isEmpty()) {
             check(status.edit().putString(day,revision).commit())
             statusChanges.value++

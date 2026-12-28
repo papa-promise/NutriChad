@@ -128,6 +128,10 @@
     <string name="fs_login">Почта или логин</string>
     <string name="fs_password">Пароль</string>
     <string name="fs_device">ID устройства из адаптера (необязательно)</string>
+    <string name="sync_idle_day">Intervals.icu: %1$s не синхронизировано</string>
+    <string name="sync_pending_day">Intervals.icu: синхронизация %1$s</string>
+    <string name="synced_day">Intervals.icu: %1$s синхронизировано</string>
+    <string name="sync_selected_day">Синхронизировать %1$s · Intervals.icu</string>
     <string name="sync_today">Синхронизировать сегодня · Intervals.icu</string>
     <string name="auto_today">Автоматически отправлять КБЖУ за сегодня</string>
     <string name="sync_hint">Только сегодня по времени телефона. Отправляются известные суммы, включая неполные. Пропуски не считаются нулями. Очистить можно только прежние значения NutriChad.</string>

@@ -593,7 +593,10 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         }) { _,dx -> distance+=dx }
     }) {
         DiaryTopBar(day,pick,calendar,leading={
-            if(sync) TodaySync(day=day.toString(),revision=data.revision)
+            if(sync) {
+                val app=ctx.applicationContext as NutriApp
+                DiarySyncToolbar(day,data.revision,app.store,app.providers)
+            }
         }) {
             Box {
                 HeaderButton("⋯",description=tr(R.string.day_menu)) { menu=true }
