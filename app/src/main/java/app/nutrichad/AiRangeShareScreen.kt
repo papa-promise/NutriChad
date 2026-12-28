@@ -159,7 +159,7 @@ import kotlinx.coroutines.*
     val measure=rememberTextMeasurer()
     val iconSize=18.dp
     val gap=5.dp
-    val pad=5.dp
+    val preferredPadding=5.dp
     val spacing=8.dp
     val textLayouts=labels.map { measure.measure(it,style,softWrap=false,maxLines=1) }
     // Give each label the actual measured width/height plus pixel-rounding slack.
@@ -169,7 +169,12 @@ import kotlinx.coroutines.*
     val labelHeight=with(density) { (textLayouts.maxOf { it.size.height }+2).toDp() }
     val height=maxOf(56.dp,labelHeight+16.dp,iconSize+16.dp)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val inRow=maxWidth>=(labelWidths.max()+iconSize+gap+pad*2f)*3f+spacing*2f
+        val buttonWidth=(maxWidth-spacing*2f)/3f
+        val contentWidth=labelWidths.max()+iconSize+gap
+        val fittedPadding=(buttonWidth-contentWidth)/2f
+        // At narrow widths reduce padding uniformly, not label size or inter-button spacing.
+        val inRow=fittedPadding>=3.dp
+        val pad=if(inRow) minOf(preferredPadding,fittedPadding) else preferredPadding
         @Composable fun button(i:Int,modifier:Modifier) {
             val primary=i==2
             val allowed=enabled && (i!=0 || canCopy)
