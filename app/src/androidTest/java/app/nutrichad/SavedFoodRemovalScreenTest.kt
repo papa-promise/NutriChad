@@ -30,7 +30,7 @@ class SavedFoodRemovalScreenTest {
         val c=a.copy(id="c-$suffix",name="Third $suffix")
         listOf(a,b,c).forEach(store::saveProduct)
         store.confirm(store.diary.open(day).copy(items=listOf(Item(a))))
-        rule.runOnIdle { ctx.setContent { App(store,Files(ctx.contentResolver,store),themes) } }
+        rule.runOnIdle { ctx.setContent { App(store,Files(ctx.contentResolver,store),themes,SystemThemePreference(ctx),0) } }
         rule.onNodeWithContentDescription(ctx.getString(R.string.add)).performClick()
         rule.onNodeWithText(a.name).performScrollTo().performClick()
         val remove=ctx.getString(R.string.delete_saved_food)

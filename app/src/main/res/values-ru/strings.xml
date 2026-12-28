@@ -40,6 +40,7 @@
     <string name="import_zip">"Импорт ZIP"</string>
     <string name="backup_hint">"Архив содержит дневник, фотографии и темы. Для сервисов потребуется повторный вход. Импорт доступен на чистой установке."</string>
     <string name="back_settings">"‹  Настройки"</string>
+    <string name="material_you">Material You</string>
     <string name="import_json">"Импорт JSON"</string>
     <string name="saving">"Сохранение…"</string>
     <string name="importing">"Импорт дневника…"</string>
