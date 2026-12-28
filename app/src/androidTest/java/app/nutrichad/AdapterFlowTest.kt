@@ -269,7 +269,7 @@ class AdapterFlowTest {
         val store=Store(db,ctx.cacheDir)
         val date=LocalDate.parse("2026-03-07")
         val key=date.toString()
-        store.apply(Settings(goal=2000,workoutPercent=100))
+        store.apply(Settings(goal=2000)) // default manual-workout share is zero
         var state by mutableStateOf(store.load(key))
         val api=object:WorkoutSource {
             override fun connected(name:String)=true
@@ -295,6 +295,10 @@ class AdapterFlowTest {
             rule.onNodeWithText(label(R.string.allowance)).performTextReplacement("75")
             tap(R.string.confirm_extra)
             rule.waitUntil(5000) { state.settings.target(key)==2075L }
+            rule.onNodeWithText(label(R.string.allowance)).performTextReplacement("0")
+            tap(R.string.confirm_extra)
+            rule.waitUntil(5000) { state.settings.target(key)==2000L }
+            assertEquals(0,store.load(key).settings.workouts.single().suggested(0))
             tap(R.string.delete)
             rule.onNode(hasText(label(R.string.confirm_extra)) and hasAnyAncestor(isDialog())).performClick()
             rule.waitUntil(5000) { state.settings.workouts.isEmpty() }

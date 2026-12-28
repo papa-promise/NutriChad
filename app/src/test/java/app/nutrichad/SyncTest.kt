@@ -45,7 +45,12 @@ class SyncTest {
     }
     @Test fun confirmZeroAndRepeat() {
         val w = Workout("run","2026-01-03","Run",1200,155)
-        assertEquals(78,w.suggested(50))
+        assertEquals(155,w.suggested(50))
+        assertEquals(99999,w.copy(calories=99999).suggested(0))
+        assertEquals(0,w.copy(calories=100000).suggested(0))
+        assertEquals(78,w.copy(id="manual-run").suggested(50))
+        assertEquals(0,w.copy(id="manual-run").suggested(0))
+        assertEquals(75,w.copy(extra=75).suggested(0)) // legacy non-zero adjustment
         val s = Settings(goal = 2250,workoutPercent = 50,workouts = listOf(w.copy(confirmed = true)))
         val updated = s.merge(listOf(w.copy(calories = 230)))
         assertEquals(0,updated.workouts.single().suggested(50))
