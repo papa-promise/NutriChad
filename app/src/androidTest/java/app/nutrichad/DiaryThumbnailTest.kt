@@ -4,9 +4,12 @@ import android.graphics.Bitmap
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.*
@@ -35,7 +38,71 @@ class DiaryThumbnailTest {
         val id="layout-test-photo".toByteArray().digest()
         val file=app.store.temp(id)
         val names=listOf("Rice","Rice\nwith beans","Rice\nwith beans\nand egg")
-        val n=Nutrients(number("1024"),number("705.6"),number("30"),number("90"))
+        val nutrients=listOf(
+            Nutrients(number("1024"),number("705.6"),number("30"),number("90")),
+            Nutrients(number("932"),number("13"),number("8"),number("188")),
+            Nutrients(number("1234"),null,number("21"),number("183"))
+        )
+        val expectedMetrics=listOf(listOf("706","30","90","1024"),listOf("13","8","188","932"),
+            listOf("—","21","183","1234"))
+        val fontScale=mutableFloatStateOf(1f)
+        fun checkInline(at:String) {
+            val namesOfColumns=listOf("P","F","C","k")
+            val anchors=namesOfColumns.map { title ->
+                val h=rule.onNode(hasText(title) and hasAnyAncestor(hasTestTag("header")),
+                    useUnmergedTree=true).getUnclippedBoundsInRoot()
+                (h.left+h.right)/2
+            }
+            var numberFont:androidx.compose.ui.unit.TextUnit?=null
+            for(i in names.indices) {
+                val row=hasAnyAncestor(hasTestTag("row$i"))
+                val amount=if(i==1) "1000" else "100"
+                val metadata=rule.onNode(hasText("12:34 · $amount g") and row,useUnmergedTree=true)
+                val details=mutableListOf<TextLayoutResult>()
+                metadata.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(details) }
+                val painted=details.single()
+                check(painted.layoutInput.style.fontSize==12.sp) { "Time or amount font changed: $at row $i" }
+                var previousRight:androidx.compose.ui.unit.Dp?=null
+                var footerBottom=metadata.getUnclippedBoundsInRoot().bottom
+                for(k in namesOfColumns.indices) {
+                    val label=rule.onNode(hasTestTag("diaryNutrientLabel$k") and row,useUnmergedTree=true)
+                    val value=rule.onNode(hasTestTag("diaryNutrientValue$k") and row,useUnmergedTree=true)
+                    label.assertTextEquals(namesOfColumns[k]); value.assertTextEquals(expectedMetrics[i][k])
+                    val l=label.getUnclippedBoundsInRoot()
+                    val v=value.getUnclippedBoundsInRoot()
+                    check(l.right<=v.left+0.5.dp && l.bottom>v.top && l.top<v.bottom) {
+                        "Label is not beside its value: $at $i/$k: $l vs $v"
+                    }
+                    if(k==0) {
+                        val d=metadata.getUnclippedBoundsInRoot()
+                        // Only the last painted line can meet the baseline-aligned P label.
+                        val paintedEnd=painted.getLineRight(painted.lineCount-1)/painted.size.width.coerceAtLeast(1)
+                        check(d.left+(d.right-d.left)*paintedEnd<=l.left+0.5.dp) { "Time or amount overlaps P: $at row $i" }
+                    }
+                    check(previousRight?.let { it<=l.left+0.5.dp } != false) {
+                        "Previous value overlaps this label: $at $i/$k"
+                    }
+                    check(abs((((v.left+v.right)/2)-anchors[k]).value)<1.5f) { "Moved column: $at $i/$k" }
+                    val layouts=mutableListOf<TextLayoutResult>()
+                    value.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                    val numberLayout=layouts.single()
+                    check(!numberLayout.didOverflowWidth && numberLayout.lineCount==1 &&
+                        numberLayout.getLineEnd(0)==expectedMetrics[i][k].length) {
+                        "Clipped value: $at $i/$k (width overflow=${numberLayout.didOverflowWidth}, " +
+                            "lines=${numberLayout.lineCount}, end=${numberLayout.getLineEnd(0)})"
+                    }
+                    val font=numberLayout.layoutInput.style.fontSize
+                    check(numberFont==null || numberFont==font) { "Number density varied with value: $at $i/$k" }
+                    numberFont=font
+                    previousRight=v.right
+                    footerBottom=maxOf(footerBottom,v.bottom)
+                }
+                val card=rule.onNodeWithTag("row$i",useUnmergedTree=true).getUnclippedBoundsInRoot()
+                check(abs((card.bottom-diaryGap-footerBottom-diaryContentInset).value)<1.5f) {
+                    "Footer is not aligned to the bottom content inset: $at row $i"
+                }
+            }
+        }
         val width=mutableStateOf(320)
         val showPhotos=mutableStateOf(true)
         val limitTitle=mutableStateOf(false)
@@ -45,13 +112,15 @@ class DiaryThumbnailTest {
         try {
             rule.runOnUiThread {
                 rule.activity.setContent {
-                    CompositionLocalProvider(LocalPalette provides Palette(Role.values().associateWith { Color.Gray })) {
+                    val density=LocalDensity.current.density
+                    CompositionLocalProvider(LocalPalette provides Palette(Role.values().associateWith { Color.Gray }),
+                        LocalDensity provides Density(density,fontScale.floatValue)) {
                         Column(Modifier.width(width.value.dp)) {
                             Box(Modifier.fillMaxWidth().testTag("header")) {
                                 DiaryCells(null,photoColumn=showPhotos.value) {}
                             }
                             names.forEachIndexed { index,name ->
-                                val p=Product("row$index",name,Portion(100*SCALE,"г"),n,if(index==1 || !showPhotos.value) null else id)
+                                val p=Product("row$index",name,Portion((if(index==1) 1000 else 100)*SCALE,"г"),nutrients[index],if(index==1 || !showPhotos.value) null else id)
                                 Box(Modifier.fillMaxWidth().testTag("row$index")) {
                                     DiaryLine(Item(p),"12:34",{},{},{},photoColumn=showPhotos.value,limitTitle=limitTitle.value)
                                 }
@@ -71,16 +140,13 @@ class DiaryThumbnailTest {
                 val headerK=rule.onNode(hasText("k") and hasAnyAncestor(hasTestTag("header")),
                     useUnmergedTree=true).getUnclippedBoundsInRoot()
                 val headerCenter=(headerK.left+headerK.right)/2
+                checkInline("${w}dp with photos")
                 for((i,name) in names.withIndex()) {
                     fun bounds(m:SemanticsMatcher)=rule.onNode(inRow(i,m),useUnmergedTree=true).getUnclippedBoundsInRoot()
                     val title=bounds(hasText(name))
                     val menu=bounds(hasTestTag("diaryOverflowGlyph"))
-                    val kcal=bounds(hasTestTag("diaryNutrientValue3") and hasText("1024"))
-                    val calorieLabel=bounds(hasTestTag("diaryNutrientLabel3") and hasText("k"))
-                    val labelAbove=calorieLabel.bottom<=kcal.top+0.5.dp
-                    val labelBeside=calorieLabel.right<=kcal.left
-                    check(labelAbove || labelBeside) { "Calorie label overlaps its value at ${w}dp" }
-                    val protein=bounds(hasText("706"))
+                    val kcal=bounds(hasTestTag("diaryNutrientValue3"))
+                    val protein=bounds(hasTestTag("diaryNutrientValue0"))
                     check(protein.right<=kcal.left) { "Protein overlaps kcal at ${w}dp: $protein / $kcal" }
                     val proteinCenter=(protein.top+protein.bottom)/2
                     val kcalCenter=(kcal.top+kcal.bottom)/2
@@ -118,6 +184,12 @@ class DiaryThumbnailTest {
             rule.runOnIdle { showPhotos.value=false }
             rule.onAllNodesWithContentDescription(app.getString(R.string.photo),useUnmergedTree=true).assertCountEquals(0)
             rule.onAllNodesWithTag("diaryPhotoPlaceholder",useUnmergedTree=true).assertCountEquals(0)
+            checkInline("360dp without photos")
+            rule.runOnIdle { width.value=320; fontScale.floatValue=1.15f }
+            checkInline("320dp, scaled font, without photos")
+            rule.runOnIdle { showPhotos.value=true }
+            checkInline("320dp, scaled font, with photos")
+            rule.runOnIdle { showPhotos.value=false; width.value=360; fontScale.floatValue=1f }
             val withoutGutter=name.getUnclippedBoundsInRoot().left.value
             check(abs(withGutter-withoutGutter-(expected-4))<1)
             rule.runOnIdle { showPhotos.value=true }

@@ -6,8 +6,10 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.enableEdgeToEdge
@@ -24,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -31,7 +34,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.*
@@ -521,6 +529,53 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     }
 }
 
+@Composable internal fun DiaryTopBar(day:LocalDate,pick:(LocalDate)->Unit,calendar:()->Unit,
+                                  leading:@Composable ()->Unit,trailing:@Composable ()->Unit) {
+    // Equal outer slots keep the date and arrows centered, including when sync is disconnected.
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Box(Modifier.width(42.dp),contentAlignment=Alignment.Center) { leading() }
+        Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically) {
+            DiaryChevron(next=false,description=tr(R.string.prev_day)) { pick(day.minusDays(1)) }
+            val full=day.label("EE, d MMMM")
+            BoxWithConstraints(Modifier.weight(1f).heightIn(min=42.dp)
+                .clickable(onClickLabel=tr(R.string.open_calendar),onClick=calendar)
+                .semantics { text=AnnotatedString(full) },contentAlignment=Alignment.Center) {
+                val style=LocalTextStyle.current.copy(fontSize=16.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold)
+                val measure=rememberTextMeasurer()
+                val density=androidx.compose.ui.platform.LocalDensity.current
+                val available=with(density) { (maxWidth-23.dp).roundToPx() }
+                val longFits=measure.measure(full,style=style,softWrap=false,maxLines=1).size.width<=available
+                val short=day.label("EE, d MMM")
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Glyph.calendar.draw(Role.dim,17)
+                    Text(if(longFits) full else short,Modifier.clearAndSetSemantics {},
+                        color=colors[Role.headerText],style=style,maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
+            }
+            DiaryChevron(next=true,description=tr(R.string.next_day)) { pick(day.plusDays(1)) }
+        }
+        Box(Modifier.width(42.dp),contentAlignment=Alignment.Center) { trailing() }
+    }
+}
+
+@Composable private fun DiaryChevron(next:Boolean,description:String,click:()->Unit) {
+    val ink=colors[Role.active]
+    Box(Modifier.size(42.dp).semantics {
+        contentDescription=description
+        text=AnnotatedString(if(next) "›" else "‹")
+    }.clickable(role=androidx.compose.ui.semantics.Role.Button,onClick=click),contentAlignment=Alignment.Center) {
+        // A drawn chevron centers its ink, unlike the descent of the font glyph.
+        Canvas(Modifier.size(5.dp,8.5.dp)) {
+            val stroke=1.8.dp.toPx()
+            val outer=if(next) stroke/2 else size.width-stroke/2
+            val inner=size.width-outer
+            val tip=Offset(inner,center.y)
+            drawLine(ink,Offset(outer,stroke/2),tip,stroke,StrokeCap.Round)
+            drawLine(ink,tip,Offset(outer,size.height-stroke/2),stroke,StrokeCap.Round)
+        }
+    }
+}
+
 @Composable fun Day(day: LocalDate, data: ViewData, pick: (LocalDate) -> Unit,
                     settings: () -> Unit, calendar: () -> Unit, add: () -> Unit,
                     toggle: (Boolean) -> Unit,
@@ -536,16 +591,9 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             if (kotlin.math.abs(distance)>45.dp.toPx()) pick(day.plusDays(if (distance<0) 1 else -1))
         }) { _,dx -> distance+=dx }
     }) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            HeaderButton("‹",description=tr(R.string.prev_day)) { pick(day.minusDays(1)) }
-            Box(Modifier.weight(1f).clickable(onClickLabel=tr(R.string.open_calendar),onClick=calendar).heightIn(min=42.dp),contentAlignment=Alignment.Center) {
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    Glyph.calendar.draw(Role.dim,17)
-                    Label(day.label("EE, d MMMM"),Role.headerText,16,true)
-                }
-            }
-            HeaderButton("›",description=tr(R.string.next_day)) { pick(day.plusDays(1)) }
+        DiaryTopBar(day,pick,calendar,leading={
             if(sync) TodaySync(day=day.toString(),revision=data.revision)
+        }) {
             Box {
                 HeaderButton("⋯",description=tr(R.string.day_menu)) { menu=true }
                 DropdownMenu(menu,{menu=false},shape=rounded,containerColor=colors[Role.card]) {

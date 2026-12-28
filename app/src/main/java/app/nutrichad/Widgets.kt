@@ -194,7 +194,9 @@ internal val diaryGap=3.dp
 internal val diaryRadius=10.dp
 internal val diaryContentInset=6.dp
 private val diaryMenuWidth=36.dp
+private val diaryMenuTargetHeight=40.dp
 private val diaryLabelGap=2.dp
+private val diaryTightLabelGap=1.dp
 private const val diaryDetailWeight=3.45f
 private val diaryValueWeights=listOf(1f,1f,1f,1.3f)
 private val diaryLabelStyle=TextStyle(fontSize=9.sp,lineHeight=12.sp,fontWeight=FontWeight.Bold)
@@ -202,7 +204,7 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
     fontFeatureSettings="tnum",textAlign=TextAlign.Center)
 
 @Composable fun DiaryCells(items:List<Item>?,open:(()->Unit)?=null,selected:Boolean=false,
-                          name:String?=null,photo:String?=null,watermark:Boolean=false,photoColumn:Boolean=photo!=null,limitTitle:Boolean=false,actions:(@Composable ()->Unit)?=null,product:@Composable RowScope.()->Unit) {
+                          name:String?=null,photo:String?=null,watermark:Boolean=false,photoColumn:Boolean=photo!=null,limitTitle:Boolean=false,detailText:String?=null,actions:(@Composable ()->Unit)?=null,product:@Composable RowScope.()->Unit) {
     val ctx=androidx.compose.ui.platform.LocalContext.current
     val isFood=open!=null
     val titles=listOf(tr(R.string.short_p),tr(R.string.short_f),tr(R.string.short_c),tr(R.string.diary_short_k))
@@ -217,6 +219,10 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
         .then(if(selected) Modifier.border(1.dp,colors[Role.active],shape) else Modifier)
         .clickable(onClick=open)
     val thumb=if(tall) 48.dp else 40.dp
+    // Only the existing side controls establish a minimum for the center content.
+    // Longer text determines its own natural card height.
+    val bodyMin=if(isFood) maxOf(if(photoColumn) thumb else 0.dp,
+        if(actions!=null) diaryMenuTargetHeight else 0.dp) else 0.dp
     val meal=when {
         !isFood && items!=null -> Modifier.clip(RoundedCornerShape(6.dp))
             .background(colors[Role.card]).background(colors[Role.protein].copy(alpha=.17f))
@@ -237,8 +243,9 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
                 }
             }
             Column(Modifier.weight(1f).then(if(isFood) Modifier.align(Alignment.Top) else Modifier)
-                .padding(start=if(photoColumn) diaryContentInset else 10.dp)) {
-                if(name!=null) {
+                .heightIn(min=bodyMin).padding(start=if(photoColumn) diaryContentInset else 10.dp),
+                verticalArrangement=if(isFood) Arrangement.SpaceBetween else Arrangement.Top) {
+                if(name!=null) Column {
                     Text(name,color=colors[Role.itemName],fontSize=17.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold,
                         maxLines=if(limitTitle) 2 else Int.MAX_VALUE,
                         overflow=if(limitTitle) TextOverflow.Ellipsis else TextOverflow.Clip)
@@ -246,19 +253,57 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
                 }
                 val measurer=rememberTextMeasurer()
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    // Switch all labels in a row together; the shared value anchors never move.
-                    val labelGapPx=with(LocalDensity.current) { diaryLabelGap.roundToPx() }
-                    val cellPaddingPx=with(LocalDensity.current) { 2.dp.roundToPx() }
-                    val totalWeight=diaryDetailWeight+diaryValueWeights.sum()
-                    val stackLabels=isFood && values!=null && titles.indices.any { i ->
-                        val halfSpace=(constraints.maxWidth*diaryValueWeights[i]/totalWeight-cellPaddingPx-
-                            measurer.measure(values[i],style=diaryValueStyle(if(i==3) FontWeight.Bold else FontWeight.Medium),
-                                softWrap=false,maxLines=1).size.width)/2
-                        val labelWidth=measurer.measure(titles[i],style=diaryLabelStyle,softWrap=false,maxLines=1).size.width
-                        halfSpace<labelWidth+labelGapPx+1
-                    }
+                    // Compute one density from the shared viewport and font scale. The table keeps
+                    // its same weighted cells. Inline labels may borrow an adjacent cell's trailing gap.
+                    val inline=if(isFood && values!=null) with(LocalDensity.current) {
+                        val unit=constraints.maxWidth/(diaryDetailWeight+diaryValueWeights.sum())
+                        val labelBudget=(unit/3f).coerceAtLeast(1f)
+                        fun labelWidths(style:TextStyle)=titles.map {
+                            measurer.measure(it,style=style,softWrap=false,maxLines=1).size.width
+                        }
+                        val labelScale=(labelBudget/labelWidths(diaryLabelStyle).max().coerceAtLeast(1)).coerceAtMost(1f)
+                        val labelStyle=diaryLabelStyle.copy(fontSize=(9f*labelScale).sp)
+                        val tagWidths=labelWidths(labelStyle)
+                        val baselineWidths=titles.indices.map { i ->
+                            val sample=ctx.localized(if(i==3) "8888" else "888")
+                            val weight=if(i==3) FontWeight.Bold else FontWeight.Medium
+                            measurer.measure(sample,style=diaryValueStyle(weight),softWrap=false,maxLines=1)
+                                .size.width.coerceAtLeast(1)
+                        }
+                        fun fit(gap:Dp):Float {
+                            val gapPx=gap.roundToPx()+3 // weighted pixel rounding + separation from the previous value
+                            return titles.indices.minOf { i ->
+                                val cell=(unit*diaryValueWeights[i]-2.dp.roundToPx())/baselineWidths[i]
+                                if(i==0) cell else {
+                                    val distance=unit*(diaryValueWeights[i-1]+diaryValueWeights[i])/2
+                                    minOf(cell,2*(distance-tagWidths[i]-gapPx)/(baselineWidths[i-1]+baselineWidths[i]))
+                                }
+                            }.coerceIn(.05f,1f)
+                        }
+                        val gap=if(fit(diaryLabelGap)==1f) diaryLabelGap else diaryTightLabelGap
+                        val scale=fit(gap)
+                        val numberFont=(13f*scale).sp
+                        val budgets=baselineWidths.map { kotlin.math.ceil(it*scale).toInt()+1 }
+                        val actualProteinWidth=measurer.measure(values[0],
+                            style=diaryValueStyle(FontWeight.Medium).copy(fontSize=numberFont),
+                            softWrap=false,maxLines=1).size.width.coerceAtMost(budgets[0])
+                        // Preserve the time/amount's original width. If a long last line and a wide P
+                        // value happen to meet, fit only that small label into the remaining ink gap.
+                        val leadingLabelStyle=detailText?.let { text ->
+                            val detailWidth=(unit*diaryDetailWeight).toInt().coerceAtLeast(1)
+                            val detail=measurer.measure(text,style=LocalTextStyle.current.copy(fontSize=12.sp,lineHeight=15.sp,
+                                fontWeight=FontWeight.Medium),constraints=Constraints(maxWidth=detailWidth))
+                            val paintEnd=detail.getLineRight((detail.lineCount-1).coerceAtLeast(0))
+                            val firstCenter=detailWidth+unit/2f
+                            val available=(firstCenter-actualProteinWidth/2f-gap.roundToPx()-paintEnd-2f).coerceAtLeast(1f)
+                            val fit=(available/tagWidths[0].coerceAtLeast(1)).coerceAtMost(1f)
+                            labelStyle.copy(fontSize=(labelStyle.fontSize.value*fit).sp)
+                        } ?: labelStyle
+                        DiaryInlineFit(gap,labelStyle,leadingLabelStyle,numberFont,budgets)
+                    } else null
                     Row(verticalAlignment=Alignment.Bottom) {
-                        Row(Modifier.weight(diaryDetailWeight),verticalAlignment=Alignment.CenterVertically,content=product)
+                        Row(Modifier.weight(diaryDetailWeight),
+                            verticalAlignment=Alignment.CenterVertically,content=product)
                         titles.forEachIndexed { i,title ->
                             val value=values?.get(i)
                             val color=colors[macroRoles[(i+1)%4]]
@@ -266,7 +311,7 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
                             val cell=Modifier.weight(diaryValueWeights[i]).padding(horizontal=1.dp)
                             if(value==null) Text(title,cell,color=color,fontSize=13.sp,lineHeight=17.sp,
                                 textAlign=TextAlign.Center,fontWeight=fontWeight)
-                            else DiaryNumber(value,cell,color,fontWeight,if(isFood) title else null,stackLabels,i)
+                            else DiaryNumber(value,cell,color,fontWeight,title,inline,i)
                         }
                     }
                 }
@@ -276,25 +321,23 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
     }
 }
 
+private data class DiaryInlineFit(val gap:Dp,val labelStyle:TextStyle,val leadingLabelStyle:TextStyle,
+                                  val numberFont:TextUnit,val numberBudgets:List<Int>)
 @Composable private fun DiaryNumber(value:String,modifier:Modifier,color:androidx.compose.ui.graphics.Color,fontWeight:FontWeight,
-                                    label:String?,stackLabel:Boolean,index:Int) {
+                                    label:String,inline:DiaryInlineFit?,index:Int) {
     val measurer=rememberTextMeasurer()
-    val style=diaryValueStyle(fontWeight)
+    val style=diaryValueStyle(fontWeight).copy(fontSize=inline?.numberFont ?: 13.sp)
     BoxWithConstraints(modifier,contentAlignment=Alignment.Center) {
         val width=measurer.measure(value,style=style,softWrap=false,maxLines=1).size.width
-        val available=constraints.maxWidth
+        val available=minOf(constraints.maxWidth,inline?.numberBudgets?.get(index) ?: Int.MAX_VALUE)
+        // Rare values longer than the shared 4-digit profile must still paint all digits.
         val scale=if(width>available && available>1) (available-1f)/width else 1f
-        val valueStyle=style.copy(fontSize=(13f*scale).sp)
-        if(label==null) Text(value,Modifier.fillMaxWidth(),color=color,style=valueStyle,softWrap=false,maxLines=1)
-        else if(stackLabel) {
-            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
-                Text(label,Modifier.testTag("diaryNutrientLabel$index"),color=color.copy(alpha=.78f),style=diaryLabelStyle,softWrap=false,maxLines=1)
-                Text(value,Modifier.fillMaxWidth().testTag("diaryNutrientValue$index"),color=color,style=valueStyle,softWrap=false,maxLines=1)
-            }
-        } else {
+        val valueStyle=style.copy(fontSize=(style.fontSize.value*scale).sp)
+        if(inline==null) Text(value,Modifier.fillMaxWidth(),color=color,style=valueStyle,softWrap=false,maxLines=1)
+        else {
             Layout(
                 content={
-                    Text(label,Modifier.testTag("diaryNutrientLabel$index"),color=color.copy(alpha=.78f),style=diaryLabelStyle,softWrap=false,maxLines=1)
+                    Text(label,Modifier.testTag("diaryNutrientLabel$index"),color=color.copy(alpha=.78f),style=if(index==0) inline.leadingLabelStyle else inline.labelStyle,softWrap=false,maxLines=1)
                     Text(value,Modifier.testTag("diaryNutrientValue$index"),color=color,style=valueStyle,softWrap=false,maxLines=1)
                 },
                 modifier=Modifier.fillMaxWidth()
@@ -307,7 +350,7 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
                 val baseline=number[FirstBaseline]-tag[FirstBaseline]
                 layout(constraints.maxWidth,height) {
                     number.placeRelative(center,0)
-                    tag.placeRelative((center-diaryLabelGap.roundToPx()-tag.width).coerceAtLeast(0),
+                    tag.placeRelative(center-inline.gap.roundToPx()-tag.width,
                         baseline.coerceIn(0,(height-tag.height).coerceAtLeast(0)))
                 }
             }
@@ -321,12 +364,14 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
     var ask by remember { mutableStateOf(false) }
     val name=item.snapshot.name.ifBlank { tr(R.string.unnamed,time) }
     val portion=ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit)
-    DiaryCells(listOf(item),open,menu,name,item.snapshot.photoId,photoColumn=photoColumn,limitTitle=limitTitle,actions={
+    val detailText="$time · $portion"
+    DiaryCells(listOf(item),open,menu,name,item.snapshot.photoId,photoColumn=photoColumn,limitTitle=limitTitle,
+        detailText=detailText,actions={
         val description=tr(R.string.entry_menu)
         val menuTint=colors[if(menu) Role.active else Role.dim]
         // Compose expands the clickable region to the system minimum touch target.
         // Leave the painted glyph anchored to the padded content edge.
-        Box(Modifier.size(diaryMenuWidth,40.dp).semantics { contentDescription=description }
+        Box(Modifier.size(diaryMenuWidth,diaryMenuTargetHeight).semantics { contentDescription=description }
             .clickable(role=UiRole.Button,onClickLabel=description) { menu=true },
             contentAlignment=Alignment.TopEnd) {
             Canvas(Modifier.size(width=4.dp,height=15.dp).testTag("diaryOverflowGlyph")) {
@@ -342,7 +387,7 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
             DropdownMenuItem({ Label(tr(R.string.delete),Role.danger,15,true) },{ menu=false;ask=true },leadingIcon={ Glyph.bin.draw(Role.danger) })
         }
     }) {
-        Text("$time · $portion",color=colors[Role.portion],fontSize=12.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium)
+        Text(detailText,color=colors[Role.portion],fontSize=12.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium)
     }
     if(ask) Confirm(tr(R.string.remove_line),"$name · $portion · $time",tr(R.string.delete),{ask=false}) {
         ask=false; delete()
