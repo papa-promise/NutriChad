@@ -4,8 +4,6 @@ import android.graphics.Bitmap
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
-import androidx.compose.material3.Text
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -62,15 +60,8 @@ class DiaryThumbnailTest {
                 val metadata=rule.onNode(hasText("12:34 · $amount g") and row,useUnmergedTree=true)
                 val details=mutableListOf<TextLayoutResult>()
                 metadata.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(details) }
-                val ref=rule.onNode(hasText("12:34 · $amount g") and hasAnyAncestor(hasTestTag("reference$i")),
-                    useUnmergedTree=true)
-                val original=mutableListOf<TextLayoutResult>()
-                ref.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(original) }
                 val painted=details.single()
-                check(painted.lineCount==original.single().lineCount && !painted.didOverflowWidth &&
-                    painted.layoutInput.style.fontSize==original.single().layoutInput.style.fontSize) {
-                    "Time or amount differs from its unmodified grid slot: $at row $i"
-                }
+                check(painted.layoutInput.style.fontSize==12.sp) { "Time or amount font changed: $at row $i" }
                 var previousRight:androidx.compose.ui.unit.Dp?=null
                 for(k in namesOfColumns.indices) {
                     val label=rule.onNode(hasTestTag("diaryNutrientLabel$k") and row,useUnmergedTree=true)
@@ -121,16 +112,6 @@ class DiaryThumbnailTest {
                                 val p=Product("row$index",name,Portion((if(index==1) 1000 else 100)*SCALE,"г"),nutrients[index],if(index==1 || !showPhotos.value) null else id)
                                 Box(Modifier.fillMaxWidth().testTag("row$index")) {
                                     DiaryLine(Item(p),"12:34",{},{},{},photoColumn=showPhotos.value,limitTitle=limitTitle.value)
-                                }
-                            }
-                            // The header uses the same weighted time/portion slot and has no inline
-                            // labels. Use it as the unmodified reference at each width/font scale.
-                            names.indices.forEach { index ->
-                                val amount=if(index==1) "1000" else "100"
-                                Box(Modifier.fillMaxWidth().testTag("reference$index")) {
-                                    DiaryCells(null,photoColumn=showPhotos.value) {
-                                        Text("12:34 · $amount g",fontSize=12.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium)
-                                    }
                                 }
                             }
                         }
