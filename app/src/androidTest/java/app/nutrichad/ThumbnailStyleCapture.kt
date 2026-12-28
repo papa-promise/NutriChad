@@ -51,7 +51,7 @@ class ThumbnailStyleCapture {
             Thread.sleep(500)
             app.openFileOutput(name,0).use { auto.takeScreenshot().compress(Bitmap.CompressFormat.PNG,100,it) }
         }
-        waitFor("Apple")
+        waitFor("Chicken")
 
         screenshot("diary.png")
         rule.onNodeWithContentDescription(app.getString(R.string.day_menu)).performClick()
@@ -63,7 +63,7 @@ class ThumbnailStyleCapture {
         rule.onNodeWithText(label).assertIsOn()
         screenshot("style.png")
         repeat(2) { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
-        waitFor("Apple")
+        waitFor("Chicken")
         screenshot("diary-on.png")
     }
 }
