@@ -21,8 +21,19 @@ class AdapterFlowTest {
         val ctx=rule.activity
         fun read(name:String)=ctx.assets.open("$name.json").bufferedReader().use { it.readText() }
         val palette=Themes(read("AMOLED"),read("Gruvbox")).resolve(read(theme))
+        // Detach the diary composition before mounting a fresh UI fixture.
+        val host=rule.runOnIdle {
+            androidx.compose.ui.platform.ComposeView(ctx).also { ctx.setContentView(it) }
+        }
+        rule.waitForIdle()
         rule.runOnIdle {
-            ctx.setContent { CompositionLocalProvider(LocalPalette provides palette) { Column { content() } } }
+            host.setContent {
+                CompositionLocalProvider(LocalPalette provides palette) {
+                    androidx.compose.material3.MaterialTheme(colorScheme=palette.asMaterialScheme()) {
+                        Column { content() }
+                    }
+                }
+            }
         }
         rule.waitForIdle()
     }
@@ -248,26 +259,10 @@ class AdapterFlowTest {
             }
             override fun detail(query:String,id:Long):FoodHit=error("unexpected detail")
         }
-        fun asset(name:String)=ctx.assets.open("$name.json").bufferedReader().use { it.readText() }
-        val palette=Themes(asset("AMOLED"),asset("Gruvbox")).resolve(asset("AMOLED"))
-        // Mount the fixture only after the activity's original diary composition detaches.
-        val host=rule.runOnIdle {
-            androidx.compose.ui.platform.ComposeView(ctx).also { ctx.setContentView(it) }
+        show {
+            Add(draft,emptyList(),emptyList(),store,{},{ _,_ -> },{},{},
+                api=api,initialTab=1,draftSearch=cache)
         }
-        rule.waitForIdle()
-        rule.runOnIdle {
-            host.setContent {
-                CompositionLocalProvider(LocalPalette provides palette) {
-                    androidx.compose.material3.MaterialTheme(colorScheme=palette.asMaterialScheme()) {
-                        Column {
-                            Add(draft,emptyList(),emptyList(),store,{},{ _,_ -> },{},{},
-                                api=api,initialTab=1,draftSearch=cache)
-                        }
-                    }
-                }
-            }
-        }
-        rule.waitForIdle()
         fun tap(id:Int) {
             rule.onNodeWithText(label(id)).assertIsEnabled().performSemanticsAction(
                 androidx.compose.ui.semantics.SemanticsActions.OnClick) { click -> check(click()) }
