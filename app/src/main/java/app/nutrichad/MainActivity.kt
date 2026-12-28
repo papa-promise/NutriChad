@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
 private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ Json.decodeFromString<Session>(it) })
 
 @Composable internal fun App(
-    store: Store, files: Files, themes: Themes, systemTheme: SystemThemePreference, systemColorEpoch: Int
+    store: Store, files: Files, themes: Themes, systemTheme: SystemThemePreference, systemColorEpoch: Int, foodLookup:FoodLookup?=null
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val api = (ctx.applicationContext as NutriApp).providers
@@ -233,6 +233,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     }
     BackHandler(s.page != "day" || busy) { back() }
     val addState = rememberSaveableStateHolder()
+    val draftSearch=remember(s.draft?.id) { DraftSearch() }
     LaunchedEffect(s.draft == null) { if (s.draft == null) addState.removeState("add") }
     val active = data.settings.active ?: themes.black
     val local = remember(active) { themes.resolve(active) }
@@ -434,9 +435,9 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                             s = s.copy(page = "editor",seed="",edit=item.copy(snapshot=item.snapshot.copy(id=id)),index=-1,id=id,photo=null)
                         } else s = s.copy(page = "editor",seed="",edit = item,index = i,id = item?.snapshot?.id ?: diary.id(),
                             photo = item?.snapshot?.photoId)
-                    },{ commit(draft) },::back,api,s.tab,data.settings,{s=s.copy(page="workouts")},saveRemote={ product ->
+                    },{ commit(draft) },::back,foodLookup ?: api,s.tab,data.settings,{s=s.copy(page="workouts")},saveRemote={ product ->
                         work({ store.saveProduct(product); store.load(draft.day) }) { data=it }
-                    },openMyFood={ item ->
+                    },draftSearch=draftSearch,openMyFood={ item ->
                         s=s.copy(page="editor",seed="",edit=item,index=-1,id=item.snapshot.id,photo=item.snapshot.photoId,myFood=true)
                     }) { seed ->
                         s=s.copy(page="editor",edit=null,photo=null,index=-1,id=diary.id(),seed=seed,myFood=false)

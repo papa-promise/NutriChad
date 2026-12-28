@@ -18,7 +18,21 @@ import kotlinx.coroutines.sync.withLock
 import java.net.URI
 import javax.net.ssl.HttpsURLConnection
 
-internal class SearchState(val auto:Boolean) {
+internal data class SearchKey(val provider:FoodLookup,val account:Int,val market:java.util.Locale,
+                              val query:String,val auto:Boolean)
+
+internal class DraftSearch {
+    val requests=Mutex()
+    var current:SearchState?=null
+}
+
+internal fun FoodHit.listKey()=remoteId?.let { "remote:$it" } ?: "label:$label"
+
+internal class SearchState(val auto:Boolean,val key:SearchKey?=null) {
+    // LazyListState keeps the first visible item's key and pixel offset through
+    // remeasurement, including when a newly saved local match precedes it.
+    val list=LazyListState()
+    var completedPage=-1
     val manual get()=!auto && attempt==0
     var page by mutableIntStateOf(0)
     var attempt by mutableIntStateOf(0)
@@ -28,14 +42,18 @@ internal class SearchState(val auto:Boolean) {
     var error by mutableIntStateOf(0)
 }
 
-@Composable internal fun rememberSearch(api:FoodLookup?,text:String):SearchState? {
-    if(api==null) return null
-    val requests=remember(api) { Mutex() }
-    if(text.isBlank() || !api.connected("food")) return null
+@Composable internal fun rememberSearch(api:FoodLookup?,text:String,draft:DraftSearch=remember { DraftSearch() }):SearchState? {
+    if(api==null || text.isBlank() || !api.connected("food")) {
+        SideEffect { draft.current=null }
+        return null
+    }
     val auto=LocalContext.current.getSharedPreferences("lookup",android.content.Context.MODE_PRIVATE).getBoolean("auto",true)
-    val state=remember(api,text,auto) { SearchState(auto) }
+    val key=SearchKey(api,api.accountVersion,java.util.Locale.getDefault(),text,auto)
+    val state=remember(key) { draft.current?.takeIf { it.key==key } ?: SearchState(auto,key) }
+    SideEffect { draft.current=state }
     if(state.manual) return state
     LaunchedEffect(state,state.page,state.attempt) {
+        if(state.completedPage==state.page || state.error!=0) return@LaunchedEffect
         state.busy=true
         state.error=0
         if(state.auto && state.page==0 && state.attempt==0) delay(900)
@@ -43,12 +61,13 @@ internal class SearchState(val auto:Boolean) {
             val previous=state.rows
             val page=state.page
             val (next,combined)=withContext(Dispatchers.IO) {
-                val hits=requests.withLock { ensureActive(); api.search(text,page) }
+                val hits=draft.requests.withLock { ensureActive(); api.search(text,page) }
                 ensureActive()
-                hits to (previous+hits).distinctBy { it.remoteId?.toString() ?: it.label }
+                hits to (previous+hits).distinctBy { it.listKey() }
             }
             state.more=next.size==20 && combined.size>state.rows.size && !isGtin(text)
             state.rows=combined
+            state.completedPage=page
         } catch(e:CancellationException) { throw e }
         catch(e:Exception) {
             state.error=if(e.message in listOf("HTTP 401","HTTP 403")) R.string.expired_food else R.string.provider_error
@@ -77,7 +96,7 @@ internal fun LazyListScope.remoteResults(state:SearchState,choose:(FoodHit)->Uni
     if(state.manual) item {
         BrandAction(tr(R.string.provider_search)) { state.attempt++ }
     }
-    items(state.rows) { hit ->
+    items(state.rows,key={ it.listKey() }) { hit ->
         val p=hit.product
         if(p==null) {
             SourceBadge(false)
@@ -103,9 +122,9 @@ internal fun LazyListScope.remoteResults(state:SearchState,choose:(FoodHit)->Uni
             state.busy -> LinearProgressIndicator(Modifier.fillMaxWidth())
             state.error!=0 -> Column {
                 Label(tr(state.error),Role.warning)
-                BrandAction(tr(R.string.retry_food)) { state.attempt++ }
+                BrandAction(tr(R.string.retry_food)) { state.error=0; state.attempt++ }
             }
-            state.more -> BrandAction(tr(R.string.more_food)) { state.page++ }
+            state.more -> BrandAction(tr(R.string.more_food)) { if(!state.busy) { state.busy=true; state.page++ } }
             state.rows.isEmpty() -> Label(tr(R.string.no_results),Role.hint)
         }
     }
