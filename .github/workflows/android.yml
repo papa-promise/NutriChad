@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {path: harness, persist-credentials: false}
       - uses: actions/checkout@v4
-        with: {path: code, ref: '56b0012ee56dbf9b99918d2b78c87126af910642', persist-credentials: false}
+        with: {path: code, ref: 'e2e409ef4357a5718f02c04dc6e4c43b6ce7dd72', persist-credentials: false}
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: 17}
       - uses: gradle/actions/setup-gradle@v4
