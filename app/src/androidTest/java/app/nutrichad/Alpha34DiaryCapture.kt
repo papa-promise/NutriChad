@@ -34,7 +34,7 @@ class Alpha34DiaryCapture {
         val photo=bytes.digest()
         store.temp(photo).writeBytes(bytes)
         val foods=listOf("Rice","Rice and vegetables with grilled chicken","Oats","Large portion","Unknown macros")
-        val macros=listOf("367 9 2 80","932 13 8 188","270 18 2 40","1234 42 21 183","52 - - -")
+        val macros=listOf("367 9 2 80","932 13 8 188","270 18 2 40","1234 706 21 183","52 - - -")
         val products=foods.mapIndexed { i,name ->
             val n=macros[i].split(" ").map { if(it=="-") null else number(it) }
             Product("fixture$i",name,Portion((if(i==3) 1000 else 100)*SCALE,"г"),Nutrients(n[0],n[1],n[2],n[3]),if(i==1) photo else null)
