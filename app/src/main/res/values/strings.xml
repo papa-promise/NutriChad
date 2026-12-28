@@ -40,7 +40,6 @@
     <string name="import_zip">"Import ZIP"</string>
     <string name="backup_hint">"The backup includes your diary, photos and themes. Sign in again to use connected services. Import requires a fresh installation."</string>
     <string name="back_settings">"‹  Settings"</string>
-    <string name="material_you">Material You</string>
     <string name="import_json">"Import JSON"</string>
     <string name="saving">"Saving…"</string>
     <string name="importing">"Importing diary…"</string>

@@ -114,16 +114,3 @@ The chosen palette remains manual and is never selected by Android night mode.
 Provider branding and user-supplied photos are deliberately not recolored.
 
 For theme previews and changes, follow the [current-screen approval workflow](../AGENTS.md#visual-changes-baseline-prototype-approval); compare palettes on the same fixtures, not a redesigned screen.
-
-### Android system colors (Material You)
-
-On Android 12 and newer with system colors available, **Settings → Style →
-Theme → Material You** previews Android's palette. Apply it to opt in. App
-colors and Material components use the same resolved theme roles above.
-NutriChad follows palette changes but keeps the light or dark appearance of
-the last manually selected theme; it does not follow Android's light/dark
-switch. Choosing any regular theme turns Material You off.
-
-Material You is a device setting, not a theme JSON or a backup field. The
-manually selected theme stays stored as before and is used unchanged when
-system colors are unavailable, including on earlier Android versions.

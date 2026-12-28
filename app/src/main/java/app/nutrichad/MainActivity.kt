@@ -1,11 +1,6 @@
 package app.nutrichad
 
 import android.os.Bundle
-import android.app.WallpaperManager
-import android.content.res.Configuration
-import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.activity.ComponentActivity
@@ -37,39 +32,6 @@ import kotlinx.serialization.*
 import kotlinx.serialization.json.Json
 
 class MainActivity : ComponentActivity() {
-    private var systemColorEpoch by mutableIntStateOf(0)
-    private var stopObservingColors: (() -> Unit)? = null
-
-    override fun onStart() {
-        super.onStart()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        val manager = getSystemService(WallpaperManager::class.java) ?: return
-        val listener = WallpaperManager.OnColorsChangedListener { _, _ -> systemColorEpoch++ }
-        try {
-            manager.addOnColorsChangedListener(listener,Handler(Looper.getMainLooper()))
-            stopObservingColors = { manager.removeOnColorsChangedListener(listener) }
-        } catch (_: SecurityException) {
-            // Foreground/configuration refresh still works if callbacks are restricted.
-        } catch (_: UnsupportedOperationException) {
-            // Some devices do not expose wallpaper callbacks.
-        }
-    }
-
-    override fun onStop() {
-        stopObservingColors?.invoke()
-        stopObservingColors = null
-        super.onStop()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        systemColorEpoch++
-    }
-
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        systemColorEpoch++
-    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -78,8 +40,7 @@ class MainActivity : ComponentActivity() {
         val files = Files(contentResolver,store)
         fun asset(name: String) = assets.open("$name.json").bufferedReader().use { it.readText() }
         val themes = Themes(asset("AMOLED"),asset("Gruvbox"))
-        val systemTheme = SystemThemePreference(this)
-        setContent { App(store,files,themes,systemTheme,systemColorEpoch) }
+        setContent { App(store,files,themes) }
     }
 }
 
@@ -88,9 +49,7 @@ class MainActivity : ComponentActivity() {
     val seed: String = "", val tab: Int = 0,val myFood:Boolean=false)
 private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ Json.decodeFromString<Session>(it) })
 
-@Composable internal fun App(
-    store: Store, files: Files, themes: Themes, systemTheme: SystemThemePreference, systemColorEpoch: Int
-) {
+@Composable fun App(store: Store, files: Files, themes: Themes) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val api = (ctx.applicationContext as NutriApp).providers
     val diary = store.diary
@@ -98,8 +57,6 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     val day = LocalDate.parse(s.date)
     var data by remember { mutableStateOf(ViewData()) }
     var preview by remember { mutableStateOf<String?>(null) }
-    var previewSystem by rememberSaveable { mutableStateOf(false) }
-    var followsColors by remember(systemTheme) { mutableStateOf(systemTheme.enabled) }
     var repeat by remember { mutableStateOf<Item?>(null) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -113,7 +70,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         while (true) {
             delay(10000)
             val now=diary.today().toString()
-            if (!busy && preview==null && !previewSystem && s.page=="day" && now!=seen) {
+            if (!busy && preview==null && s.page=="day" && now!=seen) {
                 if (s.date==seen) s=Session(now)
                 seen=now
             }
@@ -161,7 +118,6 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         when {
             gate != null -> confirmStop = true
             busy -> Unit
-            previewSystem -> previewSystem = false
             preview != null -> preview = null
             s.page=="integrations" && s.draft!=null -> s=s.copy(page="workouts")
             s.page=="workouts" && s.draft!=null -> s=s.copy(page="add")
@@ -233,22 +189,8 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     BackHandler(s.page != "day" || busy) { back() }
     val addState = rememberSaveableStateHolder()
     LaunchedEffect(s.draft == null) { if (s.draft == null) addState.removeState("add") }
-    val active = data.settings.active ?: themes.black
-    val local = remember(active) { themes.resolve(active) }
-    // Material You borrows system colors, never the system's light/dark setting.
-    val readColors = followsColors || previewSystem || s.page == "themes"
-    val dynamic = remember(ctx,active,systemColorEpoch,readColors) {
-        if(readColors) readSystemTheme(ctx,local.prefersDarkColors()) else null
-    }
-    LaunchedEffect(dynamic,previewSystem) { if (dynamic==null && previewSystem) previewSystem=false }
-    val useSystem = previewSystem || (preview==null && followsColors)
-    val palette = remember(preview,active,useSystem,dynamic) {
-        when {
-            preview!=null -> themes.resolve(requireNotNull(preview))
-            useSystem && dynamic!=null -> themes.resolve(themes.withSystemRoles(active,dynamic))
-            else -> local
-        }
-    }
+    val active = preview ?: data.settings.active ?: themes.black
+    val palette = remember(active) { themes.resolve(active) }
     val view=androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(view,palette) {
         val window=(view.context as? ComponentActivity)?.window ?: return@LaunchedEffect
@@ -301,26 +243,10 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                 val draft = s.draft
                 val candidate = preview
                 when {
-                    previewSystem && dynamic != null -> key("system palette") {
-                        Preview(tr(R.string.material_you),store,day,data.settings.hideChad,{ previewSystem = false }) {
-                            systemTheme.enabled = true
-                            followsColors = true
-                            previewSystem = false
-                        }
-                    }
                     candidate != null -> key(candidate) {
                         Preview(themes.parse(candidate).name,store,day,data.settings.hideChad,{ preview = null }) {
-                            work({
-                                store.changeSettings { current ->
-                                    current.copy(themes=(current.themes+candidate).distinct(),active=candidate)
-                                }
-                                store.load(day.toString())
-                            }) { loaded ->
-                                systemTheme.enabled = false
-                                followsColors = false
-                                data = loaded
-                                preview = null
-                            }
+                            val settings = data.settings.copy(themes = (data.settings.themes+candidate).distinct(),active = candidate)
+                            work({ store.apply(settings) }) { data = data.copy(settings = settings); preview = null }
                         }
                     }
                     s.page=="workouts" -> {
@@ -393,11 +319,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         Action("‹  "+tr(R.string.style_menu),click=::back)
                         Label(ctx.getString(R.string.theme),Role.headerText,24,true)
                         (listOf(themes.black,themes.gruvbox)+data.settings.themes).distinct().forEach { theme ->
-                            Action(remember(theme) { themes.parse(theme).name },Modifier.fillMaxWidth(),
-                                theme == active && !(followsColors && dynamic!=null)) { preview = theme }
-                        }
-                        if(dynamic!=null) Action(tr(R.string.material_you),Modifier.fillMaxWidth(),followsColors) {
-                            previewSystem = true
+                            Action(remember(theme) { themes.parse(theme).name },Modifier.fillMaxWidth(),theme == active) { preview = theme }
                         }
                         Action(ctx.getString(R.string.import_json),Modifier.fillMaxWidth()) { themePicker.launch(arrayOf("*/*")) }
                     }
