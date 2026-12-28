@@ -70,7 +70,7 @@ private class CopyDaySum(private val sumDisplayed:Boolean=false) {
             if(index in item.snapshot.partial) incomplete[index]=true
         }
     }
-    fun terminal(hasFoods:Boolean)=buildJsonObject {
+    fun terminal(hasFoods:Boolean):JsonObject=buildJsonObject {
         val totals=values.mapIndexed { i,value ->
             val part=summary?.values?.get(i)
             if(part==null) value else (value ?: BigDecimal.ZERO)+diaryWhole(part).toBigDecimal()
