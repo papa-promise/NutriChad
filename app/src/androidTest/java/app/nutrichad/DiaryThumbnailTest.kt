@@ -85,7 +85,7 @@ class DiaryThumbnailTest {
                         val d=metadata.getUnclippedBoundsInRoot()
                         // Only the last painted line can meet the baseline-aligned P label.
                         val paintedEnd=painted.getLineRight(painted.lineCount-1)/painted.size.width.coerceAtLeast(1)
-                        check(d.left+d.width*paintedEnd<=l.left+0.5.dp) { "Time or amount overlaps P: $at row $i" }
+                        check(d.left+(d.right-d.left)*paintedEnd<=l.left+0.5.dp) { "Time or amount overlaps P: $at row $i" }
                     }
                     check(previousRight?.let { it<=l.left+0.5.dp } != false) {
                         "Previous value overlaps this label: $at $i/$k"
