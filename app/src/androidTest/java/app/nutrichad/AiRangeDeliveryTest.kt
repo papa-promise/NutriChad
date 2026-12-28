@@ -112,7 +112,11 @@ class AiRangeDeliveryTest {
             assertEquals(2059,compactDay.getValue("daySum").jsonArray[0].jsonPrimitive.int)
             assertFalse(compact.text.contains("EXCLUDE_PROVIDER"))
             assertThrows(AiCopyLimit::class.java) { store.prepareCompactAiCopy(range) }
-            assertEquals(copied,aiClipboardText { store.writeAiRange(tiny,it) })
+            val sameRangeTxt=File.createTempFile("same-range-save-", ".txt",ctx.cacheDir)
+            try {
+                writeAiRangeDocument(ctx,Uri.fromFile(sameRangeTxt)) { store.writeAiRange(tiny,it) }
+                assertArrayEquals(copied.toByteArray(Charsets.UTF_8),sameRangeTxt.readBytes())
+            } finally { sameRangeTxt.delete() }
 
             val legacyDay=store.load(start.toString())
             fun legacy(locale:Locale,extra:String):JsonObject {
