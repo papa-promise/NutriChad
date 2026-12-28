@@ -32,8 +32,8 @@ jobs:
             adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             mkdir -p captures
             for theme in AMOLED Gruvbox; do
-              adb shell am instrument -w -e class app.nutrichad.ShowMoreBaselineTest -e theme "$theme" app.nutrichad.test/androidx.test.runner.AndroidJUnitRunner | tee "captures/$theme.log"
-              adb exec-out run-as app.nutrichad cat "files/show-more-$theme.png" > "captures/show-more-$theme.png"
+              adb shell am instrument -w -e class app.nutrichad.ShowMoreBaselineTest -e theme "$theme" app.nutrichad.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "captures/$theme.log"
+              adb exec-out run-as app.nutrichad.debug cat "files/show-more-$theme.png" > "captures/show-more-$theme.png"
               python3 -c 'from pathlib import Path; import sys; assert Path(sys.argv[1]).read_bytes().startswith(bytes.fromhex("89504e470d0a1a0a"))' "captures/show-more-$theme.png"
             done
       - uses: actions/upload-artifact@v4
