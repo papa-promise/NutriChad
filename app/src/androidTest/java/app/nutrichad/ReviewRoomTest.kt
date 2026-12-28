@@ -15,7 +15,7 @@ class ReviewRoomTest {
         val from=day.toString()
         val to=day.minusDays(1).toString()
         val base=Portion(100*SCALE,"г")
-        val yogurt=Product("a","Yogurt",base,Nutrients(70*SCALE,null,null,null))
+        val yogurt=Product("a","Yogurt",base,Nutrients(70*SCALE,null,null,null,mapOf(14 to number("2.5"),16 to 0L)))
         val remote=yogurt.copy(id="b",name="Tea",saved=false,providerKey="fs/10")
         val cards=listOf(yogurt,remote)
         fun open()=Room.databaseBuilder(ctx,Local::class.java,name).build()
@@ -58,6 +58,12 @@ class ReviewRoomTest {
                 val store=Store(db,ctx.cacheDir)
                 val settings=store.load(to).settings
                 assertEquals(25.0,settings.caffeineTarget,0.0)
+                val reopened=store.load(from)
+                val reopenedFood=reopened.products.single { it.id=="b" }
+                assertEquals(number("2.5"),reopenedFood.nutrients.extras[14])
+                assertEquals(0L,reopenedFood.nutrients.extras[16])
+                assertNull(reopenedFood.nutrients.extras[13])
+                assertEquals(2.5,reopened.rows.single().second.item.value(14)!!.toDouble(),0.0)
                 val history=store.diaryDoses()
                 val at=history.single().dose.ms
                 fun forecast(day:String)=store.diaryDoses().thresholdOn(day,at,settings.caffeineHours,settings.caffeineTarget)

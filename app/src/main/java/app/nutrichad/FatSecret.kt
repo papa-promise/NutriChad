@@ -20,6 +20,22 @@ data class ServingOption(val title:String,val grams:Long)
 data class FoodHit(val label: String, val product: Product? = null,val remoteId:Long?=null,
     val options:List<ServingOption> = emptyList(),val image:String?=null,val detailed:Boolean=false)
 
+// Both responses describe the requested ID, but not necessarily the same portion.
+internal fun FoodHit.resolvedWith(detail:FoodHit):Product {
+    val search=requireNotNull(product)
+    val fetched=detail.product ?: return search
+    val current=fetched.copy(name=search.name,codes=search.codes)
+    if(this===detail || remoteId==null || detail.remoteId!=remoteId || !detail.detailed) return current
+    if(search.base!=current.base) return current
+    val measured=unitRatio(search.base.unit,"г")!=null || unitRatio(search.base.unit,"мл")!=null
+    // Generic "one serving" is a fallback and is not proof of equal amounts.
+    if(!measured) return current
+    val a=search.nutrients
+    val b=current.nutrients
+    return current.copy(nutrients=Nutrients(b.kcal ?: a.kcal,b.protein ?: a.protein,
+        b.fat ?: a.fat,b.carbs ?: a.carbs,a.extras+b.extras))
+}
+
 fun Product.comparison():String? {
     val unit=when {
         factor("г",base.unit)!=null -> "г"
@@ -148,7 +164,7 @@ internal class FatSecret(
         }.consistentOptions()
         val food=foodRows(xml).withCode(query).first()
         check(food.remoteId==null || food.remoteId==id)
-        return food.copy(product=food.product?.withOptions(options),options=options,detailed=true,image=xml["photoUrl"]?.jsonPrimitive?.content)
+        return food.copy(remoteId=id,product=food.product?.withOptions(options),options=options,detailed=true,image=xml["photoUrl"]?.jsonPrimitive?.content)
     }
     fun search(session: JsonObject,query: String,locale: Locale,page:Int=0): List<FoodHit> {
         val text=query.trim()
@@ -229,7 +245,7 @@ internal fun foodRows(node: JsonElement,depth: Int = 0): List<FoodHit> {
         }
         val title = listOfNotNull(name,field("brandname","brand") ?: metadata["mname"],
             portion.takeIf { base.unit == "порц." }).joinToString(" · ").take(180)
-        val product = if (nutrients.values().all { it == null }) null else Product("",title,base,nutrients,last=base.copy(links=links))
+        val product = if (nutrients.values().all { it == null } && extras.isEmpty()) null else Product("",title,base,nutrients,last=base.copy(links=links))
         return listOf(FoodHit(details.joinToString(" · ").take(500),product,field("id","foodid","recipeid")?.toLongOrNull()))
     }
     for (key in listOf("foods","food","results","items","recipes","recipe","data","result","searchresults")) {
@@ -238,6 +254,24 @@ internal fun foodRows(node: JsonElement,depth: Int = 0): List<FoodHit> {
     }
     check(fields["totalresults"]?.jsonPrimitive?.content == "0" || fields["found"] == JsonPrimitive(false))
     return emptyList()
+}
+
+// Accepted explicit XML units belong to the same already supported scalar fields.
+// A different unit, %DV or IU is not an absolute amount in the app's unit.
+private val portionUnits=buildMap {
+    for((unit,names) in mapOf("kcal" to "energy calories kcal", "g" to "grams protein fat carbohydrate carbs alcohol fiber sugar salt saturatedfat",
+        "mg" to "sodium potassium calcium magnesium iron vitaminc caffeine", "ug" to "vitamind vitaminb12")) {
+        names.split(" ").forEach { put(it,unit) }
+    }
+}
+private fun org.w3c.dom.Node.unambiguousScalar():Boolean {
+    if (!hasAttributes()) return true
+    val key=nodeName.lowercase().replace("_","").removeSuffix("perportion")
+    val expected=portionUnits[key] ?: return true // names and other metadata
+    if(attributes.length!=1) return false
+    val unit=attributes.getNamedItem("unit")?.nodeValue?.trim()?.lowercase()
+        ?.replace('µ','u')?.replace('μ','u')?.let { if(it=="mcg") "ug" else it }
+    return unit==expected
 }
 
 // Parse only direct children. Nested allergen names are not product names.
@@ -261,8 +295,14 @@ private fun recipeXml(xml: String): JsonObject {
                     }
                 }
             }
-            if (child.nodeType == org.w3c.dom.Node.ELEMENT_NODE && child.childNodes.length == 1)
-                put(child.nodeName,child.textContent)
+            if (child.nodeType == org.w3c.dom.Node.ELEMENT_NODE && child.childNodes.length == 1) {
+                val only=child.firstChild
+                val scalar=only.nodeType==org.w3c.dom.Node.TEXT_NODE || only.nodeType==org.w3c.dom.Node.CDATA_SECTION_NODE
+                // The plain per-portion format has implicit units. Never flatten a nested
+                // percent or discard unit annotations and silently read it as mg/g/µg.
+                if (scalar && child.unambiguousScalar())
+                    put(child.nodeName,child.textContent)
+            }
         }
         put("options",JsonArray(options))
         val all=root.getElementsByTagName("*")

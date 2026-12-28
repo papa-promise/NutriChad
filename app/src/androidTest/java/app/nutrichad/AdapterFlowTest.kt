@@ -93,7 +93,7 @@ class AdapterFlowTest {
         }
         val options=listOf(ServingOption("small bar",40*SCALE))
         val product=Product("provider-fixture","Test bar",Portion(100*SCALE,"г"),
-            Nutrients(400*SCALE,10*SCALE,null,null)).withOptions(options)
+            Nutrients(400*SCALE,10*SCALE,null,null,mapOf(14 to number("2.5"),18 to 0L))).withOptions(options)
         var chosen by mutableStateOf<Item?>(null)
         var saved:Item?=null
         show {
@@ -125,6 +125,9 @@ class AdapterFlowTest {
         rule.runOnIdle {
             assertEquals("named:small bar",saved?.portion?.unit)
             assertEquals(320.0,saved!!.value(0)!!.toDouble(),0.0)
+            assertEquals(2.0,saved!!.value(14)!!.toDouble(),0.0)
+            assertEquals(0.0,saved!!.value(18)!!.toDouble(),0.0)
+            assertNull(saved!!.value(13))
             assertFalse(saved!!.snapshot.saved)
             assertEquals(100*SCALE,saved!!.snapshot.last.amount)
         }
