@@ -6,8 +6,23 @@ import kotlinx.serialization.json.*
 
 typealias DiaryRow = Pair<Batch, Entry>
 fun DiaryRow.time() = OffsetDateTime.parse(second.editedIso ?: first.iso)
+// Only reinterpret the next morning's automatic breakfast slot when it belongs
+// to the previous diary. Older backfills and manual meal assignments stay as before.
+private fun DiaryRow.nextMorning(s:Settings):Boolean {
+    val eaten=time()
+    return eaten.toLocalDate()==LocalDate.parse(first.diaryDay).plusDays(1) &&
+        eaten.toLocalTime().toSecondOfDay()/60 < s.starts[1]
+}
+internal fun List<DiaryRow>.inDiaryOrder(s:Settings):List<DiaryRow> {
+    val (late,normal)=partition { it.nextMorning(s) }
+    return normal.sortedWith(addedOrder)+late.sortedWith(compareBy<DiaryRow> { it.time().toInstant() }.then(addedOrder))
+}
+internal fun List<DiaryRow>.lastMealClock(day:String):String? =
+    asSequence().filter { it.first.diaryDay==day }.maxByOrNull { it.time().toInstant() }
+        ?.time()?.toLocalTime()?.toString()?.take(5)
+
 fun DiaryRow.group(s: Settings): Int = when (s.grouping) {
-    1 -> s.starts.indexOfLast { it <= time().toLocalTime().toSecondOfDay()/60 }.coerceAtLeast(0)
+    1 -> if(nextMorning(s)) s.starts.lastIndex else s.starts.indexOfLast { it <= time().toLocalTime().toSecondOfDay()/60 }.coerceAtLeast(0)
     2 -> second.item.meal ?: 4
     else -> 0
 }
@@ -66,6 +81,30 @@ fun Archive.normalized(): Archive {
     val cards = products.filter { !it.compressed || it.id in used }
     val images = (cards.mapNotNull { it.photoId } + lines.mapNotNull { it.item.snapshot.photoId }).toSet()
     return copy(products=cards,entries=lines,batches=batches.filter { it.id in grouped },photos=photos.filter { it.id in images })
+}
+// A logged entry holds a historical snapshot but still needs a catalog row for
+// its foreign key. Never reuse Archive.discard("products") here: that tombstone
+// would also discard diary entries when importing older archives.
+internal data class SavedFoodDeletion(val id:String,val name:String,val photo:String?,
+    val otherNames:List<String>,val keepPhoto:Boolean,val revision:Long)
+internal fun Archive.savedFoodDeletion(id:String):SavedFoodDeletion {
+    val food=products.single { it.id==id && it.saved && !it.compressed }
+    val photo=food.photoId
+    val others=products.filter { photo!=null && it.id!=id && it.photoId==photo }
+    val inDiary=photo!=null && entries.any { it.item.snapshot.photoId==photo }
+    return SavedFoodDeletion(id,food.name,photo,others.filter { it.saved && !it.compressed }.map { it.name }.sorted(),
+        others.isNotEmpty() || inDiary,food.revision)
+}
+internal fun Archive.withoutSavedFood(expected:SavedFoodDeletion):Archive {
+    check(savedFoodDeletion(expected.id)==expected) { "saved_food_changed" }
+    val referenced=entries.any { it.item.snapshot.id==expected.id }
+    val next=products.mapNotNull { p -> when {
+        p.id!=expected.id -> p
+        referenced -> p.copy(saved=false,pinned=false,photoId=null,revision=p.revision+1)
+        else -> null
+    } }
+    return copy(products=next,photos=photos.filterNot { it.id==expected.photo && !expected.keepPhoto },
+        settings=settings.copy(removed=settings.removed+"unsaved/${expected.id}"))
 }
 fun Archive.removeMedia(ids: Set<String>): Archive {
     fun Product.clean() = if (photoId in ids) copy(photoId=null) else this
@@ -131,7 +170,14 @@ fun Archive.combine(incoming: Archive): Archive {
         workouts=(settings.workouts+incoming.settings.workouts).associateBy { it.id }.values.filterNot {
             "workout/${it.id}" in removed
         },removed=removed)
-    return copy(products=cards,batches=(batches+incoming.batches).associateBy { it.id }.values.toList(),
+    // An old archive may still mark the deleted library card as saved. Preserve
+    // any imported diary line, but do not silently restore it to My Foods.
+    val used=rows.mapTo(mutableSetOf()) { it.item.snapshot.id }
+    val library=cards.mapNotNull { card ->
+        if ("unsaved/${card.id}" !in removed) card else if(card.id in used)
+            card.copy(saved=false,pinned=false,photoId=null) else null
+    }
+    return copy(products=library,batches=(batches+incoming.batches).associateBy { it.id }.values.toList(),
         entries=rows,photos=(photos+incoming.photos).distinctBy { it.id },settings=combined)
         .removeMedia(removed.filter { it.startsWith("photo/") }.map { it.substringAfter('/') }.toSet()).normalized()
 }

@@ -136,6 +136,8 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         work({ store.confirm(d); store.load(d.day) }) {
             data = it
             home()
+            // The user intentionally picked this diary even if midnight passed in Add.
+            seen=diary.today().toString()
             s = Session(d.day)
         }
     }
@@ -400,7 +402,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     toggle: (Boolean) -> Unit,
                     navigate: (String) -> Unit, mode: (Int) -> Unit, edit: (Entry) -> Unit, sync:Boolean=false,animateChad:Boolean=false, delete:(Entry)->Unit={}, use: (Item) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val rows=data.rows
+    val rows=remember(data.rows,data.settings.starts) { data.rows.inDiaryOrder(data.settings) }
     val current=data.settings
     var menu by remember { mutableStateOf(false) }
     var formats by remember { mutableStateOf(false) }

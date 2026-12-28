@@ -192,8 +192,7 @@ internal val diaryRadius=10.dp
     val titles=listOf(R.string.short_p,R.string.short_f,R.string.short_c,R.string.short_kcal)
     val values=remember(items) {
         items?.let { group -> listOf(1,2,3,0).map { i ->
-            val known=group.mapNotNull { it.value(i) }
-            diaryWhole(known.takeIf { it.isNotEmpty() }?.sumOf { it })
+            group.visibleWhole(i)
         } }
     }
     val tall=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>=700
@@ -291,7 +290,7 @@ private fun GoalProgress.diaryValue(asPercent:Boolean):String =
     val energy=stats.first()
     val goal=settings.target(day)
     val extra=settings.workouts.filter { it.date==day }.sumOf { it.extra.toLong() }
-    val last=rows.maxOfOrNull { it.time().toLocalTime() }?.toString()?.take(5) ?: "—"
+    val last=rows.lastMealClock(day) ?: "—"
     val compact=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp<700
     Column(Modifier.background(colors[Role.summaryBg],rounded).padding(horizontal=6.dp,vertical=if(compact) 3.dp else 5.dp),
         verticalArrangement=Arrangement.spacedBy(if(compact) 1.dp else 2.dp)) {

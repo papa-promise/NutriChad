@@ -23,4 +23,6 @@
     <string name="hide_chad">Скрыть Чада</string>
     <string name="share_action">Поделиться</string>
     <string name="copy_day">Копировать</string>
+    <string name="share_goal">Цель: %1$s ккал</string>
+    <string name="share_workout_goal">%1$s (%2$s с тренировок)</string>
 </resources>

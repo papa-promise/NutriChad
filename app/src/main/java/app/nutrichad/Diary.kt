@@ -77,6 +77,11 @@ val units = listOf("г","мл","шт","порц.","уп.","ст. л. (15 мл)",
         }
     }
 }
+internal fun List<Item>.visibleWhole(index:Int):String {
+    val amounts=mapNotNull { it.value(index) }
+    return diaryWhole(amounts.takeIf { it.isNotEmpty() }?.sumOf { it })
+}
+
 fun List<Item>.total(index: Int): String {
     val known = mapNotNull { it.value(index) }
     if (known.isEmpty()) return "—"

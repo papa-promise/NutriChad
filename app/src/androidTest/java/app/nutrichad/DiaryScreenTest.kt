@@ -168,7 +168,8 @@ class DiaryScreenTest {
         check(!marked.sameAs(dayImage(app,day,data.copy(settings=data.settings.copy(hideChad=true)),palette).render(0)))
         app.openFileOutput("poster.png",0).use { small.writeTo(it) }
         val large=dayImage(app,day,data.copy(rows=List(5) { data.rows }.flatten()),palette)
-        check(large.height==490+5*(small.height-490))
+        val emptyHeight=dayImage(app,day,data.copy(rows=emptyList()),palette).height
+        check(large.height==emptyHeight+5*(small.height-emptyHeight))
         val png=ByteArrayOutputStream().also { large.writeTo(it) }.toByteArray()
         app.openFileOutput("many.png",0).use { it.write(png) }
         val decoded=android.graphics.BitmapFactory.decodeByteArray(png,0,png.size)

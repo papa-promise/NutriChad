@@ -23,4 +23,6 @@
     <string name="hide_chad">Hide Chad</string>
     <string name="share_action">Share</string>
     <string name="copy_day">Copy</string>
+    <string name="share_goal">Goal: %1$s kcal</string>
+    <string name="share_workout_goal">%1$s (%2$s workout)</string>
 </resources>

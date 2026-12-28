@@ -181,6 +181,12 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
         val s = settings()
         apply(s.copy(workouts = s.workouts.map { if (it.id == id) it.copy(extra = extra,confirmed = true) else it }))
     }
+    @Synchronized internal fun deletionPlan(id:String)=snapshot().savedFoodDeletion(id)
+    @Synchronized internal fun deleteSavedFood(plan:SavedFoodDeletion) {
+        // Recheck all references inside the same transaction. Cancel never calls here.
+        update("unsave") { it.withoutSavedFood(plan) }
+        if(plan.photo!=null && !plan.keepPhoto) temp(plan.photo).delete()
+    }
     @Synchronized fun saveProduct(p: Product) {
         val started = System.nanoTime()
         Item(p).validate()
@@ -195,6 +201,9 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
                 }
             }
             put(p)
+            val state=settings()
+            if(p.saved && "unsaved/${p.id}" in state.removed)
+                apply(state.copy(removed=state.removed-"unsaved/${p.id}"))
             q.trimPhotos()
             log("product",started)
         }

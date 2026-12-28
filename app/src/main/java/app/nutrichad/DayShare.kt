@@ -214,7 +214,7 @@ internal class DayPoster(val height:Int,private val draw:(Canvas,Int,Int)->Unit)
 }
 
 internal fun dayImage(ctx:Context,day:LocalDate,data:ViewData,palette:Palette):DayPoster {
-    val rows=data.rows.sortedBy { it.time().toLocalTime() }
+    val rows=data.rows.inDiaryOrder(data.settings)
     val titlePaint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color=palette[Role.itemName].toArgb()
         typeface=Typeface.DEFAULT_BOLD
@@ -224,8 +224,9 @@ internal fun dayImage(ctx:Context,day:LocalDate,data:ViewData,palette:Palette):D
         val title=row.second.item.snapshot.name.ifBlank { ctx.getString(R.string.unnamed,row.time().toLocalTime().toString().take(5)) }
         StaticLayout.Builder.obtain(title,0,title.length,titlePaint,435).setIncludePad(false).build()
     }
+    val goal=ctx.shareGoal(data.settings,day.toString())
     val offsets=titles.runningFold(172) { y,title -> y+title.height+70 }
-    val height=offsets.last()+318
+    val height=offsets.last()+318+(if(goal!=null) 52 else 0)
     val stats=rows.map { it.second.item }.progress(data.settings,day.toString())
     val chad=if(data.settings.hideChad) null else Chad(ctx,palette)
     return DayPoster(height) { c,start,end ->
@@ -265,20 +266,21 @@ internal fun dayImage(ctx:Context,day:LocalDate,data:ViewData,palette:Palette):D
             val amount=ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit)
             label(row.time().toLocalTime().toString().take(5)+"   ·   "+amount,60,y+h-16,31,Role.portion,430)
             order.forEachIndexed { j,i ->
-                val value=ctx.localized(listOf(item).total(i)).removeSuffix(",0").removeSuffix(".0")
+                val value=listOf(item).visibleWhole(i)
                 label(value,ends[j],y+h/2+13,38,macroRoles[i],124,true,true)
             }
         }
-        val top=height-292
-        box(32,top,1016,250,Role.summaryBg,28f)
+        val top=offsets.last()+26
+        box(32,top,1016,250+(if(goal!=null) 52 else 0),Role.summaryBg,28f)
+        if(goal!=null) label(goal,64,top+278,32,Role.summaryText,952,bold=true)
         stats.forEachIndexed { i,stat ->
             val x=64+if(i==0) 0 else (i-1)*322
             val y=top+if(i==0) 66 else 177
             val w=if(i==0) 952 else 305
             val role=macroRoles[i]
-            val target=stat.target?.let { " / "+ctx.localized(it.stripTrailingZeros().toPlainString()) }.orEmpty()
+            val target=stat.target?.let { " / "+diaryWhole(it) }.orEmpty()
             val unit=if(i==0) "" else ctx.getString(R.string.grams)
-            label(names[i]+"  "+ctx.localized(stat.value(false))+target+unit,x,y,if(i==0) 46 else 33,role,w,bold=true)
+            label(names[i]+"  "+diaryWhole(stat.amount)+target+unit,x,y,if(i==0) 46 else 33,role,w,bold=true)
             box(x,y+21,w,14,Role.track)
             val filled=((stat.percent?.toFloat() ?: 0f).coerceIn(0f,100f)*w/100).toInt()
             if(filled>0) box(x,y+21,filled,14,role)

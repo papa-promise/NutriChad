@@ -16,6 +16,14 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
+internal fun Context.shareGoal(settings:Settings,day:String):String? {
+    val target=settings.target(day) ?: return null
+    val extra=settings.workouts.filter { it.date==day }.sumOf { it.extra.toLong() }
+    val format=java.text.NumberFormat.getIntegerInstance(resources.configuration.locales[0])
+    val goal=getString(R.string.share_goal,format.format(target))
+    return if(extra>0) getString(R.string.share_workout_goal,goal,format.format(extra)) else goal
+}
+
 fun dayContent(ctx: Context,day: LocalDate,data: ViewData,json: Boolean):String {
     val labels=ctx.resources.getStringArray(R.array.extra_names)
     val rows=data.rows
@@ -48,15 +56,16 @@ fun dayContent(ctx: Context,day: LocalDate,data: ViewData,json: Boolean):String 
         } }
     }.toString() else buildString {
         val locale=ctx.resources.configuration.locales[0]
-        fun List<Item>.valueAt(i:Int)=ctx.localized(total(i).replace(",0*","*").removeSuffix(",0"))
+        fun List<Item>.valueAt(i:Int)=visibleWhole(i)
         fun List<Item>.energy()=ctx.getString(R.string.energy_value,valueAt(0))
         fun List<Item>.macros(units:Boolean=false)=listOf(R.string.short_p,R.string.short_f,R.string.short_c)
             .mapIndexed { i,label -> ctx.getString(label)+" "+valueAt(i+1)+(if(units) " "+ctx.unitName("г") else "") }
             .joinToString(" · ")
         appendLine(day.format(DateTimeFormatter.ofPattern("d MMMM yyyy",locale))+" · "+items.energy())
         if(rows.isEmpty()) appendLine(ctx.getString(R.string.empty_day)) else appendLine(items.macros(true))
+        ctx.shareGoal(data.settings,day.toString())?.let { appendLine(it) }
         val names=ctx.meals(data.settings)+ctx.getString(R.string.free)
-        rows.groupBy { it.group(data.settings) }.toSortedMap().forEach { (index,group) ->
+        rows.inDiaryOrder(data.settings).groupBy { it.group(data.settings) }.toSortedMap().forEach { (index,group) ->
             appendLine()
             if(data.settings.grouping!=0) {
                 val parts=group.map { it.second.item }
