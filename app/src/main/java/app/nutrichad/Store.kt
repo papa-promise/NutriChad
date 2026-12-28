@@ -118,11 +118,8 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
         }.sortedByDescending { it.first }
     }
     @Synchronized fun range(start:String,end:String) = q.range(start,end).groupBy({it.time},{Json.decodeFromString<Entry>(it.body).item})
-    internal fun writeAiRange(range:AiDateRange,out:java.io.OutputStream,checkCancelled:()->Unit={}) {
-        // A cursor and one output buffer, not a backup or an in-memory report.
-        // Keep the read consistent with respect to edits while the writer runs.
-        val writer=out.bufferedWriter(Charsets.UTF_8)
-        db.runInTransaction {
+    private fun <T> readAiRange(range:AiDateRange,read:(Iterator<DiaryRow>)->T):T =
+        db.runInTransaction(java.util.concurrent.Callable {
             q.aiRange(range.start.toString(),range.end.toString()).use { cursor ->
                 val rows=object:Iterator<DiaryRow> {
                     private var hasRow=cursor.moveToNext()
@@ -141,11 +138,17 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
                         return row
                     }
                 }
-                writeAiRangeReport(writer,range,rows,settings(),checkCancelled)
+                read(rows)
             }
-        }
+        })
+    internal fun writeAiRange(range:AiDateRange,out:java.io.OutputStream,checkCancelled:()->Unit={}) {
+        // Keep the original cursor and streaming format for Share and Save TXT.
+        val writer=out.bufferedWriter(Charsets.UTF_8)
+        readAiRange(range) { rows -> writeAiRangeReport(writer,range,rows,settings(),checkCancelled) }
         writer.flush()
     }
+    internal fun prepareCompactAiCopy(range:AiDateRange,checkCancelled:()->Unit={}):CompactAiPayload =
+        readAiRange(range) { rows -> encodeCompactAiCopy(range,rows,checkCancelled=checkCancelled) }
     @Synchronized fun totals(date:java.time.LocalDate) = dailyNutrition(q.day(date.toString()).map {
         Json.decodeFromString<Entry>(it.body).item
     })

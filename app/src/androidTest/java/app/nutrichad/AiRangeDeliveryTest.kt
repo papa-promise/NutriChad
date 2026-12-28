@@ -103,6 +103,20 @@ class AiRangeDeliveryTest {
             assertEquals(uri,send.clipData?.getItemAt(0)?.uri)
             assertEquals(copied,ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() })
             assertThrows(AiCopyLimit::class.java) { aiClipboardText { store.writeAiRange(range,it) } }
+            val compact=store.prepareCompactAiCopy(tiny)
+            assertTrue(compact.chars<=AI_COPY_TARGET_CHARS)
+            assertTrue(compact.bytes<=AI_COPY_MAX_BYTES)
+            val compactDay=Json.parseToJsonElement(compact.text).jsonObject.getValue("days").jsonObject
+                .getValue(start.toString()).jsonObject
+            assertEquals(servings,compactDay.getValue("rows").jsonArray.size)
+            assertEquals(2059,compactDay.getValue("daySum").jsonArray[0].jsonPrimitive.int)
+            assertFalse(compact.text.contains("EXCLUDE_PROVIDER"))
+            assertThrows(AiCopyLimit::class.java) { store.prepareCompactAiCopy(range) }
+            val sameRangeTxt=File.createTempFile("same-range-save-", ".txt",ctx.cacheDir)
+            try {
+                writeAiRangeDocument(ctx,Uri.fromFile(sameRangeTxt)) { store.writeAiRange(tiny,it) }
+                assertArrayEquals(copied.toByteArray(Charsets.UTF_8),sameRangeTxt.readBytes())
+            } finally { sameRangeTxt.delete() }
 
             val legacyDay=store.load(start.toString())
             fun legacy(locale:Locale,extra:String):JsonObject {

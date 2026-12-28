@@ -14,7 +14,7 @@ internal data class AiDateRange(val start: LocalDate,val end: LocalDate) {
     val fileName get() = "NutriChad-AI-${start}_${end}.txt"
 }
 
-private val aiNutrientKeys=listOf(
+internal val aiNutrientKeys=listOf(
     "kcal","protein_g","fat_g","carbs_g","alcohol_g","fiber_g","sugars_g","salt_g","sodium_mg",
     "saturated_fat_g","polyols_g","potassium_mg","calcium_mg","magnesium_mg","iron_mg",
     "vitamin_d_ug","vitamin_c_mg","vitamin_b12_ug","caffeine_mg"
@@ -23,7 +23,7 @@ private val aiMeals=listOf("breakfast","lunch","dinner","snack","unassigned")
 private val aiMealNames=listOf("Breakfast","Lunch","Dinner","Snack","Unassigned")
 
 // The serving identifiers are locale-neutral except for these older v1 backup values.
-private fun aiUnit(unit:String) = when(unit) {
+internal fun aiUnit(unit:String) = when(unit) {
     "г" -> "g"
     "мл" -> "mL"
     "шт" -> "piece"
