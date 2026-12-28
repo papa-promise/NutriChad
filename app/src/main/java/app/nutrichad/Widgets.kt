@@ -3,6 +3,7 @@ package app.nutrichad
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
 
 import androidx.compose.ui.semantics.contentDescription
@@ -203,6 +204,12 @@ private val diaryLabelStyle=TextStyle(fontSize=9.sp,lineHeight=12.sp,fontWeight=
 private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeight=17.sp,fontWeight=weight,
     fontFeatureSettings="tnum",textAlign=TextAlign.Center)
 
+private fun TextMeasurer.diaryInkWidth(value:String,style:TextStyle):Float {
+    val result=measure(value,style=style,softWrap=false,maxLines=1)
+    return maxOf(result.size.width.toFloat(),
+        if(value.isEmpty()) 0f else result.getBoundingBox(value.lastIndex).right)
+}
+
 @Composable fun DiaryCells(items:List<Item>?,open:(()->Unit)?=null,selected:Boolean=false,
                           name:String?=null,photo:String?=null,watermark:Boolean=false,photoColumn:Boolean=photo!=null,limitTitle:Boolean=false,detailText:String?=null,actions:(@Composable ()->Unit)?=null,product:@Composable RowScope.()->Unit) {
     val ctx=androidx.compose.ui.platform.LocalContext.current
@@ -264,29 +271,30 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
                         val labelScale=(labelBudget/labelWidths(diaryLabelStyle).max().coerceAtLeast(1)).coerceAtMost(1f)
                         val labelStyle=diaryLabelStyle.copy(fontSize=(9f*labelScale).sp)
                         val tagWidths=labelWidths(labelStyle)
-                        val baselineWidths=titles.indices.map { i ->
+                        fun profile(size:TextUnit)=titles.indices.map { i ->
                             val sample=ctx.localized(if(i==3) "8888" else "888")
                             val weight=if(i==3) FontWeight.Bold else FontWeight.Medium
-                            measurer.measure(sample,style=diaryValueStyle(weight),softWrap=false,maxLines=1)
-                                .size.width.coerceAtLeast(1)
+                            measurer.diaryInkWidth(sample,diaryValueStyle(weight).copy(fontSize=size)).coerceAtLeast(1f)
                         }
-                        fun fit(gap:Dp):Float {
+                        val baselineWidths=profile(13.sp)
+                        fun fit(gap:Dp,widths:List<Float>):Float {
                             val gapPx=gap.roundToPx()+3 // weighted pixel rounding + separation from the previous value
                             return titles.indices.minOf { i ->
-                                val cell=(unit*diaryValueWeights[i]-2.dp.roundToPx())/baselineWidths[i]
+                                val cell=(unit*diaryValueWeights[i]-2.dp.roundToPx())/widths[i]
                                 if(i==0) cell else {
                                     val distance=unit*(diaryValueWeights[i-1]+diaryValueWeights[i])/2
-                                    minOf(cell,2*(distance-tagWidths[i]-gapPx)/(baselineWidths[i-1]+baselineWidths[i]))
+                                    minOf(cell,2*(distance-tagWidths[i]-gapPx)/(widths[i-1]+widths[i]))
                                 }
                             }.coerceIn(.05f,1f)
                         }
-                        val gap=if(fit(diaryLabelGap)==1f) diaryLabelGap else diaryTightLabelGap
-                        val scale=fit(gap)
+                        val gap=if(fit(diaryLabelGap,baselineWidths)==1f) diaryLabelGap else diaryTightLabelGap
+                        var scale=fit(gap,baselineWidths)
+                        // Font hinting and platform font scaling can round a fitted size differently.
+                        repeat(3) { scale*=fit(gap,profile((13f*scale).sp)) }
                         val numberFont=(13f*scale).sp
-                        val budgets=baselineWidths.map { kotlin.math.ceil(it*scale).toInt()+1 }
-                        val actualProteinWidth=measurer.measure(values[0],
-                            style=diaryValueStyle(FontWeight.Medium).copy(fontSize=numberFont),
-                            softWrap=false,maxLines=1).size.width.coerceAtMost(budgets[0])
+                        val budgets=profile(numberFont).map { kotlin.math.ceil(it).toInt()+1 }
+                        val actualProteinWidth=measurer.diaryInkWidth(values[0],
+                            diaryValueStyle(FontWeight.Medium).copy(fontSize=numberFont)).coerceAtMost(budgets[0].toFloat())
                         // Preserve the time/amount's original width. If a long last line and a wide P
                         // value happen to meet, fit only that small label into the remaining ink gap.
                         val leadingLabelStyle=detailText?.let { text ->
@@ -328,13 +336,20 @@ private data class DiaryInlineFit(val gap:Dp,val labelStyle:TextStyle,val leadin
     val measurer=rememberTextMeasurer()
     val style=diaryValueStyle(fontWeight).copy(fontSize=inline?.numberFont ?: 13.sp)
     BoxWithConstraints(modifier,contentAlignment=Alignment.Center) {
-        val width=measurer.measure(value,style=style,softWrap=false,maxLines=1).size.width
         val available=minOf(constraints.maxWidth,inline?.numberBudgets?.get(index) ?: Int.MAX_VALUE)
-        // Rare values longer than the shared 4-digit profile must still paint all digits.
-        val scale=if(width>available && available>1) (available-1f)/width else 1f
-        val valueStyle=style.copy(fontSize=(style.fontSize.value*scale).sp)
-        if(inline==null) Text(value,Modifier.fillMaxWidth(),color=color,style=valueStyle,softWrap=false,maxLines=1)
-        else {
+        if(inline==null) {
+            val width=measurer.measure(value,style=style,softWrap=false,maxLines=1).size.width
+            val scale=if(width>available && available>1) (available-1f)/width else 1f
+            Text(value,Modifier.fillMaxWidth(),color=color,style=style.copy(fontSize=(style.fontSize.value*scale).sp),
+                softWrap=false,maxLines=1)
+        } else {
+            // Keep every digit of unusual values or a hinting outlier visible at its usual center.
+            var valueStyle=style
+            repeat(3) {
+                val ink=measurer.diaryInkWidth(value,valueStyle)
+                if(ink>available && available>1)
+                    valueStyle=valueStyle.copy(fontSize=(valueStyle.fontSize.value*(available-1f)/ink).sp)
+            }
             Layout(
                 content={
                     Text(label,Modifier.testTag("diaryNutrientLabel$index"),color=color.copy(alpha=.78f),style=if(index==0) inline.leadingLabelStyle else inline.labelStyle,softWrap=false,maxLines=1)
