@@ -118,7 +118,7 @@ import com.journeyapps.barcodescanner.ScanOptions
     val loading=choices==null || (hasQuery && matches==null)
     val filtered=if (hasQuery) matches.orEmpty() else choices.orEmpty()
     val found=if(tab==3) filtered.take(12) else filtered
-    val search = rememberSearch(if(tab==1) api else null,query.trim(),draftSearch)
+    val search = rememberSearch(api,query,draftSearch,active=tab==1)
     var selected by remember(query,tab,search) { mutableStateOf<FoodHit?>(null) }
     val lookupScope=rememberCoroutineScope()
     selected?.let { hit ->
