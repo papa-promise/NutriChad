@@ -119,7 +119,7 @@ class DiaryScreenTest {
             } else {
                 val expected=dayContent(app,day,store.load(day.toString()),ext=="JSON")
                 rule.onNodeWithText(expected).assertExists()
-                val copied=if(ext=="JSON") store.prepareCompactAiCopy(AiDateRange(day,day)).text else expected
+                val copied=if(ext=="JSON") dailyJson(day,store.load(day.toString()),true) else expected
                 check(clip.getItemAt(0).text.toString()==copied)
             }
             rule.onNodeWithText(share).performClick()
