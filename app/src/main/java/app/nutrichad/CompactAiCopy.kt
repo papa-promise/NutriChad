@@ -99,6 +99,7 @@ private fun copyRow(row:DiaryRow,date:LocalDate,offset:ZoneOffset,macros:List<Bi
     },short)
 }
 
+private fun String.singleLineJson()=replace("\u0085","\\u0085").replace("\u2028","\\u2028").replace("\u2029","\\u2029")
 private fun String.packet()=CompactAiPacket(this,length,encodeToByteArray().size)
 private fun CompactAiPacket.fits(limits:CompactAiLimits)=chars<=limits.chars && bytes<=limits.bytes
 
@@ -128,7 +129,7 @@ private fun packet(
     }
     // JSON already escapes CR/LF. Also escape Unicode separators so line-based tools
     // see a single physical line even for a custom unit containing one.
-    return doc.toString().replace("\u0085","\\u0085").replace("\u2028","\\u2028").replace("\u2029","\\u2029").packet()
+    return doc.toString().singleLineJson().packet()
 }
 
 private fun takePacket(
@@ -211,11 +212,15 @@ internal fun encodeCompactAiCopy(
     var current=if(source.hasNext()) source.next() else null
     var offset:ZoneOffset?=null
     var date=range.start
-    var lowerBound=0L
-    val capacity=limits.parts.toLong()*minOf(limits.chars,limits.bytes)
-    fun reserveLowerBound(chars:Int) {
-        lowerBound+=chars
-        if(lowerBound>capacity) throw CompactAiLimit(CompactAiLimitReason.TOO_MANY_PARTS)
+    var lowerChars=0L
+    var lowerBytes=0L
+    val distinctNames=hashSetOf<String>()
+    fun reserveLowerBound(chars:Int,bytes:Int=chars) {
+        lowerChars+=chars
+        lowerBytes+=bytes
+        if(lowerChars>limits.parts.toLong()*limits.chars || lowerBytes>limits.parts.toLong()*limits.bytes) {
+            throw CompactAiLimit(CompactAiLimitReason.TOO_MANY_PARTS)
+        }
     }
     while(true) {
         checkCancelled()
@@ -234,7 +239,15 @@ internal fun encodeCompactAiCopy(
             if(!item.snapshot.compressed) {
                 val common=offset ?: row.time().offset.also { offset=it }
                 val food=copyRow(row,date,common,macros)
-                reserveLowerBound(food.wire(0).toString().length)
+                val minimal=food.wire(0).toString().singleLineJson().packet()
+                reserveLowerBound(minimal.chars,minimal.bytes)
+                if(distinctNames.add(food.food)) {
+                    // Every distinct name must occur at least once, inline or in a dictionary.
+                    // Subtract the already reserved one-digit placeholder.
+                    val escaped=food.cells[1].toString().singleLineJson().packet()
+                    if(!escaped.fits(limits)) throw CompactAiLimit(CompactAiLimitReason.RECORD_TOO_LARGE)
+                    reserveLowerBound(escaped.chars-1,escaped.bytes-1)
+                }
                 rows.add(food)
             }
             current=if(source.hasNext()) source.next() else null

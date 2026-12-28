@@ -141,6 +141,51 @@ class CompactAiCopyTest {
         }
     }
 
+    @Test fun terminalOnlyPacketDoesNotDuplicateTheRecordOrLoseItsSum() {
+        val record=row(product("One long name "+"абв♡".repeat(24)))
+        val roomy=encode(listOf(record)).packets.single()
+        val split=encode(listOf(record),limits=CompactAiLimits(chars=roomy.chars-1)).packets
+        assertEquals(2,split.size)
+        val head=split.first().json().day()
+        val tail=split.last().json().day()
+        assertEquals(1,head.rows().size)
+        assertFalse("daySum" in head)
+        assertTrue(tail.rows().isEmpty())
+        assertEquals(roomy.json().day().getValue("daySum"),tail.getValue("daySum"))
+    }
+
+    @Test fun differentlyOrderedDictionariesDoNotLeakIdsAcrossParts() {
+        val first="A 100% 中文 café \"x\" ".repeat(7)
+        val second="B 100% 中文 café \"y\" ".repeat(7)
+        val a=listOf(first,second,first,second).map { row(product(it)) }
+        val b=listOf(second,first,second,first).map { row(product(it),day=date.plusDays(1)) }
+        val limit=encode(a).packets.single().chars-1
+        val packed=encode(a+b,AiDateRange(date,date.plusDays(1)),CompactAiLimits(chars=limit)).packets
+        assertEquals(2,packed.size)
+        packed.forEachIndexed { index,part ->
+            val json=part.json()
+            assertEquals("food_id",json.getValue("cols").jsonArray[1].jsonPrimitive.content)
+            val dictionary=json.getValue("foods").jsonArray.primitiveStrings()
+            val original=if(index==0) a else b
+            assertEquals(original.map { compactFoodName(it.second.item.snapshot.name) },
+                json.day(date.plusDays(index.toLong())).rows().map { dictionary[it[1].jsonPrimitive.int] })
+            assertEquals(compactFoodName(original.first().second.item.snapshot.name),dictionary[0])
+        }
+    }
+
+    @Test fun boundedSnapshotChargesDistinctUnicodeNamesBeforePacking() {
+        val oversized=assertThrows(CompactAiLimit::class.java) {
+            encode(listOf(row(product("漢".repeat(AI_COPY_TARGET_CHARS+10)))))
+        }
+        assertEquals(CompactAiLimitReason.RECORD_TOO_LARGE,oversized.reason)
+        var read=0
+        val distinct=generateSequence(0) { it+1 }.take(1000)
+            .map { n -> read++; row(product("漢".repeat(2000)+n)) }
+        val capped=assertThrows(CompactAiLimit::class.java) { encodeCompactAiCopy(dateRange,distinct.iterator()) }
+        assertEquals(CompactAiLimitReason.TOO_MANY_PARTS,capped.reason)
+        assertTrue(read in 1..46)
+    }
+
     @Test fun largeRangeEventuallyRejectsWithoutLosingRowsOrTryingClipboard() {
         val start=LocalDate.parse("2024-01-01")
         val range=AiDateRange(start,LocalDate.parse("2026-12-31"))
