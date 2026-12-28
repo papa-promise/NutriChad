@@ -52,6 +52,9 @@ data class PhotoInfo(val id: String, val size: Int)
         WHERE g.day=:day ORDER BY g.ms DESC,g.id,l.position""") fun day(day: String): List<Row>
     @Query("""SELECT g.day AS time,l.body AS body FROM GroupRow g JOIN Line l ON l.batch=g.id
         WHERE g.day BETWEEN :start AND :end ORDER BY g.day DESC""") fun range(start:String,end:String):List<Row>
+    @Query("""SELECT g.body,l.body FROM GroupRow g JOIN Line l ON l.batch=g.id
+        WHERE g.day BETWEEN :start AND :end ORDER BY g.day,g.ms,g.id,l.position""")
+    fun aiRange(start:String,end:String):android.database.Cursor
     @Query("SELECT id FROM Line WHERE batch=:id") fun members(id: String): List<String>
     @Query("DELETE FROM GroupRow WHERE id=:id") fun undo(id: String): Int
     @Query("SELECT EXISTS(SELECT 1 FROM Card) OR EXISTS(SELECT 1 FROM Media) OR EXISTS(SELECT 1 FROM GroupRow)")
@@ -115,6 +118,34 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
         }.sortedByDescending { it.first }
     }
     @Synchronized fun range(start:String,end:String) = q.range(start,end).groupBy({it.time},{Json.decodeFromString<Entry>(it.body).item})
+    internal fun writeAiRange(range:AiDateRange,out:java.io.OutputStream,checkCancelled:()->Unit={}) {
+        // A cursor and one output buffer, not a backup or an in-memory report.
+        // Keep the read consistent with respect to edits while the writer runs.
+        val writer=out.bufferedWriter(Charsets.UTF_8)
+        db.runInTransaction {
+            q.aiRange(range.start.toString(),range.end.toString()).use { cursor ->
+                val rows=object:Iterator<DiaryRow> {
+                    private var hasRow=cursor.moveToNext()
+                    private var batchBody:String?=null
+                    private var batch:Batch?=null
+                    override fun hasNext()=hasRow
+                    override fun next():DiaryRow {
+                        if(!hasRow) throw NoSuchElementException()
+                        val body=cursor.getString(0)
+                        if (batchBody!=body) {
+                            batch=Json.decodeFromString<Batch>(body)
+                            batchBody=body
+                        }
+                        val row=requireNotNull(batch) to Json.decodeFromString<Entry>(cursor.getString(1))
+                        hasRow=cursor.moveToNext()
+                        return row
+                    }
+                }
+                writeAiRangeReport(writer,range,rows,settings(),checkCancelled)
+            }
+        }
+        writer.flush()
+    }
     @Synchronized fun totals(date:java.time.LocalDate) = dailyNutrition(q.day(date.toString()).map {
         Json.decodeFromString<Entry>(it.body).item
     })
