@@ -226,7 +226,7 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
     Box(Modifier.fillMaxWidth().then(meal).then(card)) {
         Row(Modifier.fillMaxWidth()
             .padding(horizontal=diaryContentInset,vertical=if(isFood) diaryContentInset else 0.dp)
-            .heightIn(min=if(isFood) thumb else if(tall) 22.dp else 20.dp),
+            .heightIn(min=if(isFood) { if(photoColumn) thumb else 0.dp } else if(tall) 22.dp else 20.dp),
             verticalAlignment=Alignment.CenterVertically) {
             if(photoColumn) Box(Modifier.width(thumb).align(Alignment.Top)) {
                 val frame=Modifier.size(thumb).clip(shape).border(1.dp,colors[Role.itemName].copy(alpha=.28f),shape)
