@@ -52,8 +52,16 @@ class DiaryThumbnailTest {
                     useUnmergedTree=true).getUnclippedBoundsInRoot()
                 (h.left+h.right)/2
             }
+            var numberFont:androidx.compose.ui.unit.TextUnit?=null
             for(i in names.indices) {
                 val row=hasAnyAncestor(hasTestTag("row$i"))
+                val amount=if(i==1) "1000" else "100"
+                val metadata=rule.onNode(hasText("12:34 · $amount g") and row,useUnmergedTree=true)
+                val details=mutableListOf<TextLayoutResult>()
+                metadata.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(details) }
+                check(details.single().lineCount==1 && !details.single().hasVisualOverflow) {
+                    "Time or amount no longer fits on its line: $at row $i"
+                }
                 var previousRight:androidx.compose.ui.unit.Dp?=null
                 for(k in namesOfColumns.indices) {
                     val label=rule.onNode(hasTestTag("diaryNutrientLabel$k") and row,useUnmergedTree=true)
@@ -71,6 +79,9 @@ class DiaryThumbnailTest {
                     val layouts=mutableListOf<TextLayoutResult>()
                     value.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
                     check(!layouts.single().hasVisualOverflow) { "Clipped value: $at $i/$k" }
+                    val font=layouts.single().layoutInput.style.fontSize
+                    check(numberFont==null || numberFont==font) { "Number density varied with value: $at $i/$k" }
+                    numberFont=font
                     previousRight=v.right
                 }
             }
@@ -92,7 +103,7 @@ class DiaryThumbnailTest {
                                 DiaryCells(null,photoColumn=showPhotos.value) {}
                             }
                             names.forEachIndexed { index,name ->
-                                val p=Product("row$index",name,Portion(100*SCALE,"г"),nutrients[index],if(index==1 || !showPhotos.value) null else id)
+                                val p=Product("row$index",name,Portion((if(index==1) 1000 else 100)*SCALE,"г"),nutrients[index],if(index==1 || !showPhotos.value) null else id)
                                 Box(Modifier.fillMaxWidth().testTag("row$index")) {
                                     DiaryLine(Item(p),"12:34",{},{},{},photoColumn=showPhotos.value,limitTitle=limitTitle.value)
                                 }

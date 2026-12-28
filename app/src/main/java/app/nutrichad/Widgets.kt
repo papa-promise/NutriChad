@@ -247,28 +247,45 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
                 }
                 val measurer=rememberTextMeasurer()
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    // Fit a shared 4-digit profile to the viewport, never to an individual card.
-                    // A leading label may borrow the trailing gap of the preceding numeric cell.
-                    // The four number centers remain the centers of the shared weighted grid.
-                    val inline=if(isFood) with(LocalDensity.current) {
+                    // Compute one density from the shared viewport and font scale. The table keeps
+                    // its same weighted cells. Inline labels may borrow an adjacent cell's trailing gap.
+                    val inline=if(isFood && values!=null) with(LocalDensity.current) {
                         val unit=constraints.maxWidth/(diaryDetailWeight+diaryValueWeights.sum())
                         val labelBudget=(unit/3f).coerceAtLeast(1f)
-                        fun labelWidth(style:TextStyle)=titles.maxOf {
+                        fun labelWidths(style:TextStyle)=titles.map {
                             measurer.measure(it,style=style,softWrap=false,maxLines=1).size.width
                         }
-                        val labelScale=(labelBudget/labelWidth(diaryLabelStyle).coerceAtLeast(1)).coerceAtMost(1f)
+                        val labelScale=(labelBudget/labelWidths(diaryLabelStyle).max().coerceAtLeast(1)).coerceAtMost(1f)
                         val labelStyle=diaryLabelStyle.copy(fontSize=(9f*labelScale).sp)
-                        val widest=measurer.measure(ctx.localized("8888"),style=diaryValueStyle(FontWeight.Bold),
-                            softWrap=false,maxLines=1).size.width.coerceAtLeast(1)
-                        val labelWidth=labelWidth(labelStyle)
-                        val gap=if(widest+labelWidth+diaryLabelGap.roundToPx()+2<=unit)
-                            diaryLabelGap else diaryTightLabelGap
-                        // Account for weighted-pixel rounding and keep a visible gap between columns.
-                        val numericBudget=(unit-labelWidth-gap.roundToPx()-2f).coerceAtLeast(1f)
-                        val numberFont=(13f*(numericBudget/widest).coerceAtMost(1f)).sp
-                        val reserved=((minOf(widest.toFloat(),numericBudget)+2*(labelWidth+gap.roundToPx())-
+                        val tagWidths=labelWidths(labelStyle)
+                        val baselineWidths=titles.indices.map { i ->
+                            val sample=ctx.localized(if(i==3) "8888" else "888")
+                            val weight=if(i==3) FontWeight.Bold else FontWeight.Medium
+                            measurer.measure(sample,style=diaryValueStyle(weight),softWrap=false,maxLines=1)
+                                .size.width.coerceAtLeast(1)
+                        }
+                        fun fit(gap:Dp):Float {
+                            val gapPx=gap.roundToPx()+3 // weighted pixel rounding + separation from the previous value
+                            return titles.indices.minOf { i ->
+                                val cell=(unit*diaryValueWeights[i]-2.dp.roundToPx())/baselineWidths[i]
+                                if(i==0) cell else {
+                                    val distance=unit*(diaryValueWeights[i-1]+diaryValueWeights[i])/2
+                                    minOf(cell,2*(distance-tagWidths[i]-gapPx)/(baselineWidths[i-1]+baselineWidths[i]))
+                                }
+                            }.coerceIn(.05f,1f)
+                        }
+                        val gap=if(fit(diaryLabelGap)==1f) diaryLabelGap else diaryTightLabelGap
+                        val scale=fit(gap)
+                        val numberFont=(13f*scale).sp
+                        val budgets=baselineWidths.map { kotlin.math.ceil(it*scale).toInt()+1 }
+                        val actualProteinWidth=measurer.measure(values[0],
+                            style=diaryValueStyle(FontWeight.Medium).copy(fontSize=numberFont),
+                            softWrap=false,maxLines=1).size.width.coerceAtMost(budgets[0])
+                        // Reserve only the space this painted P label needs beyond its own cell, not a
+                        // worst-case gutter that could wrap an otherwise fitting amount or time.
+                        val reserved=((actualProteinWidth+2*(tagWidths[0]+gap.roundToPx())-
                             (unit-2.dp.roundToPx()))/2f).coerceAtLeast(0f)
-                        DiaryInlineFit(gap,labelStyle,numberFont,numericBudget.toInt(),reserved.toDp())
+                        DiaryInlineFit(gap,labelStyle,numberFont,budgets,reserved.toDp())
                     } else null
                     Row(verticalAlignment=Alignment.Bottom) {
                         Row(Modifier.weight(diaryDetailWeight).padding(end=inline?.detailInset ?: 0.dp),
@@ -291,14 +308,14 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
 }
 
 private data class DiaryInlineFit(val gap:Dp,val labelStyle:TextStyle,val numberFont:TextUnit,
-                                  val numberBudget:Int,val detailInset:Dp)
+                                  val numberBudgets:List<Int>,val detailInset:Dp)
 @Composable private fun DiaryNumber(value:String,modifier:Modifier,color:androidx.compose.ui.graphics.Color,fontWeight:FontWeight,
                                     label:String,inline:DiaryInlineFit?,index:Int) {
     val measurer=rememberTextMeasurer()
     val style=diaryValueStyle(fontWeight).copy(fontSize=inline?.numberFont ?: 13.sp)
     BoxWithConstraints(modifier,contentAlignment=Alignment.Center) {
         val width=measurer.measure(value,style=style,softWrap=false,maxLines=1).size.width
-        val available=minOf(constraints.maxWidth,inline?.numberBudget ?: Int.MAX_VALUE)
+        val available=minOf(constraints.maxWidth,inline?.numberBudgets?.get(index) ?: Int.MAX_VALUE)
         // Rare values longer than the shared 4-digit profile must still paint all digits.
         val scale=if(width>available && available>1) (available-1f)/width else 1f
         val valueStyle=style.copy(fontSize=(style.fontSize.value*scale).sp)
