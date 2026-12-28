@@ -1,0 +1,43 @@
+name: Capture synthetic Show more baseline
+on:
+  push:
+    branches: [dot/capture-73-show-more]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew assembleDebug assembleDebugAndroidTest
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: |
+            adb shell cmd connectivity airplane-mode enable
+            adb install app/build/outputs/apk/debug/app-debug.apk
+            adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            mkdir -p captures
+            for theme in AMOLED Gruvbox; do
+              adb shell am instrument -w -e class app.nutrichad.ShowMoreBaselineTest -e theme "$theme" app.nutrichad.test/androidx.test.runner.AndroidJUnitRunner | tee "captures/$theme.log"
+              adb exec-out run-as app.nutrichad cat "files/show-more-$theme.png" > "captures/show-more-$theme.png"
+              python3 -c 'from pathlib import Path; import sys; assert Path(sys.argv[1]).read_bytes().startswith(bytes.fromhex("89504e470d0a1a0a"))' "captures/show-more-$theme.png"
+            done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: show-more-baseline-0.4.24-10192fd
+          path: captures/
