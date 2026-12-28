@@ -24,37 +24,22 @@ internal fun Context.shareGoal(settings:Settings,day:String):String? {
     return if(extra>0) getString(R.string.share_workout_goal,goal,format.format(extra)) else goal
 }
 
+// Match the AI cursor order while keeping both actions on the preview snapshot.
+internal fun dailyJson(day:LocalDate,data:ViewData,compact:Boolean):String {
+    val range=AiDateRange(day,day)
+    val rows=data.rows.filter { it.first.diaryDay==day.toString() }
+        .sortedWith(compareBy({ it.first.eatenAtMs },{ it.first.id },{ it.second.position })).iterator()
+    if(compact) return encodeCompactAiCopy(range,rows).text
+    val writer=java.io.StringWriter()
+    writeAiRangeReport(writer,range,rows,data.settings)
+    return writer.toString()
+}
+
 fun dayContent(ctx: Context,day: LocalDate,data: ViewData,json: Boolean):String {
-    val labels=ctx.resources.getStringArray(R.array.extra_names)
+    if(json) return dailyJson(day,data,false)
     val rows=data.rows
     val items=rows.map { it.second.item }
-    val fields=listOf("kcal","protein_g","fat_g","carbs_g")+labels.toList()
-    val content=if (json) buildJsonObject {
-        put("format","nutrichad.day")
-        put("date",day.toString())
-        putJsonArray("entries") {
-            rows.forEach { row ->
-                val item=row.second.item
-                addJsonObject {
-                    put("name",item.snapshot.name)
-                    put("timestamp",row.time().toString())
-                    put("zone",row.first.zone)
-                    put("quantity",item.portion.amount.raw().toBigDecimal())
-                    put("unit",ctx.unitName(item.portion.unit))
-                    put("factor",item.portion.factor.raw().toBigDecimal())
-                    put("id",row.second.id)
-                    put("batchId",row.first.id)
-                    put("meal",ctx.meals(data.settings).getOrNull(row.group(data.settings)))
-                    putJsonObject("nutrition") { fields.forEachIndexed { i,k -> put(k,item.value(i)) } }
-                    putJsonArray("partial") { item.snapshot.partial.forEach { add(fields[it]) } }
-                }
-            }
-        }
-        putJsonObject("totals") { fields.forEachIndexed { i,k ->
-            val known=items.mapNotNull { it.value(i) }
-            if (known.isNotEmpty()) put(k,known.sumOf { it })
-        } }
-    }.toString() else buildString {
+    val content=buildString {
         val locale=ctx.resources.configuration.locales[0]
         fun List<Item>.valueAt(i:Int)=if(isEmpty()) "0" else visibleWhole(i)
         fun List<Item>.energy()=ctx.getString(R.string.energy_value,valueAt(0))

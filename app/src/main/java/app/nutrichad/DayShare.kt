@@ -42,6 +42,7 @@ import java.time.LocalDate
     var cached by remember(day,data,format,palette) { mutableStateOf<android.net.Uri?>(null) }
     var sending by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var oversized by remember(day,data) { mutableStateOf(false) }
     LaunchedEffect(day,format,data,palette) {
         try {
             if(format=="png") image=withContext(Dispatchers.Default) { dayImage(ctx,day,data,palette) }
@@ -67,13 +68,15 @@ import java.time.LocalDate
                 failed=false
                 scope.launch {
                     try {
-                        val content=text?.text
+                        val content=if(copy && format=="json") withContext(Dispatchers.Default) {
+                            dailyJson(day,data,true)
+                        } else text?.text
                         val mime=when(format) {
                             "png" -> "image/png"
                             "json" -> "application/json"
                             else -> "text/plain"
                         }
-                        val stream=content==null || (!copy && content.length>100000)
+                        val stream=content==null || (!copy && (format=="json" || content.length>100000))
                         val uri=if(!stream) null else cached ?: withContext(Dispatchers.IO) {
                             val dir=File(ctx.cacheDir,"day-images").apply { mkdirs() }
                             dir.listFiles()?.filter { it.lastModified()<System.currentTimeMillis()-86400000 }?.forEach { it.delete() }
@@ -103,6 +106,9 @@ import java.time.LocalDate
                             ctx.startActivity(Intent.createChooser(send,null))
                         }
                     } catch(e:CancellationException) { throw e }
+                    catch(_:AiCopyLimit) {
+                        oversized=true
+                    }
                     catch(_:Exception) { failed=true }
                     finally { sending=false }
                 }
@@ -110,7 +116,7 @@ import java.time.LocalDate
             if(text!=null || poster!=null || failed) {
                 Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max=420.dp).padding(horizontal=10.dp),
                     verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                    if(failed) Label(tr(R.string.failed),Role.warning)
+                    if(failed || oversized) Label(tr(if(failed) R.string.failed else R.string.ai_copy_limit),Role.warning)
                     if(sending) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if(text!=null || poster!=null) Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         ShareButton(tr(if(copied) R.string.day_copied else R.string.copy_day),Glyph.copy,

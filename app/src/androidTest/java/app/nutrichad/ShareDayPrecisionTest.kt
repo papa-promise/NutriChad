@@ -33,6 +33,7 @@ class ShareDayPrecisionTest {
             assertTrue(txt.contains("3 kcal"))
             assertTrue(txt.contains("1 kcal"))
             val json=Json.parseToJsonElement(dayContent(ctx,day,data,true)).jsonObject
+                .getValue("days").jsonArray.single().jsonObject
             assertEquals(0,"2.98".toBigDecimal().compareTo(json.getValue("totals").jsonObject.getValue("kcal").jsonPrimitive.content.toBigDecimal()))
             assertFalse(json.containsKey("goal"))
             val bitmap=dayImage(ctx,day,data,palette).render(0)
