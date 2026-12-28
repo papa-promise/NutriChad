@@ -35,7 +35,8 @@ class AiRangeTest {
         assertEquals(first.toString(),doc.getValue("start_date").jsonPrimitive.content)
         assertEquals(last.toString(),doc.getValue("end_date").jsonPrimitive.content)
         val days=doc.getValue("days").jsonArray.map { it.jsonObject }
-        assertEquals(listOf("logged","empty","compacted","mixed"),days.map { it.getValue("status").jsonPrimitive.content })
+        assertEquals(listOf("logged","compacted","mixed"),days.map { it.getValue("status").jsonPrimitive.content })
+        assertEquals(listOf(first,first.plusDays(2),last).map { it.toString() },days.map { it.getValue("date").jsonPrimitive.content })
         val meal=days[0].getValue("entries").jsonArray[0].jsonObject
         assertEquals("2026-12-26T00:19+03:00",meal.getValue("timestamp").jsonPrimitive.content)
         assertEquals("snack",meal.getValue("meal_group").jsonPrimitive.content)
@@ -48,13 +49,30 @@ class AiRangeTest {
         val knownZero=days[0].getValue("totals").jsonObject.getValue("protein_g")
         assertEquals("0",knownZero.jsonPrimitive.content)
         assertTrue(JsonPrimitive("protein_g") in days[0].getValue("partial_nutrients").jsonArray)
-        assertEquals(JsonNull,days[1].getValue("totals").jsonObject.getValue("protein_g"))
-        assertEquals(0,days[2].getValue("entries").jsonArray.size)
-        assertEquals("8.123456789",days[2].getValue("totals").jsonObject.getValue("protein_g").jsonPrimitive.content)
-        assertTrue(JsonPrimitive("protein_g") in days[2].getValue("partial_nutrients").jsonArray)
-        assertEquals(1,days[3].getValue("entries").jsonArray.size)
-        assertEquals("100.000001",days[3].getValue("totals").jsonObject.getValue("kcal").jsonPrimitive.content)
-        assertEquals("99.000001",days[3].getValue("compacted_totals").jsonObject.getValue("kcal").jsonPrimitive.content)
+        assertEquals(0,days[1].getValue("entries").jsonArray.size)
+        assertEquals("8.123456789",days[1].getValue("totals").jsonObject.getValue("protein_g").jsonPrimitive.content)
+        assertTrue(JsonPrimitive("protein_g") in days[1].getValue("partial_nutrients").jsonArray)
+        assertEquals(1,days[2].getValue("entries").jsonArray.size)
+        assertEquals("100.000001",days[2].getValue("totals").jsonObject.getValue("kcal").jsonPrimitive.content)
+        assertEquals("99.000001",days[2].getValue("compacted_totals").jsonObject.getValue("kcal").jsonPrimitive.content)
+    }
+
+    @Test fun sparseFileKeepsSelectedRangeButWritesOnlyLoggedDates() {
+        val wide=AiDateRange(first.minusYears(3),last.plusYears(3))
+        val row=row(first,"${first}T10:00:00+03:00",food("Logged zero",0L,null),0)
+        fun report(vararg records:DiaryRow):JsonObject {
+            val writer=StringWriter()
+            writeAiRangeReport(writer,wide,records.iterator(),Settings())
+            return Json.parseToJsonElement(writer.toString()).jsonObject
+        }
+        val sparse=report(row)
+        assertEquals(wide.start.toString(),sparse.getValue("start_date").jsonPrimitive.content)
+        assertEquals(wide.end.toString(),sparse.getValue("end_date").jsonPrimitive.content)
+        val day=sparse.getValue("days").jsonArray.single().jsonObject
+        assertEquals(first.toString(),day.getValue("date").jsonPrimitive.content)
+        assertEquals("0",day.getValue("totals").jsonObject.getValue("kcal").jsonPrimitive.content)
+        assertEquals(JsonNull,day.getValue("totals").jsonObject.getValue("protein_g"))
+        assertTrue(report().getValue("days").jsonArray.isEmpty())
     }
 
     @Test fun copyHonorsUtf8LimitAndCancellationStopsSerialization() {
@@ -63,7 +81,9 @@ class AiRangeTest {
         assertThrows(AiCopyLimit::class.java) { aiClipboardText { it.write((valid+"Я").encodeToByteArray()) } }
         var steps=0
         assertThrows(java.util.concurrent.CancellationException::class.java) {
-            writeAiRangeReport(StringWriter(),range,emptyList<DiaryRow>().iterator(),Settings()) {
+            val sample=food("Cancellation probe",0L,0L)
+            val rows=sequenceOf(first,last).map { row(it,"${it}T10:00:00+03:00",sample,0) }
+            writeAiRangeReport(StringWriter(),range,rows.iterator(),Settings()) {
                 if (++steps>2) throw java.util.concurrent.CancellationException()
             }
         }

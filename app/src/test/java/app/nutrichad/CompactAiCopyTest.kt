@@ -67,7 +67,7 @@ class CompactAiCopyTest {
         assertEquals(listOf("P_g"),doc.day().getValue("partial").jsonArray.primitiveStrings())
     }
 
-    @Test fun emptyCompactedAndMixedAreExplicitAndNeverInventFoodOrGroup() {
+    @Test fun emptyDaysAreOmittedAndCompactedAndMixedRemainExplicit() {
         val summary=product("Do not disclose summary label",kcal=null).copy(compressed=true,
             exact=mapOf(0 to "1.5",1 to "2.5"),partial=setOf(1))
         val zero=product("actual",kcal=1_500000L)
@@ -76,12 +76,9 @@ class CompactAiCopyTest {
             row(summary,day=date.plusDays(2)),
             row(zero,day=date.plusDays(2))
         ),AiDateRange(date,date.plusDays(2))).json()
-        val empty=docs.day()
+        assertFalse(date.toString() in docs.getValue("days").jsonObject)
         val compact=docs.day(date.plusDays(1))
         val mixed=docs.day(date.plusDays(2))
-        assertEquals("empty",empty.getValue("status").jsonPrimitive.content)
-        assertEquals(listOf("-","-","-","-"),empty.getValue("daySum").jsonArray.primitiveStrings())
-        assertTrue(empty.rows().isEmpty())
         assertEquals("compacted",compact.getValue("status").jsonPrimitive.content)
         assertEquals(listOf("2","3","0","-"),compact.getValue("daySum").jsonArray.primitiveStrings())
         assertEquals(listOf("P_g"),compact.getValue("partial").jsonArray.primitiveStrings())
@@ -91,6 +88,15 @@ class CompactAiCopyTest {
         assertEquals(1,mixed.rows().size)
         assertEquals(8,mixed.rows().single().size)
         assertFalse(docs.toString().contains("Do not disclose"))
+    }
+
+    @Test fun sparseMultiYearRangeDoesNotConsumeClipboardBudgetForEmptyDates() {
+        val wide=AiDateRange(date.minusYears(3),date.plusYears(3))
+        val oneDay=listOf(row(product("Logged zero",kcal=0,protein=null)))
+        assertEquals(encode(oneDay),encode(oneDay,wide))
+        val actual=encode(emptyList(),wide).json()
+        assertTrue(actual.getValue("days").jsonObject.isEmpty())
+        assertFalse("offset" in actual)
     }
 
     @Test fun dictionaryOnlyWhenItMakesOnePayloadFitAndUsesZeroBasedIds() {

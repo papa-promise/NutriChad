@@ -77,23 +77,25 @@ private fun aiEntry(row:DiaryRow,settings:Settings,amounts:List<BigDecimal?>) = 
     put("nutrition",nutrients(amounts))
 }
 
-/** Streams each selected day (including empty dates) and each real food row once. */
+/** Streams only logged diary days and each real food row once. */
 internal fun writeAiRangeReport(writer:Writer,range:AiDateRange,source:Iterator<DiaryRow>,settings:Settings,
                                checkCancelled:()->Unit={}) {
     writer.append("{\"format\":\"nutrichad.ai-range\",\"version\":1,\"start_date\":")
     writer.append(JsonPrimitive(range.start.toString()).toString())
     writer.append(",\"end_date\":").append(JsonPrimitive(range.end.toString()).toString()).append(",\"days\":[\n")
     var current=if (source.hasNext()) source.next() else null
-    var date=range.start
-    while(true) {
+    var wroteDay=false
+    while(current!=null) {
         checkCancelled()
-        if (date!=range.start) writer.append(",\n")
-        val key=date.toString()
+        val key=current.first.diaryDay
+        val date=LocalDate.parse(key)
+        check(date>=range.start && date<=range.end)
+        if (wroteDay) writer.append(",\n")
+        wroteDay=true
         writer.append("{\"date\":").append(JsonPrimitive(key).toString()).append(",\"entries\":[")
         val total=DailySum()
         var compacted:DailySum?=null
         var entries=0
-        check(current?.first?.diaryDay?.let { it>=key }!=false)
         while(current?.first?.diaryDay==key) {
             checkCancelled()
             val row=requireNotNull(current)
@@ -112,8 +114,7 @@ internal fun writeAiRangeReport(writer:Writer,range:AiDateRange,source:Iterator<
         val state=when {
             compacted!=null && entries>0 -> "mixed"
             compacted!=null -> "compacted"
-            entries>0 -> "logged"
-            else -> "empty"
+            else -> "logged"
         }
         writer.append("],\"status\":").append(JsonPrimitive(state).toString())
         writer.append(",\"totals\":").append(total.totals().toString())
@@ -123,10 +124,9 @@ internal fun writeAiRangeReport(writer:Writer,range:AiDateRange,source:Iterator<
             writer.append(",\"compacted_partial_nutrients\":").append(it.partial().toString())
         }
         writer.append('}')
-        if(date==range.end) break
-        date=date.plusDays(1)
+        check(current?.first?.diaryDay?.let { it>key }!=false)
     }
-    check(current==null)
+    if(!wroteDay) checkCancelled()
     writer.append("\n]}\n")
 }
 

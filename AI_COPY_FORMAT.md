@@ -24,9 +24,12 @@ object. A minimal example:
 - `daySum` is the rounded total of **unrounded** logged amounts, not the sum
   of displayed rounded rows. `partial` lists columns with some known data
   and some unknown coverage. An entirely unknown column is a dash.
-  Status `empty` means no diary rows; `compacted` means only aggregate data
-  survives; `mixed` indicates an aggregate plus later logged foods. Aggregates
-  contribute to the total but are never emitted as a fabricated food row.
+  Dates without any diary records are omitted; an entirely empty range has
+  `"days":{}`. `compacted` means only aggregate data survives; `mixed` indicates
+  an aggregate plus later logged foods. Aggregates contribute to the total but
+  are never emitted as a fabricated food row. Share and Save TXT also omit
+  dates with no records while retaining the selected start and end dates;
+  if the range has no records, the exact report uses `"days":[]`.
 - A `foods` dictionary is optional. When used, `cols` has `food_id` instead
   of `food`, and the numeric identifier is the zero-based index in `foods`.
   It is used only if it makes the whole export smaller and lets it fit. This

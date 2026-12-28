@@ -118,6 +118,26 @@ class AiRangeDeliveryTest {
                 assertArrayEquals(copied.toByteArray(Charsets.UTF_8),sameRangeTxt.readBytes())
             } finally { sameRangeTxt.delete() }
 
+            val sparse=AiDateRange(start.minusYears(3),start)
+            val sparseCopy=store.prepareCompactAiCopy(sparse)
+            val expectedDays=listOf(start.minusDays(1),start).map { it.toString() }
+            assertEquals(expectedDays,Json.parseToJsonElement(sparseCopy.text).jsonObject
+                .getValue("days").jsonObject.keys.toList())
+            val sparseSend=prepareAiRangeShare(ctx,sparse) { store.writeAiRange(sparse,it) }
+            val sparseUri=requireNotNull(IntentCompat.getParcelableExtra(sparseSend,Intent.EXTRA_STREAM,Uri::class.java))
+            val sparseFile=File.createTempFile("sparse-range-save-", ".txt",ctx.cacheDir)
+            try {
+                writeAiRangeDocument(ctx,Uri.fromFile(sparseFile)) { store.writeAiRange(sparse,it) }
+                val shared=requireNotNull(ctx.contentResolver.openInputStream(sparseUri)).use { it.readBytes() }
+                assertArrayEquals(shared,sparseFile.readBytes())
+                val exact=Json.parseToJsonElement(shared.decodeToString()).jsonObject
+                assertEquals(sparse.start.toString(),exact.getValue("start_date").jsonPrimitive.content)
+                assertEquals(sparse.end.toString(),exact.getValue("end_date").jsonPrimitive.content)
+                assertEquals(expectedDays,exact.getValue("days").jsonArray.map {
+                    it.jsonObject.getValue("date").jsonPrimitive.content
+                })
+            } finally { sparseFile.delete() }
+
             val legacyDay=store.load(start.toString())
             fun legacy(locale:Locale,extra:String):JsonObject {
                 val config=Configuration(ctx.resources.configuration).apply { setLocale(locale) }
