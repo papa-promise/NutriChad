@@ -285,7 +285,7 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
                         // value happen to meet, fit only that small label into the remaining ink gap.
                         val leadingLabelStyle=detailText?.let { text ->
                             val detailWidth=(unit*diaryDetailWeight).toInt().coerceAtLeast(1)
-                            val detail=measurer.measure(text,style=TextStyle(fontSize=12.sp,lineHeight=15.sp,
+                            val detail=measurer.measure(text,style=LocalTextStyle.current.copy(fontSize=12.sp,lineHeight=15.sp,
                                 fontWeight=FontWeight.Medium),constraints=Constraints(maxWidth=detailWidth))
                             val paintEnd=detail.getLineRight((detail.lineCount-1).coerceAtLeast(0))
                             val firstCenter=detailWidth+unit/2f
