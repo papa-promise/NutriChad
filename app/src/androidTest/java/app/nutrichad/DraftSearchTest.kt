@@ -116,7 +116,11 @@ class DraftSearchTest {
                 // The editor is a composed Column: actions can be invoked via semantics
                 // without relying on pointer coordinates during the screen transition.
                 rule.onNodeWithText(action).activate()
-                waitText(ctx.getString(R.string.search_code))
+                val searchLabel=ctx.getString(R.string.search_code)
+                rule.waitUntil(10_000) {
+                    rule.onAllNodesWithText(editorTitle).fetchSemanticsNodes().isEmpty() &&
+                        rule.onAllNodesWithText(searchLabel).fetchSemanticsNodes().isNotEmpty()
+                }
                 rule.mainClock.advanceTimeBy(1100)
                 rule.onNode(hasSetTextAction()).assertTextContains("Rice")
                 assertEquals(top,topOf(rule.onAllNodesWithText("Rice 26")[0]))
