@@ -85,7 +85,7 @@ class TodayJob: JobService() {
     }
 }
 
-@Composable fun TodaySync(settings:Boolean=false,day:String="",revision:String="") {
+@Composable fun TodaySync(settings:Boolean=false) {
     val app=LocalContext.current.applicationContext as NutriApp
     if (!app.providers.connected("icu")) return
     var auto by remember { mutableStateOf(app.automatic) }
@@ -115,25 +115,6 @@ class TodayJob: JobService() {
             finally { sending=false }
         }
     }
-    if(!settings) {
-        val change by app.providers.statusChanges.collectAsState()
-        val ok=remember(change,day,revision) { app.providers.synced(day,revision) }
-        val enabled=day==app.store.diary.today().toString() && !sending
-        val current=ok && !sending
-        val description=stringResource(when {
-            sending -> R.string.sync_pending
-            current -> R.string.synced
-            else -> R.string.sync_idle
-        })
-        val action=stringResource(R.string.sync_today)
-        Box(Modifier.size(42.dp).semantics { contentDescription=description }
-            .then(if(enabled) Modifier.clickable(role=androidx.compose.ui.semantics.Role.Button,onClickLabel=action) { send() } else Modifier),
-            contentAlignment=Alignment.Center) {
-            val logo=if(current) R.drawable.intervals_connected else R.drawable.intervals_gray
-            Image(painterResource(logo),contentDescription=null,modifier=Modifier.size(24.dp))
-        }
-        return
-    }
     if(sending) LinearProgressIndicator(Modifier.fillMaxWidth())
     else Action(stringResource(R.string.sync_today),Modifier.fillMaxWidth(),click=::send)
     if(result.isNotEmpty()) {
@@ -146,5 +127,47 @@ class TodayJob: JobService() {
                 Label(line,macroRoles.getOrElse(index) { Role.hint },13)
             }
         }
+    }
+}
+
+@Composable internal fun DiarySyncToolbar(day:java.time.LocalDate,revision:String,store:Store,providers:Providers) {
+    if(!providers.connected("icu")) return
+    var sendingDay by remember { mutableStateOf<java.time.LocalDate?>(null) }
+    val version by providers.statusChanges.collectAsState()
+    val key=day.toString()
+    val pending=sendingDay==day
+    val current=remember(version,key,revision) { providers.synced(key,revision) } && !pending
+    val enabled=day<=store.diary.today() && sendingDay==null
+    val scope=rememberCoroutineScope()
+    val description=stringResource(when {
+        pending -> R.string.sync_pending_day
+        current -> R.string.synced_day
+        else -> R.string.sync_idle_day
+    },key)
+    val action=stringResource(R.string.sync_selected_day,key)
+    Box(Modifier.size(42.dp).semantics { contentDescription=description }
+        .then(if(enabled) Modifier.clickable(role=androidx.compose.ui.semantics.Role.Button,onClickLabel=action) {
+            if(sendingDay==null) {
+                val requestedDay=day
+                val requestedRevision=revision
+                sendingDay=requestedDay
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val task=currentCoroutineContext()
+                            providers.syncDate(store,requestedDay,requestedRevision) { task.isActive }
+                        }
+                    } catch(e:CancellationException) {
+                        throw e
+                    } catch(_:Exception) {
+                        // The selected revision remains stale; the user can retry on that date.
+                    } finally {
+                        sendingDay=null
+                    }
+                }
+            }
+        } else Modifier),contentAlignment=Alignment.Center) {
+        val logo=if(current) R.drawable.intervals_connected else R.drawable.intervals_gray
+        Image(painterResource(logo),contentDescription=null,modifier=Modifier.size(24.dp))
     }
 }

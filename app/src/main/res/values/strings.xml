@@ -128,6 +128,10 @@
     <string name="fs_login">Email or username</string>
     <string name="fs_password">Password</string>
     <string name="fs_device">Adapter device ID (optional)</string>
+    <string name="sync_idle_day">Intervals.icu: %1$s not synced</string>
+    <string name="sync_pending_day">Intervals.icu: syncing %1$s</string>
+    <string name="synced_day">Intervals.icu: %1$s synced</string>
+    <string name="sync_selected_day">Sync %1$s · Intervals.icu</string>
     <string name="sync_today">Sync today · Intervals.icu</string>
     <string name="auto_today">Automatically send today’s nutrition</string>
     <string name="sync_hint">Today only, in phone time. Sends known totals including partial sums. Missing values are never counted as zero. Only previous NutriChad values can be cleared.</string>

@@ -8,6 +8,76 @@ import org.junit.*
 import org.junit.Assert.*
 
 class TodayTest {
+    @Test fun selectedDateKeepsHistoricalOwnershipAndRevisionSeparate() {
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val diary=Diary(Clock.fixed(Instant.parse("2026-03-01T22:30:00Z"),ZoneOffset.UTC),{ZoneId.of("Europe/Moscow")})
+        val db=Room.inMemoryDatabaseBuilder(ctx,Local::class.java).build()
+        val store=Store(db,ctx.cacheDir,diary)
+        val today=diary.today()
+        val yesterday=today.minusDays(1)
+        val date=yesterday.toString()
+        val requests=mutableListOf<Pair<String,LocalDate>>()
+        val remote=mutableMapOf<LocalDate,JsonObject>()
+        var updateDuringRead:(()->Unit)?=null
+        val api=Providers(ctx,"test.selected-date") { url,_,patch,method ->
+            if(url.endsWith("/athlete/0")) """{"id":"test"}"""
+            else {
+                val requested=LocalDate.parse(url.substringAfterLast("/"))
+                requests+=method to requested
+                val current=remote[requested] ?: buildJsonObject { put("id",requested.toString()) }
+                if(method=="PUT") remote[requested]=JsonObject(current+requireNotNull(patch))
+                else updateDuringRead?.also { updateDuringRead=null }?.invoke()
+                (remote[requested] ?: current).toString()
+            }
+        }
+        try {
+            api.disconnect("icu")
+            api.connect("test")
+            val food=Product("test","Example",Portion(100*SCALE,"г"),Nutrients(150*SCALE,0,0,0))
+            val zero=food.copy(id="zero",nutrients=Nutrients(0,0,0,0))
+            fun add(day:LocalDate,p:Product) = store.confirm(diary.open(day).copy(items=listOf(Item(p)),changes=listOf(p)))
+            add(yesterday,food)
+            fun selected(revision:String=store.revision(date))=api.syncDate(store,yesterday,revision)
+            fun green()=api.synced(date,store.revision(date))
+            selected()
+            assertEquals(listOf(yesterday),requests.filter { it.first=="PUT" }.map { it.second })
+            assertTrue(requests.all { it.second==yesterday })
+            assertTrue(green())
+            assertTrue(Providers(ctx,"test.selected-date").synced(date,store.revision(date)))
+            assertFalse(api.synced(today.toString(),store.revision(today.toString())))
+            val draft=diary.open(yesterday).copy(items=listOf(Item(zero)))
+            assertTrue(green())
+            add(today,food)
+            assertTrue(green())
+            store.confirm(draft)
+            assertFalse(green())
+            assertTrue(selected().patch.isEmpty())
+            assertTrue(green())
+            assertEquals(1,requests.count { it.first=="PUT" })
+            val old=store.revision(date)
+            add(yesterday,food)
+            val before=requests.size
+            assertTrue(runCatching { selected(old) }.isFailure)
+            assertTrue(runCatching { api.syncDate(store,today.plusDays(1),"initial") }.isFailure)
+            assertEquals(before,requests.size)
+            updateDuringRead={ add(yesterday,zero) }
+            assertTrue(runCatching { selected() }.isFailure)
+            assertFalse(green())
+            assertEquals(1,requests.count { it.first=="PUT" })
+            remote[yesterday]=JsonObject(remote.getValue(yesterday)+("kcalConsumed" to JsonPrimitive(777)))
+            assertEquals(setOf("kcalConsumed"),selected().conflicts)
+            assertFalse(green())
+            assertEquals(777,remote.getValue(yesterday).getValue("kcalConsumed").jsonPrimitive.int)
+            api.sync(store)
+            assertEquals(today,requests.last { it.first=="PUT" }.second)
+            assertFalse(green())
+        } finally {
+            api.disconnect("icu")
+            ctx.deleteSharedPreferences("test.selected-date")
+            db.close()
+        }
+    }
+
     @Test fun localTodayWithRealRoomAndEncryptedReceipts() {
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val diary=Diary(Clock.fixed(Instant.parse("2026-03-01T22:30:00Z"),ZoneOffset.UTC),{ZoneId.of("Europe/Moscow")})
