@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -142,8 +143,13 @@ class AiRangeScreenTest {
         val palette=themes.resolve(themes.gruvbox)
         val fontScale=mutableFloatStateOf(1f)
         // 320 dp device minus the screen's 12 dp margin on each side.
+        // Detach the activity's diary composition before mounting the isolated layout fixture.
+        val host=rule.runOnIdle {
+            ComposeView(ctx).also { ctx.setContentView(it) }
+        }
+        rule.waitForIdle()
         rule.runOnIdle {
-            ctx.setContent {
+            host.setContent {
                 val native=LocalDensity.current
                 CompositionLocalProvider(LocalPalette provides palette,
                     LocalDensity provides Density(native.density,fontScale.floatValue)) {
@@ -185,8 +191,10 @@ class AiRangeScreenTest {
                 assertTrue(bounds.zipWithNext().all { (a,b) -> a.bottom < b.top })
             }
         }
+        rule.waitForIdle()
         checkAligned(inRow=true)
         rule.runOnIdle { fontScale.floatValue=1.6f }
+        rule.waitForIdle()
         checkAligned(inRow=false)
     }
 }

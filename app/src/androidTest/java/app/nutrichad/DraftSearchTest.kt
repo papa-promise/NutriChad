@@ -1,6 +1,8 @@
 package app.nutrichad
 
 import androidx.activity.compose.setContent
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.room.Room
@@ -11,6 +13,7 @@ import org.junit.Assert.*
 class DraftSearchTest {
     @get:Rule val rule=createAndroidComposeRule<MainActivity>()
 
+    @OptIn(ExperimentalTestApi::class)
     @Test fun editorReturnsKeepBothPagesAndAnchor() {
         val ctx=rule.activity
         val db=Room.inMemoryDatabaseBuilder(ctx,Local::class.java).build()
@@ -31,13 +34,29 @@ class DraftSearchTest {
                 }
             }
         }
-        fun waitText(value:String)=rule.waitUntil(10000) {
-            rule.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty()
+        fun waitText(value:String)=rule.waitUntilAtLeastOneExists(hasText(value),timeoutMillis=10_000)
+        fun SemanticsNodeInteraction.activate() {
+            assertIsEnabled()
+            performSemanticsAction(SemanticsActions.OnClick) { click -> check(click()) }
         }
-        fun more() {
+        fun scrollToRemote(id:Int,offset:Int=0) {
+            val list=rule.onAllNodes(hasScrollToIndexAction())[0]
+            val node=list.fetchSemanticsNode()
+            val index=rule.runOnIdle { node.config[SemanticsProperties.IndexForKey]("remote:$id") }
+            check(index>=0) { "Missing remote result $id" }
+            list.performScrollToIndex(index+offset)
+        }
+        fun more(lastId:Int) {
+            // The pagination footer immediately follows the last remote result.
+            // Scroll directly to the footer even when the keyboard shrinks the list.
+            scrollToRemote(lastId,offset=1)
             val label=ctx.getString(R.string.more_food)
-            rule.onAllNodes(hasScrollToIndexAction())[0].performScrollToNode(hasText(label))
-            rule.onNodeWithText(label).performClick()
+            waitText(label)
+            rule.onNodeWithText(label).assertIsDisplayed().activate()
+        }
+        fun topOf(node:SemanticsNodeInteraction):Float {
+            val displayed=node.assertIsDisplayed().fetchSemanticsNode()
+            return rule.runOnIdle { displayed.positionInRoot.y }
         }
         try {
             rule.runOnIdle { ctx.setContent {
@@ -47,23 +66,27 @@ class DraftSearchTest {
             rule.onNodeWithText(ctx.getString(R.string.search)).performClick()
             rule.onNode(hasSetTextAction()).performTextInput("Rice")
             waitText("Rice 1")
-            more()
+            more(20)
             waitText("Rice 21")
-            rule.onNode(hasScrollToIndexAction()).performScrollToKey("remote:26")
+            scrollToRemote(26)
             val row=rule.onNodeWithText("Rice 26")
-            val top=row.assertIsDisplayed().getUnclippedBoundsInRoot().top
+            val top=topOf(row)
             for(action in listOf("‹",ctx.getString(R.string.save_locally),ctx.getString(R.string.add_item))) {
-                row.performClick()
-                rule.onNodeWithText(ctx.getString(R.string.use_serving)).performClick()
+                row.assertIsDisplayed().activate()
+                val useServing=ctx.getString(R.string.use_serving)
+                waitText(useServing)
+                rule.onNodeWithText(useServing).assertIsDisplayed().activate()
                 waitText(ctx.getString(R.string.composition))
-                rule.onNodeWithText(action).performScrollTo().performClick()
+                // The editor is a composed Column: actions can be invoked via semantics
+                // without relying on pointer coordinates during the screen transition.
+                rule.onNodeWithText(action).activate()
                 waitText(ctx.getString(R.string.search_code))
                 rule.mainClock.advanceTimeBy(1100)
                 rule.onNode(hasSetTextAction()).assertTextContains("Rice")
-                assertEquals(top,rule.onAllNodesWithText("Rice 26")[0].assertIsDisplayed().getUnclippedBoundsInRoot().top)
+                assertEquals(top,topOf(rule.onAllNodesWithText("Rice 26")[0]))
                 assertEquals(listOf(0,1),calls.toList())
             }
-            more()
+            more(40)
             waitText("Rice 41")
             assertEquals(listOf(0,1,2),calls.toList())
         } finally {
