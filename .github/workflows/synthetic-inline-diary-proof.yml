@@ -43,7 +43,11 @@ jobs:
             adb shell am instrument -w -e class app.nutrichad.Alpha34DiaryCapture -e screen true app.nutrichad.debug.test/androidx.test.runner.AndroidJUnitRunner | tee capture/test-narrow.log
             grep -q 'OK (1 test)' capture/test-narrow.log
             adb exec-out run-as app.nutrichad.debug cat files/diary.png > capture/narrow.png
-            file capture/standard.png capture/narrow.png | grep -c 'PNG image data' | grep -x 2
+            adb shell pm clear app.nutrichad.debug
+            adb shell am instrument -w -e class app.nutrichad.Alpha34DiaryCapture -e screen true -e photos off app.nutrichad.debug.test/androidx.test.runner.AndroidJUnitRunner | tee capture/test-no-photo.log
+            grep -q 'OK (1 test)' capture/test-no-photo.log
+            adb exec-out run-as app.nutrichad.debug cat files/diary.png > capture/no-photo.png
+            file capture/standard.png capture/narrow.png capture/no-photo.png | grep -c 'PNG image data' | grep -x 3
       - uses: actions/upload-artifact@v4
         if: always()
         with:

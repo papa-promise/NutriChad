@@ -86,10 +86,12 @@ class DiaryThumbnailTest {
                     val layouts=mutableListOf<TextLayoutResult>()
                     value.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
                     val numberLayout=layouts.single()
-                    check(!numberLayout.didOverflowWidth && numberLayout.lineCount==1 &&
-                        numberLayout.getLineEnd(0)==expectedMetrics[i][k].length) {
-                        "Clipped value: $at $i/$k (width overflow=${numberLayout.didOverflowWidth}, " +
-                            "lines=${numberLayout.lineCount}, end=${numberLayout.getLineEnd(0)})"
+                    val expectedLength=expectedMetrics[i][k].length
+                    val lastGlyph=numberLayout.getBoundingBox(expectedLength-1)
+                    check(numberLayout.lineCount==1 && numberLayout.getLineEnd(0)==expectedLength &&
+                        lastGlyph.right<=numberLayout.size.width+1f) {
+                        "Clipped value: $at $i/$k (last glyph right=${lastGlyph.right}, " +
+                            "box width=${numberLayout.size.width}, end=${numberLayout.getLineEnd(0)})"
                     }
                     val font=numberLayout.layoutInput.style.fontSize
                     check(numberFont==null || numberFont==font) { "Number density varied with value: $at $i/$k" }

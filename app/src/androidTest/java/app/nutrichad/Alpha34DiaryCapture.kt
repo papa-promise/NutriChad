@@ -33,11 +33,12 @@ class Alpha34DiaryCapture {
         val bytes=ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG,95,it) }.toByteArray()
         val photo=bytes.digest()
         store.temp(photo).writeBytes(bytes)
+        val withPhoto=InstrumentationRegistry.getArguments().getString("photos")!="off"
         val foods=listOf("Rice","Rice and vegetables with grilled chicken","Oats","Large portion","Unknown macros")
         val macros=listOf("367 9 2 80","932 13 8 188","270 18 2 40","1234 706 21 183","52 - - -")
         val products=foods.mapIndexed { i,name ->
             val n=macros[i].split(" ").map { if(it=="-") null else number(it) }
-            Product("fixture$i",name,Portion((if(i==3) 1000 else 100)*SCALE,"г"),Nutrients(n[0],n[1],n[2],n[3]),if(i==1) photo else null)
+            Product("fixture$i",name,Portion((if(i==3) 1000 else 100)*SCALE,"г"),Nutrients(n[0],n[1],n[2],n[3]),if(i==1 && withPhoto) photo else null)
         }
         val themeName=InstrumentationRegistry.getArguments().getString("theme","Gruvbox")
         val selected=app.assets.open("$themeName.json").bufferedReader().use { it.readText() }
