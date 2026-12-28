@@ -117,6 +117,18 @@ class AiRangeScreenTest {
             fun currentClipboard()=rule.runOnIdle { clip.primaryClip?.getItemAt(0)?.text?.toString() }
             rule.waitUntil(5000) { currentClipboard()!=null }
             assertEquals(sentinel,currentClipboard())
+            val snapshot=store.load(day.toString())
+            val full=dailyJson(day,snapshot,false)
+            assertTrue(full.length>AI_COPY_TARGET_CHARS)
+            assertTrue(full.contains(foods.last().name))
+            rule.runOnIdle { ctx.setContent { CompositionLocalProvider(LocalPalette provides palette) {
+                DayShare(day,snapshot,"json") {}
+            } } }
+            val copy=ctx.getString(R.string.copy_day)
+            rule.waitUntil(10000) { rule.onAllNodesWithText(copy).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText(copy).performClick()
+            rule.waitUntil(10000) { rule.onAllNodesWithText(ctx.getString(R.string.failed)).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(sentinel,currentClipboard())
         } finally {
             rule.runOnIdle { ctx.setContent {} }
             db.close()

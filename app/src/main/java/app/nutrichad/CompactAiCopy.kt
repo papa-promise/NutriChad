@@ -41,7 +41,8 @@ private data class CopyRow(val cells:List<JsonElement>,val shortTime:Boolean) {
     )
 }
 private data class CopyDay(val date:LocalDate,val rows:List<CopyRow>,val terminal:JsonObject)
-private class CopyDaySum {
+private class CopyDaySum(private val sumDisplayed:Boolean=false) {
+    private var summary:CopyDaySum?=null
     private val values=MutableList<BigDecimal?>(4) { null }
     private val known=IntArray(4)
     private val incomplete=BooleanArray(4)
@@ -49,18 +50,33 @@ private class CopyDaySum {
     var compacted=false
         private set
     fun add(item:Item,macros:List<BigDecimal?>) {
+        if(sumDisplayed && item.snapshot.compressed) {
+            val part=summary ?: CopyDaySum().also { summary=it }
+            part.add(item,macros)
+        }
         count++
         compacted=compacted || item.snapshot.compressed
         macros.forEachIndexed { index,value ->
             if(value!=null) {
-                values[index]=(values[index] ?: BigDecimal.ZERO)+value
+                // One visible contribution per food, plus one for the entire compacted part.
+                val contribution=when {
+                    !sumDisplayed -> value
+                    item.snapshot.compressed -> null
+                    else -> diaryWhole(value).toBigDecimal()
+                }
+                if(contribution!=null) values[index]=(values[index] ?: BigDecimal.ZERO)+contribution
                 known[index]++
             }
             if(index in item.snapshot.partial) incomplete[index]=true
         }
     }
-    fun terminal(hasFoods:Boolean)=buildJsonObject {
-        put("daySum",JsonArray(values.map(::compactWhole)))
+    fun terminal(hasFoods:Boolean):JsonObject=buildJsonObject {
+        val totals=values.mapIndexed { i,value ->
+            val part=summary?.values?.get(i)
+            if(part==null) value else (value ?: BigDecimal.ZERO)+diaryWhole(part).toBigDecimal()
+        }
+        put("daySum",JsonArray(totals.map(::compactWhole)))
+        summary?.let { put("compacted",it.terminal(false)) }
         val partial=macroKeys.filterIndexed { i,_ -> known[i]>0 && (known[i]<count || incomplete[i]) }
         if(partial.isNotEmpty()) put("partial",JsonArray(partial.map(::JsonPrimitive)))
         when {
@@ -121,7 +137,13 @@ private fun payload(days:List<CopyDay>,offset:ZoneOffset?,dictionary:Boolean):Co
 internal fun encodeCompactAiCopy(
     range:AiDateRange,source:Iterator<DiaryRow>,limits:CompactAiLimits=CompactAiLimits(),
     checkCancelled:()->Unit={}
-):CompactAiPayload {
+):CompactAiPayload = encodeCompact(range,source,limits,false,checkCancelled)
+
+internal fun encodeCompactDay(day:LocalDate,source:Iterator<DiaryRow>,clipboard:Boolean):String =
+    encodeCompact(AiDateRange(day,day),source,if(clipboard) CompactAiLimits() else null,true,{}).text
+
+private fun encodeCompact(range:AiDateRange,source:Iterator<DiaryRow>,limits:CompactAiLimits?,
+                          sumDisplayed:Boolean,checkCancelled:()->Unit):CompactAiPayload {
     val days=mutableListOf<CopyDay>()
     var current=if(source.hasNext()) source.next() else null
     var offset:ZoneOffset?=null
@@ -129,6 +151,7 @@ internal fun encodeCompactAiCopy(
     var lowerBytes=0L
     val distinctNames=hashSetOf<String>()
     fun reserveLowerBound(chars:Int,bytes:Int=chars) {
+        if(limits==null) return
         lowerChars+=chars
         lowerBytes+=bytes
         if(lowerChars>limits.chars || lowerBytes>limits.bytes) throw AiCopyLimit()
@@ -141,7 +164,7 @@ internal fun encodeCompactAiCopy(
         // The diary date key, row field, and delimiters use at least this much.
         reserveLowerBound(20)
         val rows=mutableListOf<CopyRow>()
-        val sums=CopyDaySum()
+        val sums=CopyDaySum(sumDisplayed)
         while(current?.first?.diaryDay==key) {
             checkCancelled()
             val row=requireNotNull(current)
@@ -151,14 +174,16 @@ internal fun encodeCompactAiCopy(
             if(!item.snapshot.compressed) {
                 val common=offset ?: row.time().offset.also { offset=it }
                 val food=copyRow(row,date,common,macros)
-                val minimal=food.wire(0).toString().singleLineJson().payload()
-                reserveLowerBound(minimal.chars,minimal.bytes)
-                if(distinctNames.add(food.food)) {
-                    // Every distinct name must occur at least once, inline or in a dictionary.
-                    // Subtract the already reserved one-digit placeholder.
-                    val escaped=food.cells[1].toString().singleLineJson().payload()
-                    if(!escaped.fits(limits)) throw AiCopyLimit()
-                    reserveLowerBound(escaped.chars-1,escaped.bytes-1)
+                if(limits!=null) {
+                    val minimal=food.wire(0).toString().singleLineJson().payload()
+                    reserveLowerBound(minimal.chars,minimal.bytes)
+                    if(distinctNames.add(food.food)) {
+                        // Every distinct name must occur at least once, inline or in a dictionary.
+                        // Subtract the already reserved one-digit placeholder.
+                        val escaped=food.cells[1].toString().singleLineJson().payload()
+                        if(!escaped.fits(limits)) throw AiCopyLimit()
+                        reserveLowerBound(escaped.chars-1,escaped.bytes-1)
+                    }
                 }
                 rows.add(food)
             }
@@ -169,7 +194,7 @@ internal fun encodeCompactAiCopy(
     }
     checkCancelled()
     val inline=payload(days,offset,false)
-    if(inline.fits(limits)) return inline
+    if(limits==null || inline.fits(limits)) return inline
     checkCancelled()
     if(distinctNames.isNotEmpty()) {
         val compact=payload(days,offset,true)

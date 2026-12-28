@@ -67,13 +67,15 @@ import java.time.LocalDate
                 failed=false
                 scope.launch {
                     try {
-                        val content=text?.text
+                        val content=if(copy && format=="json") withContext(Dispatchers.Default) {
+                            dailyJson(day,data,true)
+                        } else text?.text
                         val mime=when(format) {
                             "png" -> "image/png"
                             "json" -> "application/json"
                             else -> "text/plain"
                         }
-                        val stream=content==null || (!copy && content.length>100000)
+                        val stream=content==null || (!copy && (format=="json" || content.length>100000))
                         val uri=if(!stream) null else cached ?: withContext(Dispatchers.IO) {
                             val dir=File(ctx.cacheDir,"day-images").apply { mkdirs() }
                             dir.listFiles()?.filter { it.lastModified()<System.currentTimeMillis()-86400000 }?.forEach { it.delete() }

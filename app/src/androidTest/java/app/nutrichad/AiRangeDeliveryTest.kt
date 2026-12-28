@@ -138,25 +138,25 @@ class AiRangeDeliveryTest {
                 })
             } finally { sparseFile.delete() }
 
-            val legacyDay=store.load(start.toString())
-            fun legacy(locale:Locale,extra:String):JsonObject {
-                val config=Configuration(ctx.resources.configuration).apply { setLocale(locale) }
-                val c=ctx.createConfigurationContext(config)
-                val entry=Json.parseToJsonElement(dayContent(c,start,legacyDay,true)).jsonObject
-                    .getValue("entries").jsonArray.first().jsonObject
-                assertTrue(extra in entry.getValue("nutrition").jsonObject)
-                return entry
+            val mixed=start.plusDays(1)
+            val batch=store.load(mixed.toString()).rows.first().first
+            val summary=Entry("summary",batch.id,servings,Item(product.copy(compressed=true)))
+            q.line(Line(summary.id,batch.id,servings,product.id,null,Json.encodeToString(summary)))
+            for(date in listOf(start,mixed,start.minusDays(2))) {
+                val one=AiDateRange(date,date)
+                val data=store.load(date.toString())
+                val expected=dailyJson(date,data,true).toByteArray()
+                val ai=Json.parseToJsonElement(store.prepareCompactAiCopy(one).text).jsonObject
+                val daily=Json.parseToJsonElement(expected.decodeToString()).jsonObject
+                fun rows(doc:JsonObject)=doc.getValue("days").jsonObject[date.toString()]?.jsonObject?.get("rows")
+                assertEquals(rows(ai),rows(daily))
+                if(date==mixed) assertTrue(daily.toString().contains("compacted"))
+                for(locale in listOf(Locale.ENGLISH,Locale.forLanguageTag("ru"))) {
+                    val config=Configuration(ctx.resources.configuration).apply { setLocale(locale) }
+                    val c=ctx.createConfigurationContext(config)
+                    assertArrayEquals(expected,dayContent(c,date,data,true).toByteArray())
+                }
             }
-            val en=legacy(Locale.ENGLISH,"Caffeine, mg")
-            val ru=legacy(Locale.forLanguageTag("ru"),"Кофеин, мг")
-            val ai=Json.parseToJsonElement(copied).jsonObject.getValue("days").jsonArray.first().jsonObject
-                .getValue("entries").jsonArray.first().jsonObject
-            assertEquals(en.getValue("timestamp"),ai.getValue("timestamp"))
-            val stable=ai.getValue("nutrition").jsonObject
-            assertEquals(stable.getValue("kcal").jsonPrimitive.content.toBigDecimal(),
-                en.getValue("nutrition").jsonObject.getValue("kcal").jsonPrimitive.content.toBigDecimal().stripTrailingZeros())
-            assertEquals(stable.getValue("caffeine_mg").jsonPrimitive.content.toBigDecimal(),
-                ru.getValue("nutrition").jsonObject.getValue("Кофеин, мг").jsonPrimitive.content.toBigDecimal().stripTrailingZeros())
         } finally {
             file.delete()
             db.close()
