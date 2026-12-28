@@ -7,13 +7,14 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Rule
 import org.junit.Test
 
-class RangeShareCaptureTest {
+class RangeShareFinalCaptureTest {
  @get:Rule val rule=createAndroidComposeRule<MainActivity>()
- @Test fun currentShareAndDateControls() {
+ @Test fun exactControls() {
     val app=rule.activity.application as NutriApp
     val store=app.store
     val gruvbox=app.assets.open("Gruvbox.json").bufferedReader().use { it.readText() }
     val screen=InstrumentationRegistry.getInstrumentation().uiAutomation
+    val fixture=InstrumentationRegistry.getArguments().getString("variant","standard")
     val day=store.diary.today()
     val b=Portion(100*SCALE,"г")
     val foods=listOf("Greek yogurt","Pasta","Salmon").mapIndexed { i,name ->
@@ -29,20 +30,15 @@ class RangeShareCaptureTest {
         Thread.sleep(250)
         app.openFileOutput("qa-$name.png",0).use { screen.takeScreenshot().compress(Bitmap.CompressFormat.PNG,100,it) }
     }
-    fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
     rule.waitUntil(10000) { rule.onAllNodesWithText("Greek yogurt").fetchSemanticsNodes().isNotEmpty() }
-    shot("diary")
     rule.onNodeWithContentDescription(t(R.string.day_menu)).performClick()
     rule.onNodeWithText(t(R.string.share_action)).performClick()
-    rule.onNodeWithText("IMG · $day").assertExists()
-    shot("share-menu")
-    rule.onNodeWithText("TXT · $day").performClick()
-    rule.onNodeWithText(t(R.string.copy_day)).assertExists()
-    shot("txt")
-    rule.onNodeWithText("‹  $day  ·  TXT").performClick()
-    rule.onNodeWithText("Greek yogurt").performClick()
-    rule.onNodeWithText(day.toString()).performScrollTo().performClick()
-    shot("date-picker")
-    back()
+    rule.onNodeWithText("AI").assertExists()
+    if(fixture=="standard") shot("final-menu")
+    rule.onNodeWithText("AI").performClick()
+    if(fixture=="standard") shot("final-dates")
+    rule.onNodeWithText(t(R.string.ai_continue)).performClick()
+    for (n in listOf("copy","share","save")) rule.onNodeWithTag("ai-action-$n").assertIsDisplayed()
+    shot("final-$fixture")
  }
 }
