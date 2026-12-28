@@ -14,6 +14,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource as tr
 import androidx.compose.foundation.layout.*
@@ -100,6 +101,11 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     var preview by remember { mutableStateOf<String?>(null) }
     var previewSystem by rememberSaveable { mutableStateOf(false) }
     var followsColors by remember(systemTheme) { mutableStateOf(systemTheme.enabled) }
+    // Local style preference, deliberately not part of diary exports or backup settings.
+    val diaryStyle=remember(ctx.applicationContext) {
+        ctx.applicationContext.getSharedPreferences("diary_style",android.content.Context.MODE_PRIVATE)
+    }
+    var limitFoodTitles by remember(diaryStyle) { mutableStateOf(diaryStyle.getBoolean("limit_food_titles",false)) }
     var repeat by remember { mutableStateOf<Item?>(null) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -392,6 +398,15 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                             Label(tr(R.string.hide_chad),Role.text,16,true,Modifier.weight(1f))
                             Switch(hidden,onCheckedChange=null)
                         }
+                        val limitTitleLabel=tr(R.string.limit_diary_food_titles)
+                        Row(Modifier.fillMaxWidth().background(colors[Role.card],rounded)
+                            .toggleable(value=limitFoodTitles,role=androidx.compose.ui.semantics.Role.Switch) { enabled ->
+                                limitFoodTitles=enabled
+                                diaryStyle.edit().putBoolean("limit_food_titles",enabled).apply()
+                            }.padding(horizontal=14.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Label(limitTitleLabel,Role.text,16,true,Modifier.weight(1f))
+                            Switch(limitFoodTitles,onCheckedChange=null)
+                        }
                     }
                     s.page == "themes" -> Column(Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -455,7 +470,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         },{ mode ->
                             val updated=data.settings.copy(grouping=mode)
                             work({ store.apply(updated) }) { data=data.copy(settings=updated) }
-                        },{ entry -> s=s.copy(page="entry",id=entry.id) },sync=api.connected("icu"),animateChad=sharing==null,delete={ entry ->
+                        },{ entry -> s=s.copy(page="entry",id=entry.id) },sync=api.connected("icu"),animateChad=sharing==null,limitFoodTitles=limitFoodTitles,delete={ entry ->
                             reload { store.update("delete") { it.discard("entry",setOf(entry.id)) } }
                         }) { item -> commit(diary.open(day).copy(items=listOf(item))) }
                 }
@@ -509,7 +524,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
 @Composable fun Day(day: LocalDate, data: ViewData, pick: (LocalDate) -> Unit,
                     settings: () -> Unit, calendar: () -> Unit, add: () -> Unit,
                     toggle: (Boolean) -> Unit,
-                    navigate: (String) -> Unit, mode: (Int) -> Unit, edit: (Entry) -> Unit, sync:Boolean=false,animateChad:Boolean=false, delete:(Entry)->Unit={}, use: (Item) -> Unit) {
+                    navigate: (String) -> Unit, mode: (Int) -> Unit, edit: (Entry) -> Unit, sync:Boolean=false,animateChad:Boolean=false, delete:(Entry)->Unit={}, limitFoodTitles:Boolean=false, use: (Item) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val rows=remember(data.rows,data.settings.starts) { data.rows.inDiaryOrder(data.settings) }
     val current=data.settings
@@ -603,7 +618,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         }
                         items(group,key={it.second.id},contentType={"food"}) { row ->
                             val item=row.second.item
-                            DiaryLine(item,row.time().toLocalTime().toString().take(5),{edit(row.second)},{use(item)},{delete(row.second)},photoColumn)
+                            DiaryLine(item,row.time().toLocalTime().toString().take(5),{edit(row.second)},{use(item)},{delete(row.second)},photoColumn,limitTitle=limitFoodTitles)
                         }
                     }
                 }

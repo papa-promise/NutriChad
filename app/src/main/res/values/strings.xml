@@ -150,4 +150,6 @@
 
     <string name="sync_conflict">Skipped due to a conflict</string>
     <string name="clear_field">Clear %1$s</string>
+    <string name="limit_diary_food_titles">Limit food names to 2 lines</string>
+    <string name="diary_short_k" translatable="false">k</string>
 </resources>

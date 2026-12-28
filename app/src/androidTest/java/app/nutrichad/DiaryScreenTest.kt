@@ -12,6 +12,29 @@ import org.junit.*
 class DiaryScreenTest {
     @get:Rule val rule=createAndroidComposeRule<MainActivity>()
 
+    @Test fun diaryStyleSwitchDefaultsOffAndSurvivesRecreation() {
+        val ctx=rule.activity
+        val prefs=ctx.getSharedPreferences("diary_style",android.content.Context.MODE_PRIVATE)
+        val old=prefs.all["limit_food_titles"] as? Boolean
+        prefs.edit().remove("limit_food_titles").commit()
+        fun toggle()=rule.onNodeWithText(ctx.getString(R.string.limit_diary_food_titles))
+        try {
+            rule.activityRule.scenario.recreate()
+            rule.onNodeWithContentDescription(ctx.getString(R.string.day_menu)).performClick()
+            rule.onNodeWithText(ctx.getString(R.string.settings)).performClick()
+            rule.onNodeWithText(ctx.getString(R.string.style_menu)).performScrollTo().performClick()
+            toggle().performScrollTo().assertIsOff().performClick()
+            toggle().assertIsOn()
+            rule.activityRule.scenario.recreate()
+            toggle().assertIsOn().performClick()
+            toggle().assertIsOff()
+        } finally {
+            val edit=prefs.edit()
+            if(old==null) edit.remove("limit_food_titles") else edit.putBoolean("limit_food_titles",old)
+            edit.commit()
+        }
+    }
+
     @Test fun smallScreenAndFiles() {
         Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("screen")=="true")
         val app=rule.activity.application as NutriApp
@@ -131,11 +154,11 @@ class DiaryScreenTest {
             waitFor(title)
             rule.onNodeWithText(title).performClick()
         }
-        rule.onAllNodesWithText("⋮")[0].performClick()
+        rule.onAllNodesWithContentDescription(app.getString(R.string.entry_menu))[0].performClick()
         rule.onNodeWithText(app.getString(R.string.duplicate)).performClick()
         rule.waitUntil(5000) { store.load(day.toString()).rows.size==9 }
         check(store.load(day.toString()).rows.size==9)
-        rule.onAllNodesWithText("⋮")[0].performClick()
+        rule.onAllNodesWithContentDescription(app.getString(R.string.entry_menu))[0].performClick()
         rule.onNodeWithText(app.getString(R.string.delete)).performClick()
         rule.onNode(hasText(app.getString(R.string.delete)) and hasAnyAncestor(isDialog())).performClick()
         rule.waitUntil(5000) { store.load(day.toString()).rows.size==8 }
