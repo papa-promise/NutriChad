@@ -1,7 +1,7 @@
 package app.nutrichad
 
-import androidx.activity.compose.setContent
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
@@ -62,13 +62,16 @@ class DraftSearchTest {
             return rule.runOnIdle { displayed.positionInRoot.y }
         }
         var dismissSearchIme:()->Unit={}
+        val host=rule.runOnIdle { ComposeView(ctx).also { ctx.setContentView(it) } }
         try {
-            rule.runOnIdle { ctx.setContent {
+            rule.waitForIdle()
+            rule.runOnIdle { host.setContent {
                 val focus=LocalFocusManager.current
                 val keyboard=LocalSoftwareKeyboardController.current
                 SideEffect { dismissSearchIme={ focus.clearFocus(force=true); keyboard?.hide() } }
                 App(store,Files(ctx.contentResolver,store),themes,SystemThemePreference(ctx),0,fake)
             } }
+            rule.waitForIdle()
             rule.onNodeWithContentDescription(ctx.getString(R.string.add)).performClick()
             rule.onNodeWithText(ctx.getString(R.string.search)).performClick()
             rule.onNode(hasSetTextAction()).performTextInput("Rice")
@@ -88,12 +91,17 @@ class DraftSearchTest {
                 rule.waitUntilAtLeastOneExists(serving,timeoutMillis=10_000)
                 rule.onNode(serving).assertIsDisplayed().activate()
                 rule.mainClock.advanceTimeByFrame()
-                // Wait for the outgoing dialog and require the actual editor to be visible.
-                rule.waitUntil(10_000) {
-                    rule.onAllNodes(serving).fetchSemanticsNodes().isEmpty() &&
-                        rule.onAllNodesWithText(editorTitle).fetchSemanticsNodes().isNotEmpty()
+                // The required end state is a visible editor. An outgoing Android dialog
+                // can remain in the Compose root registry during window handoff.
+                val editorHeading=rule.onNode(hasText(editorTitle) and !hasAnyAncestor(isDialog()))
+                try {
+                    rule.waitUntil(10_000) { editorHeading.isDisplayed() }
+                } catch (_:ComposeTimeoutException) {
+                    val modal=rule.onAllNodes(serving).fetchSemanticsNodes().size
+                    val headings=rule.onAllNodesWithText(editorTitle).fetchSemanticsNodes().size
+                    throw AssertionError("Editor did not become visible before '$action': serving nodes=$modal, editor headings=$headings")
                 }
-                rule.onNodeWithText(editorTitle).assertIsDisplayed()
+                editorHeading.assertIsDisplayed()
                 // The editor is a composed Column: actions can be invoked via semantics
                 // without relying on pointer coordinates during the screen transition.
                 rule.onNodeWithText(action).activate()
@@ -107,8 +115,10 @@ class DraftSearchTest {
             waitText("Rice 41")
             assertEquals(listOf(0,1,2),calls.toList())
         } finally {
-            rule.runOnIdle { ctx.setContent {} }
-            db.close()
+            try {
+                rule.runOnIdle { host.disposeComposition() }
+                rule.waitForIdle()
+            } finally { db.close() }
         }
     }
 }
