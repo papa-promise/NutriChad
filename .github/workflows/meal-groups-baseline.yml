@@ -1,0 +1,48 @@
+name: Compare actual meal group layouts
+on:
+  push:
+    branches: [dot/capture-95-meal-cards]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - side: before
+            ref: c361cec41ed44238a38f7b7aeec058a42bbfe526
+          - side: after
+            ref: 397a4868dbed73e8db2cef35bd0008da1935f372
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          path: app-source
+      - run: cp harness/app/src/androidTest/java/app/nutrichad/MealGroupsCaptureTest.kt app-source/app/src/androidTest/java/app/nutrichad/MealGroupsCaptureTest.kt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: cd app-source && ./gradlew assembleDebug assembleDebugAndroidTest
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: bash harness/.github/capture-95.sh ${{ matrix.side }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meal-card-${{ matrix.side }}
+          path: captures/
