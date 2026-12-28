@@ -13,7 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -125,9 +125,9 @@ import kotlinx.coroutines.*
                                 catch (_:Exception) { choosingFile=false; message=R.string.ai_export_failed }
                             })
                         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        val feedback=if(oversized && message==0) R.string.ai_copy_limit else message
-                        if(feedback!=0) Label(tr(feedback),
-                            if(feedback==R.string.ai_copy_limit || feedback==R.string.ai_export_failed) Role.warning else Role.hint,14)
+                        if(oversized) Label(tr(R.string.ai_copy_limit),Role.warning,14)
+                        if(message!=0 && message!=R.string.ai_copy_limit) Label(tr(message),
+                            if(message==R.string.ai_export_failed) Role.warning else Role.hint,14)
                     }
                 }
             }
@@ -162,11 +162,14 @@ import kotlinx.coroutines.*
     val pad=5.dp
     val spacing=8.dp
     val textLayouts=labels.map { measure.measure(it,style,softWrap=false,maxLines=1) }
-    val widest=with(density) { textLayouts.maxOf { it.size.width }.toDp() }
-    val highest=with(density) { textLayouts.maxOf { it.size.height }.toDp() }
-    val height=maxOf(56.dp,highest+16.dp,iconSize+16.dp)
+    // Give each label the actual measured width/height plus pixel-rounding slack.
+    // Using the same foundation style for measurement and layout avoids inheriting
+    // different typography/line constraints from the host Material surface.
+    val labelWidths=with(density) { textLayouts.map { (it.size.width+2).toDp() } }
+    val labelHeight=with(density) { (textLayouts.maxOf { it.size.height }+2).toDp() }
+    val height=maxOf(56.dp,labelHeight+16.dp,iconSize+16.dp)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val inRow=maxWidth>=(widest+iconSize+gap+pad*2f)*3f+spacing*2f
+        val inRow=maxWidth>=(labelWidths.max()+iconSize+gap+pad*2f)*3f+spacing*2f
         @Composable fun button(i:Int,modifier:Modifier) {
             val primary=i==2
             val allowed=enabled && (i!=0 || canCopy)
@@ -177,8 +180,8 @@ import kotlinx.coroutines.*
                 Row(Modifier.fillMaxSize().padding(horizontal=pad),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(gap,Alignment.CenterHorizontally)) {
                     icons[i].draw(tone,18,Modifier.testTag("ai-icon-${names[i]}"))
-                    Text(labels[i],color=colors[tone],style=style,softWrap=false,maxLines=1,
-                        modifier=Modifier.testTag("ai-label-${names[i]}"))
+                    BasicText(labels[i],style=style.copy(color=colors[tone]),softWrap=false,maxLines=1,
+                        modifier=Modifier.width(labelWidths[i]).height(labelHeight).testTag("ai-label-${names[i]}"))
                 }
             }
         }

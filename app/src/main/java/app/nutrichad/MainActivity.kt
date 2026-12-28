@@ -104,6 +104,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var sharing by rememberSaveable(day) { mutableStateOf<String?>(null) }
+    val currentSharing by rememberUpdatedState(sharing)
     var gate by remember { mutableStateOf<ImportGate?>(null) }
     var confirmStop by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Plan?>(null) }
@@ -114,7 +115,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         while (true) {
             delay(10000)
             val now=diary.today().toString()
-            if (!busy && sharing!="ai" && preview==null && !previewSystem && s.page=="day" && now!=seen) {
+            if (!busy && currentSharing!="ai" && preview==null && !previewSystem && s.page=="day" && now!=seen) {
                 if (s.date==seen) s=Session(now)
                 seen=now
             }

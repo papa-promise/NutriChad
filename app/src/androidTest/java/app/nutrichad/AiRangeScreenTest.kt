@@ -94,7 +94,8 @@ class AiRangeScreenTest {
                 val results=mutableListOf<TextLayoutResult>()
                 label.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
                 val layout=results.single()
-                assertFalse("$name text overflows",layout.hasVisualOverflow)
+                assertFalse("$name text overflows: row=$inRow width=${layout.didOverflowWidth} height=${layout.didOverflowHeight} " +
+                    "size=${layout.size} paragraph=${layout.multiParagraph.width}×${layout.multiParagraph.height}",layout.hasVisualOverflow)
                 assertEquals(1,layout.lineCount)
                 val button=bounds[index]
                 assertTrue("$name icon/label center",abs((iconBounds.left+labelBounds.right)/2-button.center.x)<=2f)
