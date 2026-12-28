@@ -45,7 +45,7 @@ class TodayTest {
             assertTrue(green())
             assertTrue(Providers(ctx,"test.selected-date").synced(date,store.revision(date)))
             assertFalse(api.synced(today.toString(),store.revision(today.toString())))
-            val draft=diary.open(yesterday).copy(items=listOf(Item(zero)))
+            val draft=diary.open(yesterday).copy(items=listOf(Item(zero)),changes=listOf(zero))
             assertTrue(green())
             add(today,food)
             assertTrue(green())

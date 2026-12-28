@@ -51,7 +51,7 @@ class DiarySyncToolbarTest {
                 } else fields.toString()
             }
         }
-        fun fixture(id:String,energy:String)=Product(id,id,Portion(100*SCALE,"g"),
+        fun fixture(id:String,energy:String)=Product(id,id,Portion(100*SCALE,"г"),
             Nutrients(number(energy),null,null,null))
         fun draft(day:LocalDate,p:Product)=store.diary.open(day).copy(changes=listOf(p),items=listOf(Item(p)))
         val palette=Themes(ctx.assets.open("AMOLED.json").bufferedReader().use { it.readText() },
