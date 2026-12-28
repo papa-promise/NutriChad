@@ -62,6 +62,8 @@ class DailyJsonScreenTest {
                 waitText(ctx.getString(R.string.day_copied))
                 val clip=ctx.getSystemService(ClipboardManager::class.java).primaryClip
                 assertEquals(expected,requireNotNull(clip).getItemAt(0).text.toString())
+                Thread.sleep(3500) // Allow the system clipboard preview to dismiss before the next action.
+                waitText(share)
                 rule.onNodeWithText(share).performClick()
                 rule.waitUntil(10000) { sent.get()!=null }
                 val intent=sent.getAndSet(null)
