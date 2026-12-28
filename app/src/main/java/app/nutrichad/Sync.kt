@@ -10,7 +10,7 @@ import kotlinx.serialization.json.*
     fun suggested(percent: Int): Int {
         require(percent in 0..100)
         if (confirmed || extra > 0) return extra
-        if (!id.startsWith("manual-")) return calories ?: 0
+        if (!id.startsWith("manual-")) return calories?.takeIf { it in 0..99999 } ?: 0
         return (((calories ?: 0).coerceAtLeast(0).toLong()*percent + 50)/100).coerceAtMost(99999).toInt()
     }
 }
