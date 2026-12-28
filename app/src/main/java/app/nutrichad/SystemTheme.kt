@@ -84,7 +84,7 @@ internal fun Themes.withSystemRoles(source: String, roles: Map<Role,Color>?): St
     if (roles.isNullOrEmpty()) return source
     val fallback = parse(source)
     val overrides = roles.mapKeys { it.key.name }.mapValues {
-        val argb = it.value.toArgb().toUInt().toString(16).padStart(8,"0")
+        val argb = it.value.toArgb().toUInt().toString(16).padStart(8,'0')
         // The file format stores alpha last, not Android ARGB.
         "#"+argb.takeLast(6)+argb.take(2).takeUnless { alpha -> alpha=="ff" }.orEmpty()
     }
