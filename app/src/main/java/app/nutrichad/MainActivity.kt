@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -637,14 +638,28 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             val addInset=if(compact) 6.dp else 12.dp
             val mealGap=if(compact) 4.dp else 8.dp
             val firstGroup=groups.keys.firstOrNull()
+            val grouped=current.grouping!=0
+            val divider=colors[Role.divider]
             // Paint the card surfaces below the moving layer and all content above it.
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().drawBehind {
                 val gap=diaryGap.roundToPx()
                 val radius=CornerRadius(diaryRadius.toPx())
                 for(row in list.layoutInfo.visibleItemsInfo) {
-                    if(row.contentType=="food" && row.size>gap) {
-                        drawRoundRect(surface,Offset(0f,row.offset.toFloat()),
-                            Size(size.width,(row.size-gap).toFloat()),radius)
+                    val top=row.offset.toFloat()
+                    val height=(row.size-gap).toFloat()
+                    when(row.contentType) {
+                        "food" -> if(height>0f) drawRoundRect(surface,Offset(0f,top),Size(size.width,height),radius)
+                        "meal-food" -> drawRect(surface,Offset(0f,top),Size(size.width,row.size.toFloat()))
+                        "meal-last" -> if(height>0f) clipRect(top=top,bottom=top+height) {
+                            drawRoundRect(surface,Offset(0f,top-radius.y),
+                                Size(size.width,height+radius.y),radius)
+                        }
+                        "meal-heading" -> {
+                            // The opaque tinted heading draws its own top corners. Join its
+                            // existing trailing space to the body without another divider.
+                            val join=mealGap.roundToPx().toFloat()
+                            drawRect(surface,Offset(0f,top+row.size-join),Size(size.width,join))
+                        }
                     }
                 }
             }) {
@@ -653,9 +668,10 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     contentPadding=PaddingValues(bottom=addHeight+addInset+mealGap)) {
                     if(rows.isEmpty()) item { Label(tr(R.string.empty_day),Role.dim,15) }
                     groups.forEach { (i,group) ->
-                        if(current.grouping!=0) item {
+                        if(grouped) item(key="meal:$i",contentType="meal-heading") {
                             Spacer(Modifier.height(if(i==firstGroup) 2.dp else mealGap))
-                            DiaryCells(remember(group) { group.map { it.second.item } },watermark=visible,photoColumn=photoColumn) {
+                            DiaryCells(remember(group) { group.map { it.second.item } },watermark=visible,
+                                photoColumn=photoColumn,groupHeader=true) {
                                 listOf(Glyph.morning,Glyph.noon,Glyph.evening).getOrNull(i)?.let {
                                     it.draw(Role.dim,15)
                                     Spacer(Modifier.width(4.dp))
@@ -664,9 +680,28 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                             }
                             Spacer(Modifier.height(mealGap))
                         }
-                        items(group,key={it.second.id},contentType={"food"}) { row ->
+                        itemsIndexed(group,key={_,row -> row.second.id},contentType={index,_ ->
+                            when {
+                                !grouped -> "food"
+                                index==group.lastIndex -> "meal-last"
+                                else -> "meal-food"
+                            }
+                        }) { index,row ->
                             val item=row.second.item
-                            DiaryLine(item,row.time().toLocalTime().toString().take(5),{edit(row.second)},{use(item)},{delete(row.second)},photoColumn,limitTitle=limitFoodTitles)
+                            val groupEnd=grouped && index==group.lastIndex
+                            val separator=grouped && !groupEnd
+                            val join=if(separator) Modifier.drawBehind {
+                                val stroke=1.dp.roundToPx().toFloat()
+                                val inset=diaryContentInset.roundToPx().toFloat()
+                                val top=size.height-diaryGap.roundToPx()+
+                                    ((diaryGap.roundToPx()-stroke)/2f).toInt()
+                                drawRect(divider,Offset(inset,top),Size((size.width-2*inset).coerceAtLeast(0f),stroke))
+                            } else Modifier
+                            Box(join.fillMaxWidth()) {
+                                DiaryLine(item,row.time().toLocalTime().toString().take(5),
+                                    {edit(row.second)},{use(item)},{delete(row.second)},photoColumn,
+                                    limitTitle=limitFoodTitles,grouped=grouped,groupEnd=groupEnd)
+                            }
                         }
                     }
                 }
