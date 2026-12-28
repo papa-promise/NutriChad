@@ -5,6 +5,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DiaryChangesTest {
+    @Test fun foodEditorAcceptsWholeHoursWithoutBroadeningOtherParsers() {
+        assertEquals(0,parseFoodEditorMinute("0"))
+        assertEquals(420,parseFoodEditorMinute("7"))
+        assertEquals(420,parseFoodEditorMinute("07"))
+        assertEquals(1020,parseFoodEditorMinute("17"))
+        assertEquals(1380,parseFoodEditorMinute("23"))
+        assertEquals(1439,parseFoodEditorMinute("23:59"))
+        for (invalid in listOf("", "24", "-1", "17:60", " 7 ", "７", "007")) {
+            assertNull(parseFoodEditorMinute(invalid))
+        }
+        assertNull(parseMinute("17"))
+    }
+
     @Test fun portraitReflectsAtWallsAndCorners() {
         assertEquals(0f,reflectedPosition(12f,0f),0f)
         assertEquals(60f,reflectedPosition(60f,60f),0f)
