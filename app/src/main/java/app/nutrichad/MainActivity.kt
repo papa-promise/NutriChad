@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
 
 @Serializable data class Session(val date: String, val page: String = "day", val draft: Draft? = null,
     val edit: Item? = null, val index: Int = -1, val id: String = "", val photo: String? = null,
-    val seed: String = "", val tab: Int = 0)
+    val seed: String = "", val tab: Int = 0,val myFood:Boolean=false)
 private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ Json.decodeFromString<Session>(it) })
 
 @Composable fun App(store: Store, files: Files, themes: Themes) {
@@ -63,6 +63,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     var gate by remember { mutableStateOf<ImportGate?>(null) }
     var confirmStop by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Plan?>(null) }
+    var deleting by remember { mutableStateOf<SavedFoodDeletion?>(null) }
     var discard by remember { mutableStateOf(false) }
     var seen by rememberSaveable { mutableStateOf(diary.today().toString()) }
     LaunchedEffect(Unit) {
@@ -120,7 +121,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
             preview != null -> preview = null
             s.page=="integrations" && s.draft!=null -> s=s.copy(page="workouts")
             s.page=="workouts" && s.draft!=null -> s=s.copy(page="add")
-            s.page == "editor" -> s = s.copy(page = "add",edit = null)
+            s.page == "editor" -> s = s.copy(page = "add",edit = null,myFood=false)
             s.page=="add" && s.draft?.items?.isNotEmpty()==true -> discard=true
             s.page=="themes" -> s=s.copy(page="style")
             s.page in listOf("style","integrations","storage","journal","compact","schedule") -> s = s.copy(page = "settings")
@@ -201,6 +202,28 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
     }
     CompositionLocalProvider(LocalPalette provides palette) {
         MaterialTheme(colorScheme=palette.asMaterialScheme()) {
+            deleting?.let { plan ->
+                val d=s.draft
+                val detail=buildString {
+                    if(plan.otherNames.isNotEmpty()) appendLine(ctx.getString(R.string.delete_photo_shared,plan.otherNames.joinToString(", ")))
+                    else if(plan.photo!=null) appendLine(ctx.getString(if(plan.keepPhoto) R.string.delete_photo_kept else R.string.delete_photo_unique))
+                    append(ctx.getString(R.string.delete_keeps_diary))
+                }
+                Confirm(ctx.getString(R.string.delete_saved_title,plan.name),detail,tr(R.string.delete),{ deleting=null }) {
+                    deleting=null
+                    if(d!=null) work({
+                        store.deleteSavedFood(plan,d)
+                        store.load(d.day)
+                    }) { loaded ->
+                        data=loaded
+                        // Drafts aren't in Room yet; preserve their quantity and original photo snapshot.
+                        val items=d.items.map { i -> if(i.snapshot.id==plan.id) i.copy(snapshot=i.snapshot.copy(saved=false,pinned=false)) else i }
+                        val changes=d.changes.filterNot { it.id==plan.id }+
+                            listOfNotNull(items.lastOrNull { it.snapshot.id==plan.id }?.snapshot)
+                        s=s.copy(page="add",draft=d.copy(items=items,changes=changes),edit=null,myFood=false)
+                    }
+                }
+            }
             if(photoMenu) AlertDialog(onDismissRequest={ photoMenu=false },title={ Text(tr(R.string.photo)) },
                 text={ Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Action(tr(R.string.pick_image),Modifier.fillMaxWidth()) {
@@ -302,7 +325,10 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                     }
                     s.page == "calendar" -> Calendar(day,data.days,{ s = Session(it.toString()) },::back)
                     draft != null && s.page == "editor" -> Editor(s.edit,s.id,store,s.photo,
-                        { photoMenu=true },::back,s.seed,{s=s.copy(photo=null)},data.settings,draft.meal,editing=s.index>=0) { item,changed,only ->
+                        { photoMenu=true },::back,s.seed,{s=s.copy(photo=null)},data.settings,draft.meal,editing=s.index>=0,
+                        deleteSaved=if(!s.myFood) null else ({
+                            work({ store.deletionPlan(s.id) }) { deleting=it }
+                        })) { item,changed,only ->
                         val list = draft.items.toMutableList()
                         if (s.index < 0) list.add(item) else list[s.index] = item
                         val current = (data.products + draft.changes).lastOrNull { it.id == s.id }
@@ -314,9 +340,9 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         if (only) {
                             work({ store.saveProduct(updated.snapshot); store.load(draft.day) }) {
                                 data=it
-                                s=s.copy(page="add",draft=draft.copy(changes=draft.changes.filterNot { it.id==updated.snapshot.id }),edit=null)
+                                s=s.copy(page="add",draft=draft.copy(changes=draft.changes.filterNot { it.id==updated.snapshot.id }),edit=null,myFood=false)
                             }
-                        } else s = s.copy(page = "add",draft = draft.copy(items = list,changes = changes),edit = null)
+                        } else s = s.copy(page = "add",draft = draft.copy(items = list,changes = changes),edit = null,myFood=false)
                     }
                     draft != null -> addState.SaveableStateProvider("add") { Add(draft,data.products,emptyList(),store,{ s = s.copy(draft = it) },{ item,i ->
                         if (item?.snapshot?.compressed==true) {
@@ -328,8 +354,10 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                             photo = item?.snapshot?.photoId)
                     },{ commit(draft) },::back,api,s.tab,data.settings,{s=s.copy(page="workouts")},saveRemote={ product ->
                         work({ store.saveProduct(product); store.load(draft.day) }) { data=it }
+                    },openMyFood={ item ->
+                        s=s.copy(page="editor",seed="",edit=item,index=-1,id=item.snapshot.id,photo=item.snapshot.photoId,myFood=true)
                     }) { seed ->
-                        s=s.copy(page="editor",edit=null,photo=null,index=-1,id=diary.id(),seed=seed)
+                        s=s.copy(page="editor",edit=null,photo=null,index=-1,id=diary.id(),seed=seed,myFood=false)
                     } }
                     else -> Day(day,data,{ s = Session(it.toString()) },
                         { s = s.copy(page = "settings") },{ s = s.copy(page = "calendar") },

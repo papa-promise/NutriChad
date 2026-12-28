@@ -4,7 +4,7 @@ NutriChad is an offline-first food diary for Android 8.0 and later. Log meals on
 
 [Download the Android builds](https://github.com/papa-promise/NutriChad/releases)
 
-**AI coding agents and developers are welcome.** Open a [bug report or feature request](https://github.com/papa-promise/NutriChad/issues), or pick a [starter issue](https://github.com/papa-promise/NutriChad/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and send a focused pull request. A good first task is [History deduplication tests](https://github.com/papa-promise/NutriChad/issues/34). Read [Contributing](../CONTRIBUTING.md) and [the coding-agent guide](../AGENTS.md).
+**AI coding agents and developers are welcome.** Open a [bug report or feature request](https://github.com/papa-promise/NutriChad/issues), or pick a [starter issue](https://github.com/papa-promise/NutriChad/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and send a focused pull request. A good first task is [History deduplication tests](https://github.com/papa-promise/NutriChad/issues/34). Read [Contributing](../CONTRIBUTING.md) and [the coding-agent guide](../AGENTS.md). Visual contributions follow the [current-screen prototype and approval workflow](../AGENTS.md#visual-changes-baseline-prototype-approval).
 
 ## Integrations at a glance
 

@@ -11,6 +11,27 @@ NutriChad is an offline-first Android food diary. AI coding agents and developer
 ## Scope and review
 
 - Keep one PR to one issue. For a labeled starter issue, check for existing work; if no PR is in progress, go ahead without waiting for permission.
-- Keep existing Android themes, layouts and navigation unless the issue says otherwise. For visual changes, get approval on a cropped before/after prototype before implementation.
+- Preserve existing Android themes, layouts and navigation. For any visual change, follow the approval gate below.
 - Discuss changes to data migrations, backup formats or external integration behavior in an issue before coding.
 - In the PR, link the issue, summarize the change, list tests actually run and mention anything not verified. Do not tag, publish, or merge a release as part of a contribution.
+
+## Visual changes: baseline, prototype, approval
+
+1. Capture the **current NutriChad build** on the exact screen and in the state
+   affected by the change. Use synthetic data. Record the branch, commit SHA,
+   app version, active theme and viewport/font scale. If there is no faithful
+   screenshot of that state, stop the visual work and request one. Never
+   substitute a redesigned or imagined screen.
+2. Use that screenshot as the visual base. Show a labeled, equally scaled
+   **Before → Proposed** crop; include the context needed to identify the control
+   and, when applicable, the resulting dialog, menu or empty state. Highlight
+   only the requested differences. Everything else stays as captured: layout,
+   alignment, type, colors, theme roles, button rounding, navigation and spacing.
+3. Send this prototype **privately to the owner** and wait for explicit approval
+   before implementing the visual change. Never publish owner screenshots to a
+   public issue, PR or CI artifact. Nonvisual independent work may continue.
+   If a material deviation becomes necessary, call out the change, revise the
+   crop and request approval again.
+4. Verify the actual implementation against the approved design using the same
+   state, viewport and theme. Report real before/after captures, what was
+   tested, any remaining deviations and any unavailable checks.

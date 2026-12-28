@@ -112,3 +112,5 @@ previously implicit Compose 1.3.2 dark default colors so older JSON still looks
 the same. An override wins over the base; otherwise the semantic parent is used.
 The chosen palette remains manual and is never selected by Android night mode.
 Provider branding and user-supplied photos are deliberately not recolored.
+
+For theme previews and changes, follow the [current-screen approval workflow](../AGENTS.md#visual-changes-baseline-prototype-approval); compare palettes on the same fixtures, not a redesigned screen.

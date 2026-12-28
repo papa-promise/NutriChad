@@ -182,10 +182,16 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
         apply(s.copy(workouts = s.workouts.map { if (it.id == id) it.copy(extra = extra,confirmed = true) else it }))
     }
     @Synchronized internal fun deletionPlan(id:String)=snapshot().savedFoodDeletion(id)
-    @Synchronized internal fun deleteSavedFood(plan:SavedFoodDeletion) {
+    @Synchronized internal fun deleteSavedFood(plan:SavedFoodDeletion,draft:Draft?=null) {
+        val pending=plan.photo!=null && (draft?.items.orEmpty().any { it.snapshot.photoId==plan.photo } ||
+            draft?.changes.orEmpty().any { it.photoId==plan.photo })
+        if(pending && !plan.keepPhoto) {
+            val id=requireNotNull(plan.photo)
+            temp(id).writeBytes(requireNotNull(q.image(id)))
+        }
         // Recheck all references inside the same transaction. Cancel never calls here.
         update("unsave") { it.withoutSavedFood(plan) }
-        if(plan.photo!=null && !plan.keepPhoto) temp(plan.photo).delete()
+        if(plan.photo!=null && !plan.keepPhoto && !pending) temp(plan.photo).delete()
     }
     @Synchronized fun saveProduct(p: Product) {
         val started = System.nanoTime()

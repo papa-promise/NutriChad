@@ -82,7 +82,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 
 @Composable fun Add(d: Draft, catalog: List<Product>, history: List<Pair<String,Item>>, store: Store,
                     change: (Draft) -> Unit, edit: (Item?,Int) -> Unit, done: () -> Unit, back: () -> Unit, api: FoodLookup? = null,
-                    initialTab: Int = 0, settings: Settings = Settings(), workouts:(()->Unit)?=null, saveRemote:((Product)->Unit)?=null, prefill: (String) -> Unit = {}) {
+                    initialTab: Int = 0, settings: Settings = Settings(), workouts:(()->Unit)?=null, saveRemote:((Product)->Unit)?=null, openMyFood:((Item)->Unit)?=null, prefill: (String) -> Unit = {}) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -183,7 +183,7 @@ import com.journeyapps.barcodescanner.ScanOptions
             }
             itemsIndexed(found) { _,(_,item) ->
                 Row(Modifier.fillMaxWidth().clip(rounded).background(colors[Role.foodBg])
-                    .clickable { if(tab==3) select(item) else edit(item,-1) }.padding(7.dp),
+                    .clickable { if(tab==3) select(item) else if(tab==0 && openMyFood!=null && catalog.any { it.id==item.snapshot.id && it.saved }) openMyFood(item) else edit(item,-1) }.padding(7.dp),
                     verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PhotoView(item.snapshot.photoId,store)
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
@@ -227,7 +227,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 }
 
 @Composable fun Editor(original: Item?, id: String, store: Store, photo: String?, pick: () -> Unit,
-                       back: () -> Unit, seed: String, remove: () -> Unit, settings: Settings, defaultMeal: Int?, editing:Boolean=false,
+                       back: () -> Unit, seed: String, remove: () -> Unit, settings: Settings, defaultMeal: Int?, editing:Boolean=false, deleteSaved:(()->Unit)?=null,
                        save: (Item,Boolean,Boolean) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val p = original?.snapshot
@@ -381,6 +381,7 @@ import com.journeyapps.barcodescanner.ScanOptions
         } else {
             Action(tr(R.string.add_item),Modifier.fillMaxWidth(),true) { finish(false) }
             Action(tr(R.string.save_card),Modifier.fillMaxWidth()) { finish(true) }
+            if(deleteSaved!=null) Action(tr(R.string.delete_saved_food),Modifier.fillMaxWidth(),tone=Role.danger,click=deleteSaved)
         }
     }
 }

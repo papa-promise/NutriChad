@@ -25,4 +25,10 @@
     <string name="copy_day">Copy</string>
     <string name="share_goal">Goal: %1$s kcal</string>
     <string name="share_workout_goal">%1$s (%2$s workout)</string>
+    <string name="delete_saved_food">Delete saved food</string>
+    <string name="delete_saved_title">Delete %1$s?</string>
+    <string name="delete_photo_shared">This photo is also used by: %1$s. The photo will be kept.</string>
+    <string name="delete_photo_kept">This photo is still in use and will be kept.</string>
+    <string name="delete_photo_unique">The photo will also be deleted.</string>
+    <string name="delete_keeps_diary">Existing diary entries are not changed.</string>
 </resources>
