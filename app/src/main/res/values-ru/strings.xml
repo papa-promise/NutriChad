@@ -150,4 +150,5 @@
 
     <string name="sync_conflict">Пропущено из-за конфликта</string>
     <string name="clear_field">Очистить поле «%1$s»</string>
+    <string name="limit_diary_food_titles">Ограничить названия продуктов двумя строками</string>
 </resources>

@@ -16,6 +16,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -188,15 +192,23 @@ val macroRoles=listOf(Role.energy,Role.protein,Role.fat,Role.carbs)
 
 internal val diaryGap=3.dp
 internal val diaryRadius=10.dp
+internal val diaryContentInset=6.dp
+private val diaryMenuWidth=36.dp
+private val diaryLabelGap=2.dp
+private const val diaryDetailWeight=3.45f
+private val diaryValueWeights=listOf(1f,1f,1f,1.3f)
+private val diaryLabelStyle=TextStyle(fontSize=9.sp,lineHeight=12.sp,fontWeight=FontWeight.Bold)
+private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeight=17.sp,fontWeight=weight,
+    fontFeatureSettings="tnum",textAlign=TextAlign.Center)
 
 @Composable fun DiaryCells(items:List<Item>?,open:(()->Unit)?=null,selected:Boolean=false,
-                          name:String?=null,photo:String?=null,watermark:Boolean=false,photoColumn:Boolean=photo!=null,actions:(@Composable ()->Unit)?=null,product:@Composable RowScope.()->Unit) {
+                          name:String?=null,photo:String?=null,watermark:Boolean=false,photoColumn:Boolean=photo!=null,limitTitle:Boolean=false,actions:(@Composable ()->Unit)?=null,product:@Composable RowScope.()->Unit) {
     val ctx=androidx.compose.ui.platform.LocalContext.current
     val isFood=open!=null
-    val titles=listOf(R.string.short_p,R.string.short_f,R.string.short_c,R.string.short_kcal)
-    val values=remember(items) {
+    val titles=listOf(tr(R.string.short_p),tr(R.string.short_f),tr(R.string.short_c),tr(R.string.diary_short_k))
+    val values=remember(items,ctx.resources.configuration.locales[0]) {
         items?.let { group -> listOf(1,2,3,0).map { i ->
-            group.visibleWhole(i)
+            ctx.localized(group.visibleWhole(i))
         } }
     }
     val tall=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>=700
@@ -213,7 +225,8 @@ internal val diaryRadius=10.dp
     }
     Box(Modifier.fillMaxWidth().then(meal).then(card)) {
         Row(Modifier.fillMaxWidth()
-            .heightIn(min=if(isFood) { if(tall) 54.dp else 40.dp } else if(tall) 22.dp else 20.dp),
+            .padding(horizontal=diaryContentInset,vertical=if(isFood) diaryContentInset else 0.dp)
+            .heightIn(min=if(isFood) thumb else if(tall) 22.dp else 20.dp),
             verticalAlignment=Alignment.CenterVertically) {
             if(photoColumn) Box(Modifier.width(thumb).align(Alignment.Top)) {
                 val frame=Modifier.size(thumb).clip(shape).border(1.dp,colors[Role.itemName].copy(alpha=.28f),shape)
@@ -223,51 +236,106 @@ internal val diaryRadius=10.dp
                     Glyph.bowl.draw(Role.hint,20,Modifier.testTag("diaryPhotoPlaceholder"),opacity=.72f,stroke=1.65f)
                 }
             }
-            Column(Modifier.weight(1f).padding(start=if(photoColumn) 7.dp else 10.dp)) {
-                if(name!=null) Row(verticalAlignment=Alignment.CenterVertically) {
-                    Text(name,color=colors[Role.itemName],fontSize=17.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
+            Column(Modifier.weight(1f).then(if(isFood) Modifier.align(Alignment.Top) else Modifier)
+                .padding(start=if(photoColumn) diaryContentInset else 10.dp)) {
+                if(name!=null) {
+                    Text(name,color=colors[Role.itemName],fontSize=17.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold,
+                        maxLines=if(limitTitle) 2 else Int.MAX_VALUE,
+                        overflow=if(limitTitle) TextOverflow.Ellipsis else TextOverflow.Clip)
+                    Spacer(Modifier.height(2.dp))
                 }
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Row(Modifier.weight(3.45f),verticalAlignment=Alignment.CenterVertically,content=product)
-                    titles.forEachIndexed { i,id ->
-                        val value=values?.get(i)
-                        val weight=if(i==3) 1.3f else 1f
-                        val color=colors[macroRoles[(i+1)%4]]
-                        val fontWeight=if(i==3 || !isFood) FontWeight.Bold else FontWeight.Medium
-                        val cell=Modifier.weight(weight).padding(horizontal=1.dp)
-                        if(value==null) Text(tr(id),cell,color=color,fontSize=13.sp,lineHeight=17.sp,
-                            textAlign=TextAlign.Center,fontWeight=fontWeight)
-                        else DiaryNumber(ctx.localized(value),cell,color,fontWeight)
+                val measurer=rememberTextMeasurer()
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    // Switch all labels in a row together; the shared value anchors never move.
+                    val labelGapPx=with(LocalDensity.current) { diaryLabelGap.roundToPx() }
+                    val cellPaddingPx=with(LocalDensity.current) { 2.dp.roundToPx() }
+                    val totalWeight=diaryDetailWeight+diaryValueWeights.sum()
+                    val stackLabels=isFood && values!=null && titles.indices.any { i ->
+                        val halfSpace=(constraints.maxWidth*diaryValueWeights[i]/totalWeight-cellPaddingPx-
+                            measurer.measure(values[i],style=diaryValueStyle(if(i==3) FontWeight.Bold else FontWeight.Medium),
+                                softWrap=false,maxLines=1).size.width)/2
+                        val labelWidth=measurer.measure(titles[i],style=diaryLabelStyle,softWrap=false,maxLines=1).size.width
+                        halfSpace<labelWidth+labelGapPx+1
+                    }
+                    Row(verticalAlignment=Alignment.Bottom) {
+                        Row(Modifier.weight(diaryDetailWeight),verticalAlignment=Alignment.CenterVertically,content=product)
+                        titles.forEachIndexed { i,title ->
+                            val value=values?.get(i)
+                            val color=colors[macroRoles[(i+1)%4]]
+                            val fontWeight=if(i==3 || !isFood) FontWeight.Bold else FontWeight.Medium
+                            val cell=Modifier.weight(diaryValueWeights[i]).padding(horizontal=1.dp)
+                            if(value==null) Text(title,cell,color=color,fontSize=13.sp,lineHeight=17.sp,
+                                textAlign=TextAlign.Center,fontWeight=fontWeight)
+                            else DiaryNumber(value,cell,color,fontWeight,if(isFood) title else null,stackLabels,i)
+                        }
                     }
                 }
             }
-            Box(Modifier.width(36.dp).align(Alignment.Top),contentAlignment=Alignment.TopCenter) { actions?.invoke() }
+            Box(Modifier.width(diaryMenuWidth).align(Alignment.Top),contentAlignment=Alignment.TopEnd) { actions?.invoke() }
         }
     }
 }
 
-@Composable private fun DiaryNumber(value:String,modifier:Modifier,color:androidx.compose.ui.graphics.Color,fontWeight:FontWeight) {
+@Composable private fun DiaryNumber(value:String,modifier:Modifier,color:androidx.compose.ui.graphics.Color,fontWeight:FontWeight,
+                                    label:String?,stackLabel:Boolean,index:Int) {
     val measurer=rememberTextMeasurer()
-    val style=TextStyle(fontSize=13.sp,fontWeight=fontWeight,fontFeatureSettings="tnum",
-        lineHeight=17.sp,textAlign=TextAlign.Center)
+    val style=diaryValueStyle(fontWeight)
     BoxWithConstraints(modifier,contentAlignment=Alignment.Center) {
         val width=measurer.measure(value,style=style,softWrap=false,maxLines=1).size.width
         val available=constraints.maxWidth
         val scale=if(width>available && available>1) (available-1f)/width else 1f
-        Text(value,Modifier.fillMaxWidth(),color=color,style=style.copy(fontSize=(13f*scale).sp),
-            softWrap=false,maxLines=1)
+        val valueStyle=style.copy(fontSize=(13f*scale).sp)
+        if(label==null) Text(value,Modifier.fillMaxWidth(),color=color,style=valueStyle,softWrap=false,maxLines=1)
+        else if(stackLabel) {
+            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
+                Text(label,Modifier.testTag("diaryNutrientLabel$index"),color=color.copy(alpha=.78f),style=diaryLabelStyle,softWrap=false,maxLines=1)
+                Text(value,Modifier.fillMaxWidth().testTag("diaryNutrientValue$index"),color=color,style=valueStyle,softWrap=false,maxLines=1)
+            }
+        } else {
+            Layout(
+                content={
+                    Text(label,Modifier.testTag("diaryNutrientLabel$index"),color=color.copy(alpha=.78f),style=diaryLabelStyle,softWrap=false,maxLines=1)
+                    Text(value,Modifier.testTag("diaryNutrientValue$index"),color=color,style=valueStyle,softWrap=false,maxLines=1)
+                },
+                modifier=Modifier.fillMaxWidth()
+            ) { measurables,constraints ->
+                val loose=constraints.copy(minWidth=0,minHeight=0)
+                val tag=measurables[0].measure(loose)
+                val number=measurables[1].measure(loose)
+                val height=number.height
+                val center=(constraints.maxWidth-number.width)/2
+                val baseline=number[FirstBaseline]-tag[FirstBaseline]
+                layout(constraints.maxWidth,height) {
+                    number.placeRelative(center,0)
+                    tag.placeRelative((center-diaryLabelGap.roundToPx()-tag.width).coerceAtLeast(0),
+                        baseline.coerceIn(0,(height-tag.height).coerceAtLeast(0)))
+                }
+            }
+        }
     }
 }
 
-@Composable fun DiaryLine(item:Item,time:String,open:()->Unit,repeat:()->Unit,delete:()->Unit,photoColumn:Boolean=item.snapshot.photoId!=null) {
+@Composable fun DiaryLine(item:Item,time:String,open:()->Unit,repeat:()->Unit,delete:()->Unit,photoColumn:Boolean=item.snapshot.photoId!=null,limitTitle:Boolean=false) {
     val ctx=androidx.compose.ui.platform.LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf(false) }
     val name=item.snapshot.name.ifBlank { tr(R.string.unnamed,time) }
     val portion=ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit)
-    DiaryCells(listOf(item),open,menu,name,item.snapshot.photoId,photoColumn=photoColumn,actions={
-        Box(Modifier.size(36.dp,40.dp).clickable(role=UiRole.Button,onClickLabel=tr(R.string.entry_menu)) { menu=true },
-            contentAlignment=Alignment.Center) { Label("⋮",if(menu) Role.active else Role.dim,23,true) }
+    DiaryCells(listOf(item),open,menu,name,item.snapshot.photoId,photoColumn=photoColumn,limitTitle=limitTitle,actions={
+        val description=tr(R.string.entry_menu)
+        val menuTint=colors[if(menu) Role.active else Role.dim]
+        // Compose expands the clickable region to the system minimum touch target.
+        // Leave the painted glyph anchored to the padded content edge.
+        Box(Modifier.size(diaryMenuWidth,40.dp).semantics { contentDescription=description }
+            .clickable(role=UiRole.Button,onClickLabel=description) { menu=true },
+            contentAlignment=Alignment.TopEnd) {
+            Canvas(Modifier.size(width=4.dp,height=15.dp).testTag("diaryOverflowGlyph")) {
+                val radius=size.width/2
+                listOf(radius,size.height/2,size.height-radius).forEach {
+                    drawCircle(menuTint,radius,Offset(size.width/2,it))
+                }
+            }
+        }
         DropdownMenu(menu,{menu=false},modifier=Modifier.widthIn(min=194.dp),shape=rounded,containerColor=colors[Role.card]) {
             DropdownMenuItem({ Label(tr(R.string.duplicate),Role.text,15,true) },{ menu=false;repeat() },leadingIcon={ Glyph.copy.draw(Role.active) })
             HorizontalDivider(color=colors[Role.line])
