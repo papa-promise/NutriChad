@@ -52,7 +52,7 @@ class AiRangeScreenTest {
         val copied=rule.runOnIdle {
             Json.parseToJsonElement(requireNotNull(clipboard.primaryClip).getItemAt(0).text.toString()).jsonObject
         }
-        assertEquals(setOf(day.toString()),copied.getValue("days").jsonObject.keys)
+        assertTrue(copied.getValue("days").jsonObject.isEmpty())
         assertEquals(1,copied.getValue("v").jsonPrimitive.int)
         assertEquals("consumed",copied.getValue("basis").jsonPrimitive.content)
         assertFalse("part" in copied)

@@ -64,7 +64,6 @@ private class CopyDaySum {
         val partial=macroKeys.filterIndexed { i,_ -> known[i]>0 && (known[i]<count || incomplete[i]) }
         if(partial.isNotEmpty()) put("partial",JsonArray(partial.map(::JsonPrimitive)))
         when {
-            count==0 -> put("status","empty")
             compacted && !hasFoods -> put("status","compacted")
             compacted -> put("status","mixed")
         }
@@ -126,7 +125,6 @@ internal fun encodeCompactAiCopy(
     val days=mutableListOf<CopyDay>()
     var current=if(source.hasNext()) source.next() else null
     var offset:ZoneOffset?=null
-    var date=range.start
     var lowerChars=0L
     var lowerBytes=0L
     val distinctNames=hashSetOf<String>()
@@ -135,14 +133,15 @@ internal fun encodeCompactAiCopy(
         lowerBytes+=bytes
         if(lowerChars>limits.chars || lowerBytes>limits.bytes) throw AiCopyLimit()
     }
-    while(true) {
+    while(current!=null) {
         checkCancelled()
+        val key=current.first.diaryDay
+        val date=LocalDate.parse(key)
+        check(date>=range.start && date<=range.end)
         // The diary date key, row field, and delimiters use at least this much.
         reserveLowerBound(20)
         val rows=mutableListOf<CopyRow>()
         val sums=CopyDaySum()
-        val key=date.toString()
-        check(current?.first?.diaryDay?.let { it>=key }!=false)
         while(current?.first?.diaryDay==key) {
             checkCancelled()
             val row=requireNotNull(current)
@@ -166,10 +165,8 @@ internal fun encodeCompactAiCopy(
             current=if(source.hasNext()) source.next() else null
         }
         days.add(CopyDay(date,rows,sums.terminal(rows.isNotEmpty())))
-        if(date==range.end) break
-        date=date.plusDays(1)
+        check(current?.first?.diaryDay?.let { it>key }!=false)
     }
-    check(current==null)
     checkCancelled()
     val inline=payload(days,offset,false)
     if(inline.fits(limits)) return inline
