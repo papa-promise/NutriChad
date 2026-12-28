@@ -475,6 +475,186 @@
           "type": "string",
           "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
           "description": "Default follows ink"
+        },
+        "materialPrimary": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose primary; semantic fallback: a"
+        },
+        "materialOnPrimary": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose onPrimary; semantic fallback: ink"
+        },
+        "materialPrimaryContainer": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose primaryContainer; semantic fallback: modeSelected"
+        },
+        "materialOnPrimaryContainer": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose onPrimaryContainer; semantic fallback: text"
+        },
+        "materialInversePrimary": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose inversePrimary; semantic fallback: a"
+        },
+        "materialSecondary": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose secondary; semantic fallback: b"
+        },
+        "materialOnSecondary": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose onSecondary; semantic fallback: ink"
+        },
+        "materialSecondaryContainer": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose secondaryContainer; semantic fallback: card"
+        },
+        "materialOnSecondaryContainer": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose onSecondaryContainer; semantic fallback: text"
+        },
+        "materialTertiary": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose tertiary; semantic fallback: c"
+        },
+        "materialOnTertiary": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose onTertiary; semantic fallback: ink"
+        },
+        "materialTertiaryContainer": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose tertiaryContainer; semantic fallback: card"
+        },
+        "materialOnTertiaryContainer": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose onTertiaryContainer; semantic fallback: text"
+        },
+        "materialBackground": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose background; semantic fallback: bg"
+        },
+        "materialOnBackground": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose onBackground; semantic fallback: text"
+        },
+        "materialSurface": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose surface; semantic fallback: dialog"
+        },
+        "materialOnSurface": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose onSurface; semantic fallback: dialogText"
+        },
+        "materialSurfaceVariant": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose surfaceVariant; semantic fallback: card"
+        },
+        "materialOnSurfaceVariant": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose onSurfaceVariant; semantic fallback: dim"
+        },
+        "materialSurfaceTint": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose surfaceTint; semantic fallback: a"
+        },
+        "materialInverseSurface": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose inverseSurface; semantic fallback: text"
+        },
+        "materialInverseOnSurface": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose inverseOnSurface; semantic fallback: bg"
+        },
+        "materialError": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose error; semantic fallback: danger"
+        },
+        "materialOnError": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose onError; semantic fallback: dangerText"
+        },
+        "materialErrorContainer": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose errorContainer; semantic fallback: errorBg"
+        },
+        "materialOnErrorContainer": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose onErrorContainer; semantic fallback: errorText"
+        },
+        "materialOutline": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose outline; semantic fallback: line"
+        },
+        "materialOutlineVariant": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose outlineVariant; semantic fallback: divider"
+        },
+        "materialScrim": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose scrim; semantic fallback: scrim"
+        },
+        "materialSurfaceBright": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose surfaceBright; semantic fallback: card"
+        },
+        "materialSurfaceContainer": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose surfaceContainer; semantic fallback: card"
+        },
+        "materialSurfaceContainerHigh": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose surfaceContainerHigh; semantic fallback: card"
+        },
+        "materialSurfaceContainerHighest": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose surfaceContainerHighest; semantic fallback: modeSelected"
+        },
+        "materialSurfaceContainerLow": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose surfaceContainerLow; semantic fallback: bg"
+        },
+        "materialSurfaceContainerLowest": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose surfaceContainerLowest; semantic fallback: bg"
+        },
+        "materialSurfaceDim": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Compose surfaceDim; semantic fallback: bg"
         }
       }
     }

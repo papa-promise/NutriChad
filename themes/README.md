@@ -99,3 +99,16 @@ The app loads the base palette, applies shared overrides, then applies explicit 
 | dayText | ink |
 | selectedDot | ink |
 | toastText | ink |
+
+### Compose component roles
+
+Theme JSON and the existing palette now also control the Material surfaces used
+by alert dialogs, dropdowns, switches, input fields and their interactive states.
+Keys use the `material` prefix, e.g. `materialSurfaceContainerHigh` for standard
+alert dialogs, `materialSurfaceContainer` for menus, or `materialOutline` for
+outlined controls. For each on-color specify a legible pair with its surface.
+The schema lists every key and its semantic parent. The built-in base files pin
+previously implicit Compose 1.3.2 dark default colors so older JSON still looks
+the same. An override wins over the base; otherwise the semantic parent is used.
+The chosen palette remains manual and is never selected by Android night mode.
+Provider branding and user-supplied photos are deliberately not recolored.

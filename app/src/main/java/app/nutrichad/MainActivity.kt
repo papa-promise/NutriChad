@@ -200,9 +200,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         }
     }
     CompositionLocalProvider(LocalPalette provides palette) {
-        MaterialTheme(colorScheme = darkColorScheme(primary = colors[Role.a],onPrimary = colors[Role.ink],
-            background = colors[Role.bg],surface = colors[Role.dialog],onSurface = colors[Role.dialogText],
-            onSurfaceVariant = colors[Role.dim],error = colors[Role.danger])) {
+        MaterialTheme(colorScheme=palette.asMaterialScheme()) {
             if(photoMenu) AlertDialog(onDismissRequest={ photoMenu=false },title={ Text(tr(R.string.photo)) },
                 text={ Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Action(tr(R.string.pick_image),Modifier.fillMaxWidth()) {

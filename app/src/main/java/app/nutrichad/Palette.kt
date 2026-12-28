@@ -94,6 +94,43 @@ enum class Role(val parent: Role? = null) {
     dayText(ink),
     selectedDot(ink),
     toastText(ink),
+    // The existing Material bridge: independently overridable from theme JSON.
+    materialPrimary(a),
+    materialOnPrimary(ink),
+    materialPrimaryContainer(modeSelected),
+    materialOnPrimaryContainer(text),
+    materialInversePrimary(a),
+    materialSecondary(b),
+    materialOnSecondary(ink),
+    materialSecondaryContainer(card),
+    materialOnSecondaryContainer(text),
+    materialTertiary(c),
+    materialOnTertiary(ink),
+    materialTertiaryContainer(card),
+    materialOnTertiaryContainer(text),
+    materialBackground(bg),
+    materialOnBackground(text),
+    materialSurface(dialog),
+    materialOnSurface(dialogText),
+    materialSurfaceVariant(card),
+    materialOnSurfaceVariant(dim),
+    materialSurfaceTint(a),
+    materialInverseSurface(text),
+    materialInverseOnSurface(bg),
+    materialError(danger),
+    materialOnError(dangerText),
+    materialErrorContainer(errorBg),
+    materialOnErrorContainer(errorText),
+    materialOutline(line),
+    materialOutlineVariant(divider),
+    materialScrim(scrim),
+    materialSurfaceBright(card),
+    materialSurfaceContainer(card),
+    materialSurfaceContainerHigh(card),
+    materialSurfaceContainerHighest(modeSelected),
+    materialSurfaceContainerLow(bg),
+    materialSurfaceContainerLowest(bg),
+    materialSurfaceDim(bg),
 }
 @Immutable class Palette(private val values: Map<Role,Color>) {
     operator fun get(role: Role) = values.getValue(role)
@@ -115,8 +152,9 @@ class Themes(val black: String, val gruvbox: String) {
     fun resolve(source: String): Palette {
         val t = parse(source)
         val colors = parse(if (t.base == "black") black else gruvbox).colors + t.colors
+        fun hex(role:Role):String = colors[role.name] ?: hex(requireNotNull(role.parent))
         val resolved=Role.entries.associateWithTo(mutableMapOf()) { role ->
-            val h = (colors[role.name] ?: colors.getValue(requireNotNull(role.parent).name)).drop(1)
+            val h = hex(role).drop(1)
             Color(((if (h.length == 8) h.takeLast(2) else "ff")+h.take(6)).toLong(16))
         }
         if(Role.portion.name !in colors) {
@@ -126,3 +164,43 @@ class Themes(val black: String, val gruvbox: String) {
         return Palette(resolved)
     }
 }
+
+// Material components consume the same resolved JSON palette as the custom UI.
+internal fun Palette.asMaterialScheme()=androidx.compose.material3.darkColorScheme(
+    primary=this[Role.materialPrimary],
+    onPrimary=this[Role.materialOnPrimary],
+    primaryContainer=this[Role.materialPrimaryContainer],
+    onPrimaryContainer=this[Role.materialOnPrimaryContainer],
+    inversePrimary=this[Role.materialInversePrimary],
+    secondary=this[Role.materialSecondary],
+    onSecondary=this[Role.materialOnSecondary],
+    secondaryContainer=this[Role.materialSecondaryContainer],
+    onSecondaryContainer=this[Role.materialOnSecondaryContainer],
+    tertiary=this[Role.materialTertiary],
+    onTertiary=this[Role.materialOnTertiary],
+    tertiaryContainer=this[Role.materialTertiaryContainer],
+    onTertiaryContainer=this[Role.materialOnTertiaryContainer],
+    background=this[Role.materialBackground],
+    onBackground=this[Role.materialOnBackground],
+    surface=this[Role.materialSurface],
+    onSurface=this[Role.materialOnSurface],
+    surfaceVariant=this[Role.materialSurfaceVariant],
+    onSurfaceVariant=this[Role.materialOnSurfaceVariant],
+    surfaceTint=this[Role.materialSurfaceTint],
+    inverseSurface=this[Role.materialInverseSurface],
+    inverseOnSurface=this[Role.materialInverseOnSurface],
+    error=this[Role.materialError],
+    onError=this[Role.materialOnError],
+    errorContainer=this[Role.materialErrorContainer],
+    onErrorContainer=this[Role.materialOnErrorContainer],
+    outline=this[Role.materialOutline],
+    outlineVariant=this[Role.materialOutlineVariant],
+    scrim=this[Role.materialScrim],
+    surfaceBright=this[Role.materialSurfaceBright],
+    surfaceContainer=this[Role.materialSurfaceContainer],
+    surfaceContainerHigh=this[Role.materialSurfaceContainerHigh],
+    surfaceContainerHighest=this[Role.materialSurfaceContainerHighest],
+    surfaceContainerLow=this[Role.materialSurfaceContainerLow],
+    surfaceContainerLowest=this[Role.materialSurfaceContainerLowest],
+    surfaceDim=this[Role.materialSurfaceDim],
+)
