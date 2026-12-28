@@ -1,6 +1,9 @@
 package app.nutrichad
 
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -58,25 +61,44 @@ class DraftSearchTest {
             val displayed=node.assertIsDisplayed().fetchSemanticsNode()
             return rule.runOnIdle { displayed.positionInRoot.y }
         }
+        var dismissSearchIme:()->Unit={}
         try {
             rule.runOnIdle { ctx.setContent {
+                val focus=LocalFocusManager.current
+                val keyboard=LocalSoftwareKeyboardController.current
+                SideEffect { dismissSearchIme={ focus.clearFocus(force=true); keyboard?.hide() } }
                 App(store,Files(ctx.contentResolver,store),themes,SystemThemePreference(ctx),0,fake)
             } }
             rule.onNodeWithContentDescription(ctx.getString(R.string.add)).performClick()
             rule.onNodeWithText(ctx.getString(R.string.search)).performClick()
             rule.onNode(hasSetTextAction()).performTextInput("Rice")
+            // Do not leave an IME window competing for focus with the food dialog.
+            rule.runOnIdle { dismissSearchIme() }
+            rule.mainClock.advanceTimeByFrame()
             waitText("Rice 1")
             more(20)
             waitText("Rice 21")
             scrollToRemote(26)
             val row=rule.onNodeWithText("Rice 26")
             val top=topOf(row)
+            val serving=hasText(ctx.getString(R.string.use_serving)) and hasAnyAncestor(isDialog())
+            val editorTitle=ctx.getString(R.string.composition)
             for(action in listOf("‹",ctx.getString(R.string.save_locally),ctx.getString(R.string.add_item))) {
                 row.assertIsDisplayed().activate()
-                val useServing=ctx.getString(R.string.use_serving)
-                waitText(useServing)
-                rule.onNodeWithText(useServing).assertIsDisplayed().activate()
-                waitText(ctx.getString(R.string.composition))
+                rule.waitUntilAtLeastOneExists(serving,timeoutMillis=10_000)
+                rule.onNode(serving).assertIsDisplayed().activate()
+                rule.mainClock.advanceTimeByFrame()
+                // The required end state is a visible editor. An outgoing Android dialog
+                // can remain in the Compose root registry during window handoff.
+                val editorHeading=rule.onNode(hasText(editorTitle) and !hasAnyAncestor(isDialog()))
+                try {
+                    rule.waitUntil(10_000) { editorHeading.isDisplayed() }
+                } catch (_:ComposeTimeoutException) {
+                    val modal=rule.onAllNodes(serving).fetchSemanticsNodes().size
+                    val headings=rule.onAllNodesWithText(editorTitle).fetchSemanticsNodes().size
+                    throw AssertionError("Editor did not become visible before '$action': serving nodes=$modal, editor headings=$headings")
+                }
+                editorHeading.assertIsDisplayed()
                 // The editor is a composed Column: actions can be invoked via semantics
                 // without relying on pointer coordinates during the screen transition.
                 rule.onNodeWithText(action).activate()
