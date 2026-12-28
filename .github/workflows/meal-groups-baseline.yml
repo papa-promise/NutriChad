@@ -33,9 +33,9 @@ jobs:
             adb shell wm size 393x850
             adb shell wm density 160
             mkdir -p captures
-            (adb shell am instrument -w -e class app.nutrichad.MealGroupsCaptureTest -e theme "AMOLED" app.nutrichad.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "captures/AMOLED.log" && grep -F "OK (1 test)" "captures/AMOLED.log" && adb exec-out run-as app.nutrichad.debug cat "files/meal-groups-AMOLED.png" > "captures/meal-groups-AMOLED.png" && python3 -c 'from pathlib import Path; import sys; assert Path(sys.argv[1]).read_bytes().startswith(bytes.fromhex("89504e470d0a1a0a"))' "captures/meal-groups-AMOLED.png") && (adb shell pm clear app.nutrichad.debug && adb shell am instrument -w -e class app.nutrichad.MealGroupsCaptureTest -e theme "Gruvbox" app.nutrichad.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "captures/Gruvbox.log" && grep -F "OK (1 test)" "captures/Gruvbox.log" && adb exec-out run-as app.nutrichad.debug cat "files/meal-groups-Gruvbox.png" > "captures/meal-groups-Gruvbox.png" && python3 -c 'from pathlib import Path; import sys; assert Path(sys.argv[1]).read_bytes().startswith(bytes.fromhex("89504e470d0a1a0a"))' "captures/meal-groups-Gruvbox.png")
+            bash .github/capture-alpha35-meal-modes.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: meal-groups-baseline-0.4.26-bbe5fe9
+          name: meal-groups-modes-0.4.26-bbe5fe9
           path: captures/

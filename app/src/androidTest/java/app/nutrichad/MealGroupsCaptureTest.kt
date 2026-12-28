@@ -37,7 +37,10 @@ class MealGroupsCaptureTest {
         }
         val themeName=InstrumentationRegistry.getArguments().getString("theme","Gruvbox")
         val selected=app.assets.open("$themeName.json").bufferedReader().use { it.readText() }
-        store.apply(Settings(themes=listOf(selected),active=selected,goal=1800,proteinGoal=120*SCALE,fatGoal=65*SCALE,carbsGoal=220*SCALE,grouping=2,
+        val mode=InstrumentationRegistry.getArguments().getString("mode","2").toInt()
+        val output=InstrumentationRegistry.getArguments().getString("capture","manual")
+        SystemThemePreference(app).enabled=output=="MaterialYou-Manual"
+        store.apply(Settings(themes=listOf(selected),active=selected,goal=1800,proteinGoal=120*SCALE,fatGoal=65*SCALE,carbsGoal=220*SCALE,grouping=mode,
             workouts=listOf(Workout("ride",day.toString(),"Ride",1800,300,300,true))))
         store.confirm(store.diary.open(day).copy(changes=products,items=products.mapIndexed { i,p -> Item(p,meal=i/3) }))
         store.load(day.toString()).rows.forEachIndexed { i,(_,e) -> store.edit(e,e.item.portion,480+300*(i/3),i/3) }
@@ -47,12 +50,12 @@ class MealGroupsCaptureTest {
         val auto=InstrumentationRegistry.getInstrumentation().uiAutomation
         fun screenshot(name:String) {
             rule.waitForIdle()
-            Thread.sleep(500)
+            Thread.sleep(1200)
             app.openFileOutput(name,0).use { auto.takeScreenshot().compress(Bitmap.CompressFormat.PNG,100,it) }
         }
         waitFor("Apple")
         foods.forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         rule.onNodeWithContentDescription(app.getString(R.string.add)).assertIsDisplayed()
-        screenshot("meal-groups-$themeName.png")
+        screenshot("meal-groups-$output.png")
     }
 }
