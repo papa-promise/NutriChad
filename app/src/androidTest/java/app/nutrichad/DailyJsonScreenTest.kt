@@ -38,7 +38,8 @@ class DailyJsonScreenTest {
         }
         instrumentation.addMonitor(monitor)
         fun waitText(value:String)=rule.waitUntil(10000) {
-            rule.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty()
+            // Android clipboard overlay briefly hides the Compose window.
+            runCatching { rule.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
         }
         try {
             rule.runOnIdle { ctx.setContent {
