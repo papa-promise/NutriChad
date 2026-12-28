@@ -86,10 +86,17 @@ class DraftSearchTest {
             val top=topOf(row)
             val serving=hasText(ctx.getString(R.string.use_serving)) and hasAnyAncestor(isDialog())
             val editorTitle=ctx.getString(R.string.composition)
+            var previousServingId:Int?=null
             for(action in listOf("‹",ctx.getString(R.string.save_locally),ctx.getString(R.string.add_item))) {
+                val previous=previousServingId
+                // The preceding window can still be registered after returning from the editor.
+                // Activate only the confirmation from this newly opened dialog.
+                val currentServing=serving and SemanticsMatcher("new serving action") { it.id!=previous }
                 row.assertIsDisplayed().activate()
-                rule.waitUntilAtLeastOneExists(serving,timeoutMillis=10_000)
-                rule.onNode(serving).assertIsDisplayed().activate()
+                rule.waitUntilAtLeastOneExists(currentServing,timeoutMillis=10_000)
+                val confirm=rule.onNode(currentServing).assertIsDisplayed()
+                previousServingId=confirm.fetchSemanticsNode().id
+                confirm.activate()
                 rule.mainClock.advanceTimeByFrame()
                 // The required end state is a visible editor. An outgoing Android dialog
                 // can remain in the Compose root registry during window handoff.
@@ -99,7 +106,11 @@ class DraftSearchTest {
                 } catch (_:ComposeTimeoutException) {
                     val modal=rule.onAllNodes(serving).fetchSemanticsNodes().size
                     val headings=rule.onAllNodesWithText(editorTitle).fetchSemanticsNodes().size
-                    throw AssertionError("Editor did not become visible before '$action': serving nodes=$modal, editor headings=$headings")
+                    fun count(label:Int)=rule.onAllNodesWithText(ctx.getString(label)).fetchSemanticsNodes().size
+                    val search=count(R.string.search_code)
+                    val create=count(R.string.create_food)
+                    val editorActions=count(R.string.add_item)+count(R.string.save_locally)
+                    throw AssertionError("Editor did not become visible before '$action': serving=$modal, editor=$headings, search=$search, create=$create, editor actions=$editorActions")
                 }
                 editorHeading.assertIsDisplayed()
                 // The editor is a composed Column: actions can be invoked via semantics
