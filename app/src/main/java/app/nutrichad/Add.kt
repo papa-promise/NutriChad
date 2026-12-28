@@ -80,6 +80,37 @@ import com.journeyapps.barcodescanner.ScanOptions
     }
 }
 
+// The dialog may dismiss while the accepted card is being matched to local data.
+internal class RemoteServingSelection {
+    var hit by mutableStateOf<FoodHit?>(null)
+        private set
+    private var accepted:FoodHit?=null
+
+    fun open(value:FoodHit) {
+        if(accepted==null) hit=value
+    }
+
+    fun dismiss() {
+        if(accepted==null) hit=null
+    }
+
+    fun begin(expected:FoodHit):Boolean {
+        if(hit!==expected || accepted!=null) return false
+        accepted=expected
+        return true
+    }
+
+    fun consume(expected:FoodHit,active:Boolean):Boolean {
+        if(!active || hit!==expected || accepted!==expected) return false
+        hit=null
+        return true
+    }
+
+    fun release(expected:FoodHit) {
+        if(accepted===expected) accepted=null
+    }
+}
+
 @Composable internal fun Add(d: Draft, catalog: List<Product>, history: List<Pair<String,Item>>, store: Store,
                     change: (Draft) -> Unit, edit: (Item?,Int) -> Unit, done: () -> Unit, back: () -> Unit, api: FoodLookup? = null,
                     initialTab: Int = 0, settings: Settings = Settings(), workouts:(()->Unit)?=null, saveRemote:((Product)->Unit)?=null, openMyFood:((Item)->Unit)?=null, draftSearch:DraftSearch=remember(d.id) { DraftSearch() }, prefill: (String) -> Unit = {}) {
@@ -118,22 +149,27 @@ import com.journeyapps.barcodescanner.ScanOptions
     val loading=choices==null || (hasQuery && matches==null)
     val filtered=if (hasQuery) matches.orEmpty() else choices.orEmpty()
     val found=if(tab==3) filtered.take(12) else filtered
-    val search = rememberSearch(if(tab==1) api else null,query.trim(),draftSearch)
-    var selected by remember(query,tab,search) { mutableStateOf<FoodHit?>(null) }
+    val search = rememberSearch(api,query,draftSearch,active=tab==1)
+    val selection=remember(d.id,query,tab,search) { RemoteServingSelection() }
+    val activeSelection by rememberUpdatedState(selection)
     val lookupScope=rememberCoroutineScope()
-    selected?.let { hit ->
-        FoodDetail(requireNotNull(api),query.trim(),hit,{ selected=null },catalog,saveRemote) { result,portion ->
+    selection.hit?.let { hit ->
+        FoodDetail(requireNotNull(api),query.trim(),hit,selection::dismiss,catalog,saveRemote) choose@{ result,portion ->
+            if(!selection.begin(hit)) return@choose
             lookupScope.launch {
-                val existing=withContext(Dispatchers.Default) {
-                    val changed=d.changes.mapTo(mutableSetOf()) { it.id }
-                    (d.changes.asSequence()+catalog.asSequence().filterNot { it.id in changed }).firstOrNull {
-                        it.saved && it.name==result.name && it.base==result.base && it.nutrients==result.nutrients &&
-                            it.codes.containsAll(result.codes)
+                try {
+                    val existing=withContext(Dispatchers.Default) {
+                        val changed=d.changes.mapTo(mutableSetOf()) { it.id }
+                        (d.changes.asSequence()+catalog.asSequence().filterNot { it.id in changed }).firstOrNull {
+                            it.saved && it.name==result.name && it.base==result.base && it.nutrients==result.nutrients &&
+                                it.codes.containsAll(result.codes)
+                        }
                     }
-                }
-                if(selected==hit) {
-                    selected=null
-                    edit(Item(existing ?: result,portion,d.meal),-1)
+                    if(selection.consume(hit,activeSelection===selection)) {
+                        edit(Item(existing ?: result,portion,d.meal),-1)
+                    }
+                } finally {
+                    selection.release(hit)
                 }
             }
         }
@@ -200,7 +236,7 @@ import com.journeyapps.barcodescanner.ScanOptions
                 }
             }
             if (search!=null) {
-                remoteResults(search,{ selected=it })
+                remoteResults(search,selection::open)
                 if ((!search.busy || search.manual) && found.isEmpty() && search.rows.isEmpty() && !loading) item {
                     Action(tr(R.string.create_food)) { prefill(query.trim()) }
                 }

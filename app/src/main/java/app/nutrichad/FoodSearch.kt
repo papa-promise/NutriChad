@@ -42,30 +42,42 @@ internal class SearchState(val auto:Boolean,val key:SearchKey?=null) {
     var error by mutableIntStateOf(0)
 }
 
-@Composable internal fun rememberSearch(api:FoodLookup?,text:String,draft:DraftSearch=remember { DraftSearch() }):SearchState? {
-    if(api==null || text.isBlank() || !api.connected("food")) {
+@Composable internal fun rememberSearch(api:FoodLookup?,text:String,draft:DraftSearch=remember { DraftSearch() },active:Boolean=true):SearchState? {
+    val query=text.trim()
+    if(api==null || query.isBlank() || !api.connected("food")) {
         SideEffect { draft.current=null }
         return null
     }
-    val auto=LocalContext.current.getSharedPreferences("lookup",android.content.Context.MODE_PRIVATE).getBoolean("auto",true)
-    val key=SearchKey(api,api.accountVersion,java.util.Locale.getDefault(),text,auto)
-    val state=remember(key) { draft.current?.takeIf { it.key==key } ?: SearchState(auto,key) }
+    val preferences=LocalContext.current.getSharedPreferences("lookup",android.content.Context.MODE_PRIVATE)
+    var auto by remember(preferences) { mutableStateOf(preferences.getBoolean("auto",true)) }
+    DisposableEffect(preferences) {
+        val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs,changed ->
+            if(changed==null || changed=="auto") auto=prefs.getBoolean("auto",true)
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    // Read the configuration so locale changes also invalidate a hidden search.
+    androidx.compose.ui.platform.LocalConfiguration.current
+    val key=SearchKey(api,api.accountVersion,java.util.Locale.getDefault(),query,auto)
+    val state=remember(draft,key) { draft.current?.takeIf { it.key==key } ?: SearchState(auto,key) }
     SideEffect { draft.current=state }
+    if(!active) return null
     if(state.manual) return state
     LaunchedEffect(state,state.page,state.attempt) {
         if(state.completedPage==state.page || state.error!=0) return@LaunchedEffect
         state.busy=true
         state.error=0
-        if(state.auto && state.page==0 && state.attempt==0) delay(900)
         try {
+            if(state.auto && state.page==0 && state.attempt==0) delay(900)
             val previous=state.rows
             val page=state.page
             val (next,combined)=withContext(Dispatchers.IO) {
-                val hits=draft.requests.withLock { ensureActive(); api.search(text,page) }
+                val hits=draft.requests.withLock { ensureActive(); api.search(query,page) }
                 ensureActive()
                 hits to (previous+hits).distinctBy { it.listKey() }
             }
-            state.more=next.size==20 && combined.size>state.rows.size && !isGtin(text)
+            state.more=next.size==20 && combined.size>state.rows.size && !isGtin(query)
             state.rows=combined
             state.completedPage=page
         } catch(e:CancellationException) { throw e }

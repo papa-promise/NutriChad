@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.setContent
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.content.IntentCompat
@@ -57,11 +58,21 @@ class DailyJsonScreenTest {
             for(report in listOf(false,true)) {
                 activate("⋯")
                 if(report) {
-                    activate(ctx.getString(R.string.stats_title))
-                    // JSON is in the last report item. Use a semantic scroll action
-                    // rather than traversing mutable lazy-list layout off the UI thread.
-                    rule.onNode(hasScrollToIndexAction())
-                        .performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> check(scroll(0f,2_000f)) }
+                    val stats=ctx.getString(R.string.stats_title)
+                    activate(stats)
+                    // The fixture has one report day. Its keyed item is followed by
+                    // the daily totals, share label, image action, and TXT/JSON footer.
+                    waitText("‹  "+stats)
+                    val reportList=rule.onNode(hasScrollToIndexAction())
+                    var loggedDayIndex=-1
+                    rule.waitUntil(10_000) {
+                        val node=reportList.fetchSemanticsNode()
+                        loggedDayIndex=rule.runOnIdle {
+                            node.config[SemanticsProperties.IndexForKey](day.toString())
+                        }
+                        loggedDayIndex>=0
+                    }
+                    reportList.performScrollToIndex(loggedDayIndex+4)
                     activate("JSON")
                 } else {
                     activate(share)
