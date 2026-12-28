@@ -1,0 +1,174 @@
+name: Sign Android release APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Successful Android workflow run ID for this exact main commit
+        required: true
+        type: string
+      version_name:
+        description: Expected APK versionName, for example 0.4.22
+        required: true
+        type: string
+      version_code:
+        description: Expected APK versionCode, for example 32
+        required: true
+        type: string
+
+permissions: {}
+concurrency:
+  group: android-release-signing
+  cancel-in-progress: false
+
+jobs:
+  unsigned:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      unsigned_sha256: ${{ steps.unsigned.outputs.sha256 }}
+    steps:
+      - name: Require successful CI for this exact main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ $CI_RUN_ID =~ ^[1-9][0-9]{0,20}$ ]]
+          [[ $VERSION_NAME =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]
+          [[ $VERSION_CODE =~ ^[1-9][0-9]{0,9}$ ]]
+          gh api "/repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID" |
+            jq -e --arg sha "$GITHUB_SHA" --arg repository "$GITHUB_REPOSITORY" '
+              .head_sha == $sha and .head_branch == "main" and
+              .head_repository.full_name == $repository and
+              .path == ".github/workflows/android.yml" and .event == "push" and
+              .status == "completed" and .conclusion == "success"
+            ' >/dev/null
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - id: unsigned
+        name: Build unsigned release without signing credentials
+        env:
+          NUTRICHAD_SIGNING_DIR: ${{ runner.temp }}/no-signing-material
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -e "$NUTRICHAD_SIGNING_DIR"
+          ./gradlew --no-daemon assembleRelease
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          test -f "$apk"
+          install -D -m 0644 "$apk" unsigned/NutriChad-unsigned.apk
+          sha256="$(sha256sum unsigned/NutriChad-unsigned.apk | cut -d' ' -f1)"
+          printf 'sha256=%s\n' "$sha256" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unsigned-android
+          path: unsigned/NutriChad-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  sign:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: unsigned
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: apk-signing
+    permissions: {}
+    steps:
+      # No source checkout, repository scripts, Gradle, or shared cache in this job.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: unsigned-android
+          path: unsigned
+      - id: sign_apk
+        name: Sign and verify against the published Android signing certificate
+        env:
+          UNSIGNED_SHA256: ${{ needs.unsigned.outputs.unsigned_sha256 }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          ANDROID_SIGNING_KEYSTORE_TYPE: ${{ vars.ANDROID_SIGNING_KEYSTORE_TYPE }}
+          ANDROID_SIGNING_KEYSTORE_B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_B64 }}
+          ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+          ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          # NutriChad 0.4.20 and 0.4.21 public assets, verified in v2/v3 with Android apksig.
+          pinned_cert=59af1f3edffe4e3b96b3a5fda16eaa61c74b40d42ff50ac751193e1c4f1c9f79
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          tools="$sdk/build-tools/35.0.0"
+          [[ -n "$sdk" && -x "$tools/apksigner" && -x "$tools/zipalign" && -x "$tools/aapt2" ]]
+          [[ $VERSION_NAME =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]
+          [[ $VERSION_CODE =~ ^[1-9][0-9]{0,9}$ && $UNSIGNED_SHA256 =~ ^[0-9a-f]{64}$ ]]
+          [[ $ANDROID_SIGNING_KEYSTORE_TYPE == JKS || $ANDROID_SIGNING_KEYSTORE_TYPE == PKCS12 ]]
+          [[ -n $ANDROID_SIGNING_KEYSTORE_B64 && -n $ANDROID_SIGNING_KEY_ALIAS &&
+            -n $ANDROID_SIGNING_STORE_PASSWORD && -n $ANDROID_SIGNING_KEY_PASSWORD ]]
+
+          unsigned=unsigned/NutriChad-unsigned.apk
+          printf '%s  %s\n' "$UNSIGNED_SHA256" "$unsigned" | sha256sum --check --status
+          expected="package: name='app.nutrichad' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"
+          package="$("$tools/aapt2" dump badging "$unsigned" | sed -n '1p')"
+          [[ $package == "$expected"* ]]
+          if "$tools/apksigner" verify "$unsigned" >/dev/null 2>&1; then
+            echo 'Refusing to sign an already signed APK.' >&2
+            exit 1
+          fi
+
+          work="$(mktemp -d "$RUNNER_TEMP/nutrichad-signing.XXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          "$tools/zipalign" -P 16 -f 4 "$unsigned" "$work/aligned.apk"
+          printf '%s' "$ANDROID_SIGNING_KEYSTORE_B64" | base64 --decode > "$work/keystore"
+          unset ANDROID_SIGNING_KEYSTORE_B64
+          if ! "$tools/apksigner" sign --ks "$work/keystore" --ks-type "$ANDROID_SIGNING_KEYSTORE_TYPE" \
+            --ks-key-alias "$ANDROID_SIGNING_KEY_ALIAS" --ks-pass env:ANDROID_SIGNING_STORE_PASSWORD \
+            --key-pass env:ANDROID_SIGNING_KEY_PASSWORD --out "$work/signed.apk" "$work/aligned.apk" \
+            >"$work/sign.log" 2>&1; then
+            echo 'Signing failed. Check the historical keystore type, alias and passwords.' >&2
+            exit 1
+          fi
+          rm -f -- "$work/keystore" "$work/sign.log"
+          unset ANDROID_SIGNING_KEY_ALIAS ANDROID_SIGNING_STORE_PASSWORD ANDROID_SIGNING_KEY_PASSWORD
+          "$tools/zipalign" -P 16 -c 4 "$work/signed.apk"
+          "$tools/apksigner" verify --verbose --print-certs "$work/signed.apk" > "$work/verify.txt"
+          # Fail closed if there are additional signers or no matching public certificate.
+          mapfile -t signers < <(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([[:xdigit:]]+)$/\1/p' "$work/verify.txt")
+          if [[ ${#signers[@]} -ne 1 || ${signers[0],,} != "$pinned_cert" ]]; then
+            echo 'APK signer does not match the previous published NutriChad certificate.' >&2
+            exit 1
+          fi
+          package="$("$tools/aapt2" dump badging "$work/signed.apk" | sed -n '1p')"
+          [[ $package == "$expected"* ]]
+
+          signed="signed/NutriChad-$VERSION_NAME.apk"
+          install -D -m 0644 "$work/signed.apk" "$signed"
+          printf 'file=%s\n' "$signed" >> "$GITHUB_OUTPUT"
+          {
+            printf '### Signed Android release (not published)\n\n'
+            printf 'Commit: `%s`\n\nVersion: `%s (%s)`\n\n' "$GITHUB_SHA" "$VERSION_NAME" "$VERSION_CODE"
+            printf 'Signer SHA-256: `%s`\n\n' "$pinned_cert"
+            printf 'APK SHA-256: `%s`\n' "$(sha256sum "$signed" | cut -d' ' -f1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: signed-android
+          path: ${{ steps.sign_apk.outputs.file }}
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
