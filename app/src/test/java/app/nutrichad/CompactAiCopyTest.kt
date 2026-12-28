@@ -159,7 +159,15 @@ class CompactAiCopyTest {
         val second="B 100% 中文 café \"y\" ".repeat(7)
         val a=listOf(first,second,first,second).map { row(product(it)) }
         val b=listOf(second,first,second,first).map { row(product(it),day=date.plusDays(1)) }
-        val limit=encode(a).packets.single().chars-1
+        // Find the actual one-day bound. A looser limit can admit both days
+        // together using one dictionary since the lists contain the same names.
+        var lower=1
+        var limit=encode(a).packets.single().chars
+        while(lower<limit) {
+            val probe=(lower+limit)/2
+            val fits=runCatching { encode(a,limits=CompactAiLimits(chars=probe,parts=1)) }.isSuccess
+            if(fits) limit=probe else lower=probe+1
+        }
         val packed=encode(a+b,AiDateRange(date,date.plusDays(1)),CompactAiLimits(chars=limit)).packets
         assertEquals(2,packed.size)
         packed.forEachIndexed { index,part ->
