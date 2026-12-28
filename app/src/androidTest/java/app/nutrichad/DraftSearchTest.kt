@@ -16,11 +16,21 @@ import org.junit.Assert.*
 class DraftSearchTest {
     @get:Rule val rule=createAndroidComposeRule<MainActivity>()
 
+    @Test fun backFromEditorKeepsBothPagesAndAnchor() = verifyEditorReturn("‹")
+    @Test fun savingLocallyKeepsBothPagesAndAnchor() =
+        verifyEditorReturn(rule.activity.getString(R.string.save_locally))
+    @Test fun addingToListKeepsBothPagesAndAnchor() =
+        verifyEditorReturn(rule.activity.getString(R.string.add_item),existingLocal=true)
+
     @OptIn(ExperimentalTestApi::class)
-    @Test fun editorReturnsKeepBothPagesAndAnchor() {
+    private fun verifyEditorReturn(action:String,existingLocal:Boolean=false) {
         val ctx=rule.activity
         val db=Room.inMemoryDatabaseBuilder(ctx,Local::class.java).build()
         val store=Store(db,ctx.cacheDir)
+        fun rice(id:Long)=Product("","Rice $id",Portion(100*SCALE,"г"),Nutrients(110*SCALE,0,0,0))
+        // Preserve the saved-card match from the old sequential Save > Add scenario,
+        // without relying on another dialog/editor visit to build this fixture.
+        if(existingLocal) store.saveProduct(rice(26L).copy(id="saved-rice",providerKey="fs/26"))
         fun asset(s:String)=ctx.assets.open("$s.json").bufferedReader().use { it.readText() }
         val themes=Themes(asset("AMOLED"),asset("Gruvbox"))
         val calls=CopyOnWriteArrayList<Int>()
@@ -32,7 +42,7 @@ class DraftSearchTest {
                 calls.add(page)
                 return List(if(page==2) 1 else 20) {
                     val id=20L*page+it+1
-                    val p=Product("","Rice $id",Portion(100*SCALE,"г"),Nutrients(110*SCALE,0,0,0))
+                    val p=rice(id)
                     FoodHit(p.name,p,id,detailed=true)
                 }
             }
@@ -86,46 +96,38 @@ class DraftSearchTest {
             val top=topOf(row)
             val serving=hasText(ctx.getString(R.string.use_serving)) and hasAnyAncestor(isDialog())
             val editorTitle=ctx.getString(R.string.composition)
-            var previousServingId:Int?=null
-            for(action in listOf("‹",ctx.getString(R.string.save_locally),ctx.getString(R.string.add_item))) {
-                val previous=previousServingId
-                // The preceding window can still be registered after returning from the editor.
-                // Activate only the confirmation from this newly opened dialog.
-                val currentServing=serving and SemanticsMatcher("new serving action") { it.id!=previous }
-                row.assertIsDisplayed().activate()
-                rule.waitUntilAtLeastOneExists(currentServing,timeoutMillis=10_000)
-                val confirm=rule.onNode(currentServing).assertIsDisplayed()
-                previousServingId=confirm.fetchSemanticsNode().id
-                confirm.activate()
-                rule.mainClock.advanceTimeByFrame()
-                // The required end state is a visible editor. An outgoing Android dialog
-                // can remain in the Compose root registry during window handoff.
-                val editorHeading=rule.onNode(hasText(editorTitle) and !hasAnyAncestor(isDialog()))
-                try {
-                    rule.waitUntil(10_000) { editorHeading.isDisplayed() }
-                } catch (_:ComposeTimeoutException) {
-                    val modal=rule.onAllNodes(serving).fetchSemanticsNodes().size
-                    val headings=rule.onAllNodesWithText(editorTitle).fetchSemanticsNodes().size
-                    fun count(label:Int)=rule.onAllNodesWithText(ctx.getString(label)).fetchSemanticsNodes().size
-                    val search=count(R.string.search_code)
-                    val create=count(R.string.create_food)
-                    val editorActions=count(R.string.add_item)+count(R.string.save_locally)
-                    throw AssertionError("Editor did not become visible before '$action': serving=$modal, editor=$headings, search=$search, create=$create, editor actions=$editorActions")
-                }
-                editorHeading.assertIsDisplayed()
-                // The editor is a composed Column: actions can be invoked via semantics
-                // without relying on pointer coordinates during the screen transition.
-                rule.onNodeWithText(action).activate()
-                val searchLabel=ctx.getString(R.string.search_code)
-                rule.waitUntil(10_000) {
-                    rule.onAllNodesWithText(editorTitle).fetchSemanticsNodes().isEmpty() &&
-                        rule.onAllNodesWithText(searchLabel).fetchSemanticsNodes().isNotEmpty()
-                }
-                rule.mainClock.advanceTimeBy(1100)
-                rule.onNode(hasSetTextAction()).assertTextContains("Rice")
-                assertEquals(top,topOf(rule.onAllNodesWithText("Rice 26")[0]))
-                assertEquals(listOf(0,1),calls.toList())
+            row.assertIsDisplayed().activate()
+            rule.waitUntilAtLeastOneExists(serving,timeoutMillis=10_000)
+            val confirm=rule.onNode(serving).assertIsDisplayed()
+            confirm.activate()
+            rule.mainClock.advanceTimeByFrame()
+            // The required end state is a visible editor. An outgoing Android dialog
+            // can remain in the Compose root registry during window handoff.
+            val editorHeading=rule.onNode(hasText(editorTitle) and !hasAnyAncestor(isDialog()))
+            try {
+                rule.waitUntil(10_000) { editorHeading.isDisplayed() }
+            } catch (_:ComposeTimeoutException) {
+                val modal=rule.onAllNodes(serving).fetchSemanticsNodes().size
+                val headings=rule.onAllNodesWithText(editorTitle).fetchSemanticsNodes().size
+                fun count(label:Int)=rule.onAllNodesWithText(ctx.getString(label)).fetchSemanticsNodes().size
+                val search=count(R.string.search_code)
+                val create=count(R.string.create_food)
+                val editorActions=count(R.string.add_item)+count(R.string.save_locally)
+                throw AssertionError("Editor did not become visible before '$action': serving=$modal, editor=$headings, search=$search, create=$create, editor actions=$editorActions")
             }
+            editorHeading.assertIsDisplayed()
+            // The editor is a composed Column: actions can be invoked via semantics
+            // without relying on pointer coordinates during the screen transition.
+            rule.onNodeWithText(action).activate()
+            val searchLabel=ctx.getString(R.string.search_code)
+            rule.waitUntil(10_000) {
+                rule.onAllNodesWithText(editorTitle).fetchSemanticsNodes().isEmpty() &&
+                    rule.onAllNodesWithText(searchLabel).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.mainClock.advanceTimeBy(1100)
+            rule.onNode(hasSetTextAction()).assertTextContains("Rice")
+            assertEquals(top,topOf(rule.onAllNodesWithText("Rice 26")[0]))
+            assertEquals(listOf(0,1),calls.toList())
             more(40)
             waitText("Rice 41")
             assertEquals(listOf(0,1,2),calls.toList())
