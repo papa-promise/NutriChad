@@ -124,7 +124,7 @@ internal fun LazyListScope.remoteResults(state:SearchState,choose:(FoodHit)->Uni
                 Label(tr(state.error),Role.warning)
                 BrandAction(tr(R.string.retry_food)) { state.error=0; state.attempt++ }
             }
-            state.more -> BrandAction(tr(R.string.more_food)) { if(!state.busy) { state.busy=true; state.page++ } }
+            state.more -> Action(tr(R.string.more_food),enabled=!state.busy) { if(!state.busy) { state.busy=true; state.page++ } }
             state.rows.isEmpty() -> Label(tr(R.string.no_results),Role.hint)
         }
     }
