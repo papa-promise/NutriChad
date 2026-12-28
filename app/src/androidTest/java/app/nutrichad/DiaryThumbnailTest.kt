@@ -63,6 +63,7 @@ class DiaryThumbnailTest {
                 val painted=details.single()
                 check(painted.layoutInput.style.fontSize==12.sp) { "Time or amount font changed: $at row $i" }
                 var previousRight:androidx.compose.ui.unit.Dp?=null
+                var footerBottom=metadata.getUnclippedBoundsInRoot().bottom
                 for(k in namesOfColumns.indices) {
                     val label=rule.onNode(hasTestTag("diaryNutrientLabel$k") and row,useUnmergedTree=true)
                     val value=rule.onNode(hasTestTag("diaryNutrientValue$k") and row,useUnmergedTree=true)
@@ -94,6 +95,11 @@ class DiaryThumbnailTest {
                     check(numberFont==null || numberFont==font) { "Number density varied with value: $at $i/$k" }
                     numberFont=font
                     previousRight=v.right
+                    footerBottom=maxOf(footerBottom,v.bottom)
+                }
+                val card=rule.onNodeWithTag("row$i",useUnmergedTree=true).getUnclippedBoundsInRoot()
+                check(abs((card.bottom-diaryGap-footerBottom-diaryContentInset).value)<1.5f) {
+                    "Footer is not aligned to the bottom content inset: $at row $i"
                 }
             }
         }
