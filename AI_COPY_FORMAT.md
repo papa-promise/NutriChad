@@ -28,7 +28,8 @@ object. A minimal example:
   `"days":{}`. `compacted` means only aggregate data survives; `mixed` indicates
   an aggregate plus later logged foods. Aggregates contribute to the total but
   are never emitted as a fabricated food row. Share and Save TXT also omit
-  dates with no records while retaining the selected start and end dates.
+  dates with no records while retaining the selected start and end dates;
+  if the range has no records, the exact report uses `"days":[]`.
 - A `foods` dictionary is optional. When used, `cols` has `food_id` instead
   of `food`, and the numeric identifier is the zero-based index in `foods`.
   It is used only if it makes the whole export smaller and lets it fit. This
