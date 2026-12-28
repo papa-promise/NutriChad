@@ -1,7 +1,7 @@
 package app.nutrichad
 
-import androidx.activity.compose.setContent
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
@@ -62,13 +62,16 @@ class DraftSearchTest {
             return rule.runOnIdle { displayed.positionInRoot.y }
         }
         var dismissSearchIme:()->Unit={}
+        val host=rule.runOnIdle { ComposeView(ctx).also { ctx.setContentView(it) } }
         try {
-            rule.runOnIdle { ctx.setContent {
+            rule.waitForIdle()
+            rule.runOnIdle { host.setContent {
                 val focus=LocalFocusManager.current
                 val keyboard=LocalSoftwareKeyboardController.current
                 SideEffect { dismissSearchIme={ focus.clearFocus(force=true); keyboard?.hide() } }
                 App(store,Files(ctx.contentResolver,store),themes,SystemThemePreference(ctx),0,fake)
             } }
+            rule.waitForIdle()
             rule.onNodeWithContentDescription(ctx.getString(R.string.add)).performClick()
             rule.onNodeWithText(ctx.getString(R.string.search)).performClick()
             rule.onNode(hasSetTextAction()).performTextInput("Rice")
@@ -112,8 +115,10 @@ class DraftSearchTest {
             waitText("Rice 41")
             assertEquals(listOf(0,1,2),calls.toList())
         } finally {
-            rule.runOnIdle { ctx.setContent {} }
-            db.close()
+            try {
+                rule.runOnIdle { host.disposeComposition() }
+                rule.waitForIdle()
+            } finally { db.close() }
         }
     }
 }
