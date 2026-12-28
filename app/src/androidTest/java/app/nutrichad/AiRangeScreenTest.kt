@@ -22,14 +22,18 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.room.Room
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.serialization.json.*
 import kotlin.math.abs
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalTestApi::class)
 class AiRangeScreenTest {
-    @get:Rule val rule=createAndroidComposeRule<MainActivity>()
+    // Queue frame continuations for the UI-thread idler instead of resuming on the export worker.
+    @get:Rule val rule=createAndroidComposeRule<MainActivity>(effectContext=StandardTestDispatcher())
 
     @Test fun shareMenuAnchorsRangeToChosenDayAndFilePickerCancelKeepsIt() {
         val ctx=rule.activity
