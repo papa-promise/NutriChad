@@ -145,13 +145,16 @@ class AiRangeDeliveryTest {
             for(date in listOf(start,mixed,start.minusDays(2))) {
                 val one=AiDateRange(date,date)
                 val data=store.load(date.toString())
-                val exact=java.io.ByteArrayOutputStream().also { store.writeAiRange(one,it) }
+                val expected=dailyJson(date,data,true).toByteArray()
+                val ai=Json.parseToJsonElement(store.prepareCompactAiCopy(one).text).jsonObject
+                val daily=Json.parseToJsonElement(expected.decodeToString()).jsonObject
+                fun rows(doc:JsonObject)=doc.getValue("days").jsonObject[date.toString()]?.jsonObject?.get("rows")
+                assertEquals(rows(ai),rows(daily))
+                if(date==mixed) assertTrue(daily.toString().contains("compacted"))
                 for(locale in listOf(Locale.ENGLISH,Locale.forLanguageTag("ru"))) {
                     val config=Configuration(ctx.resources.configuration).apply { setLocale(locale) }
                     val c=ctx.createConfigurationContext(config)
-                    assertArrayEquals(exact.toByteArray(),dayContent(c,date,data,true).toByteArray())
-                    assertArrayEquals(store.prepareCompactAiCopy(one).text.toByteArray(),
-                        dailyJson(date,data,true).toByteArray())
+                    assertArrayEquals(expected,dayContent(c,date,data,true).toByteArray())
                 }
             }
         } finally {

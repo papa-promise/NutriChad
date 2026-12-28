@@ -25,14 +25,10 @@ internal fun Context.shareGoal(settings:Settings,day:String):String? {
 }
 
 // Match the AI cursor order while keeping both actions on the preview snapshot.
-internal fun dailyJson(day:LocalDate,data:ViewData,compact:Boolean):String {
-    val range=AiDateRange(day,day)
+internal fun dailyJson(day:LocalDate,data:ViewData,clipboard:Boolean):String {
     val rows=data.rows.filter { it.first.diaryDay==day.toString() }
         .sortedWith(compareBy({ it.first.eatenAtMs },{ it.first.id },{ it.second.position })).iterator()
-    if(compact) return encodeCompactAiCopy(range,rows).text
-    val writer=java.io.StringWriter()
-    writeAiRangeReport(writer,range,rows,data.settings)
-    return writer.toString()
+    return encodeCompactDay(day,rows,clipboard)
 }
 
 fun dayContent(ctx: Context,day: LocalDate,data: ViewData,json: Boolean):String {
