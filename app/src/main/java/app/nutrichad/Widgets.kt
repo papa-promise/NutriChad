@@ -211,7 +211,8 @@ private fun TextMeasurer.diaryInkWidth(value:String,style:TextStyle):Float {
 }
 
 @Composable fun DiaryCells(items:List<Item>?,open:(()->Unit)?=null,selected:Boolean=false,
-                          name:String?=null,photo:String?=null,watermark:Boolean=false,photoColumn:Boolean=photo!=null,limitTitle:Boolean=false,detailText:String?=null,actions:(@Composable ()->Unit)?=null,product:@Composable RowScope.()->Unit) {
+                          name:String?=null,photo:String?=null,watermark:Boolean=false,photoColumn:Boolean=photo!=null,limitTitle:Boolean=false,detailText:String?=null,actions:(@Composable ()->Unit)?=null,
+                          groupHeader:Boolean=false,grouped:Boolean=false,groupEnd:Boolean=false,product:@Composable RowScope.()->Unit) {
     val ctx=androidx.compose.ui.platform.LocalContext.current
     val isFood=open!=null
     val titles=listOf(tr(R.string.short_p),tr(R.string.short_f),tr(R.string.short_c),tr(R.string.diary_short_k))
@@ -222,7 +223,12 @@ private fun TextMeasurer.diaryInkWidth(value:String,style:TextStyle):Float {
     }
     val tall=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>=700
     val shape=RoundedCornerShape(diaryRadius)
-    val card=if(open==null) Modifier else Modifier.padding(bottom=diaryGap).clip(shape)
+    val cardEdge=when {
+        !grouped -> shape
+        groupEnd -> RoundedCornerShape(bottomStart=diaryRadius,bottomEnd=diaryRadius)
+        else -> RoundedCornerShape(0.dp)
+    }
+    val card=if(open==null) Modifier else Modifier.padding(bottom=diaryGap).clip(cardEdge)
         .then(if(selected) Modifier.border(1.dp,colors[Role.active],shape) else Modifier)
         .clickable(onClick=open)
     val thumb=if(tall) 48.dp else 40.dp
@@ -231,7 +237,8 @@ private fun TextMeasurer.diaryInkWidth(value:String,style:TextStyle):Float {
     val bodyMin=if(isFood) maxOf(if(photoColumn) thumb else 0.dp,
         if(actions!=null) diaryMenuTargetHeight else 0.dp) else 0.dp
     val meal=when {
-        !isFood && items!=null -> Modifier.clip(RoundedCornerShape(6.dp))
+        !isFood && items!=null -> Modifier.clip(if(groupHeader)
+            RoundedCornerShape(topStart=diaryRadius,topEnd=diaryRadius) else RoundedCornerShape(6.dp))
             .background(colors[Role.card]).background(colors[Role.protein].copy(alpha=.17f))
         !isFood && watermark -> Modifier.background(colors[Role.bg].copy(alpha=.76f))
         else -> Modifier
@@ -373,7 +380,8 @@ private data class DiaryInlineFit(val gap:Dp,val labelStyle:TextStyle,val leadin
     }
 }
 
-@Composable fun DiaryLine(item:Item,time:String,open:()->Unit,repeat:()->Unit,delete:()->Unit,photoColumn:Boolean=item.snapshot.photoId!=null,limitTitle:Boolean=false) {
+@Composable fun DiaryLine(item:Item,time:String,open:()->Unit,repeat:()->Unit,delete:()->Unit,photoColumn:Boolean=item.snapshot.photoId!=null,limitTitle:Boolean=false,
+                          grouped:Boolean=false,groupEnd:Boolean=false) {
     val ctx=androidx.compose.ui.platform.LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf(false) }
@@ -381,7 +389,7 @@ private data class DiaryInlineFit(val gap:Dp,val labelStyle:TextStyle,val leadin
     val portion=ctx.localized(item.portion.amount.raw())+" "+ctx.unitName(item.portion.unit)
     val detailText="$time · $portion"
     DiaryCells(listOf(item),open,menu,name,item.snapshot.photoId,photoColumn=photoColumn,limitTitle=limitTitle,
-        detailText=detailText,actions={
+        detailText=detailText,grouped=grouped,groupEnd=groupEnd,actions={
         val description=tr(R.string.entry_menu)
         val menuTint=colors[if(menu) Role.active else Role.dim]
         // Compose expands the clickable region to the system minimum touch target.
