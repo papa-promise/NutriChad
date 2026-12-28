@@ -184,9 +184,11 @@ class Providers(context: Context,namespace:String="connections",
         accountVersion++
     }
 
-    override fun detail(query:String,id:Long):FoodHit {
+    override fun detail(query:String,id:Long):FoodHit = directDetail(query,id)
+
+    internal fun directDetail(query:String,id:Long,observeIron:((Map<String,IronFieldEvidence>)->Unit)?=null):FoodHit {
         val session=Json.parseToJsonElement(checkNotNull(vault.get("food"))).jsonObject
-        return mobile.detail(session,id,query,java.util.Locale.getDefault())
+        return mobile.detail(session,id,query,java.util.Locale.getDefault(),observeIron)
     }
     override fun search(query: String,page:Int): List<FoodHit> {
         if(query.isBlank()) return emptyList()

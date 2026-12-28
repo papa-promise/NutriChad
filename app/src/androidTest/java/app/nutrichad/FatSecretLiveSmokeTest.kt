@@ -63,7 +63,10 @@ class FatSecretLiveSmokeTest {
         val listed=if(case.oneTablet) candidates.firstOrNull { tablet.containsMatchIn(it.label) }
             ?: candidates.singleOrNull() else candidates.firstOrNull()
         listed ?: return unavailable("matching_product_not_resolved")
-        val detail=providers.detail(case.query,requireNotNull(listed.remoteId))
+        val id=requireNotNull(listed.remoteId)
+        var ironSource=emptyMap<String,IronFieldEvidence>()
+        val detail=if(case.oneTablet) providers.directDetail(case.query,id) { ironSource=it }
+            else providers.detail(case.query,id)
         if(case.oneTablet && !tablet.containsMatchIn(detail.label)) return unavailable("tablet_basis_not_confirmed")
         val product=listed.resolvedWith(detail).copy(id="smoke",saved=true)
         val item=Item(product)
@@ -79,6 +82,12 @@ class FatSecretLiveSmokeTest {
                 put("detail_basis_unit",it.base.unit)
             }
             put("detail_fields",nutrientValues(detail.product))
+            if(case.oneTablet) put("iron_detail_source",buildJsonObject {
+                for((alias,evidence) in ironSource) put(alias,buildJsonObject {
+                    put("kind",evidence.kind)
+                    put("unit",evidence.unit)
+                })
+            })
             put("selected_basis_amount",product.base.amount.raw().toBigDecimal())
             put("selected_basis_unit",product.base.unit)
             put("selected_fields",nutrientValues(product))

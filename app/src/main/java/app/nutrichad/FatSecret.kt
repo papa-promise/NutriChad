@@ -153,9 +153,10 @@ internal class FatSecret(
             "fs_language_locale" to market.language.ifEmpty { "en" },
             "fs_market_locale" to market.country.ifEmpty { if (market.language == "ru") "RU" else "US" })
     }
-    fun detail(session:JsonObject,id:Long,query:String,locale:Locale): FoodHit {
+    fun detail(session:JsonObject,id:Long,query:String,locale:Locale,
+               observeIron:((Map<String,IronFieldEvidence>)->Unit)?=null): FoodHit {
         require(id>0)
-        val xml=recipeXml(details(id,headers(session,query,locale)))
+        val xml=recipeXml(details(id,headers(session,query,locale)),observeIron)
         val options=xml["options"]!!.jsonArray.mapNotNull {
             val row=it.jsonObject
             val weight=runCatching { number(row.getValue("gramWeight").jsonPrimitive.content) }.getOrNull() ?: return@mapNotNull null
@@ -274,13 +275,68 @@ private fun org.w3c.dom.Node.unambiguousScalar():Boolean {
     return unit==expected
 }
 
+// Deliberately closed vocabulary. Never surface node values, unexpected tag names,
+// attributes, another serving's values, transport fields, or raw XML to the audit.
+internal data class IronFieldEvidence(val kind:String,val unit:String)
+private val ironAuditAliases=mapOf(
+    "ironperportion" to "iron_per_portion",
+    "ironmgperportion" to "iron_mg_per_portion",
+    "iron" to "iron_unqualified",
+    "ironmg" to "iron_mg_unqualified",
+    "ironpercent" to "iron_percent",
+    "ironpercentdailyvalue" to "iron_percent_daily_value",
+    "irondv" to "iron_dv"
+)
+private fun observeDetailIron(root:org.w3c.dom.Node):Map<String,IronFieldEvidence> = buildMap {
+    fun scan(parent:org.w3c.dom.Node,prefix:String) {
+        val children=parent.childNodes
+        for(i in 0 until children.length) {
+            val node=children.item(i)
+            val key=node.nodeName.lowercase().replace("_","")
+            if(prefix.isEmpty() && key in setOf("nutrition","nutrients","nutritionfacts")) {
+                scan(node,"nutrition_")
+                continue
+            }
+            val alias=ironAuditAliases[key] ?: continue
+            val unit=when(node.attributes?.getNamedItem("unit")?.nodeValue?.trim()?.lowercase()) {
+                null -> "unspecified"
+                "mg" -> "mg"
+                "g" -> "g"
+                "ug","µg","μg","mcg" -> "ug"
+                "%","%dv","percent" -> "percent"
+                "iu" -> "iu"
+                else -> "unrecognized"
+            }
+            val scalar=node.childNodes.length==1 && node.firstChild.nodeType in
+                listOf(org.w3c.dom.Node.TEXT_NODE,org.w3c.dom.Node.CDATA_SECTION_NODE)
+            val kind=if(!scalar) {
+                if(node.hasChildNodes()) "structured" else "empty"
+            } else {
+                val n=node.firstChild.nodeValue.orEmpty().trim().takeIf { it.length<=48 }?.toBigDecimalOrNull()
+                when(n?.signum()) {
+                    -1 -> "negative"
+                    0 -> "zero"
+                    1 -> "positive"
+                    else -> "nonnumeric"
+                }
+            }
+            val name=prefix+alias
+            val evidence=IronFieldEvidence(kind,unit)
+            val old=get(name)
+            put(name,if(old==null || old==evidence) evidence else IronFieldEvidence("ambiguous","ambiguous"))
+        }
+    }
+    scan(root,"")
+}
+
 // Parse only direct children. Nested allergen names are not product names.
-private fun recipeXml(xml: String): JsonObject {
+private fun recipeXml(xml: String,observeIron:((Map<String,IronFieldEvidence>)->Unit)?=null): JsonObject {
     require(!xml.contains("<!DOCTYPE",ignoreCase=true))
     val parser = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
     parser.setEntityResolver { _,_ -> error("External references are disabled") }
     val root = parser.parse(org.xml.sax.InputSource(xml.reader())).documentElement
     require(root.tagName == "recipe")
+    if(observeIron!=null) observeIron(observeDetailIron(root))
     return buildJsonObject {
         val options=mutableListOf<JsonObject>()
         val children = root.childNodes
