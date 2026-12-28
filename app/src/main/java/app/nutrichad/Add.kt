@@ -57,10 +57,37 @@ import com.journeyapps.barcodescanner.ScanOptions
     }
 }
 
-@Composable fun AddHeader(day:LocalDate,training:Boolean,switch:(()->Unit)?,back:()->Unit) {
+@Composable private fun MealMenu(settings:Settings,meal:Int?,choose:(Int?)->Unit) {
+    val ctx=androidx.compose.ui.platform.LocalContext.current
+    val names=ctx.meals(settings)
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        val title=meal?.let { names.getOrNull(it) } ?: tr(R.string.meal)
+        Action("$title ▾",Modifier.widthIn(min=96.dp,max=116.dp).then(
+            if(LocalDensity.current.fontScale<=1f && title.length<=10) Modifier.height(42.dp) else Modifier),
+            tone=if(meal==null) Role.text else Role.active) { expanded=true }
+        DropdownMenu(expanded,{ expanded=false },shape=rounded,containerColor=colors[Role.card]) {
+            (names+tr(R.string.free)).forEachIndexed { index,name ->
+                val value=index.takeIf { it<names.size }
+                DropdownMenuItem(text={ Label(if(value==meal) "✓ $name" else name,
+                    if(value==meal) Role.active else Role.text) },onClick={
+                    expanded=false
+                    choose(value)
+                })
+            }
+        }
+    }
+}
+
+@Composable fun AddHeader(day:LocalDate,training:Boolean,switch:(()->Unit)?,
+                          mealMenu:(@Composable ()->Unit)?=null,back:()->Unit) {
     Row(verticalAlignment=Alignment.CenterVertically) {
         HeaderButton("‹",click=back)
         Label(tr(R.string.add_title).trim().removeSuffix("·").trim(),Role.headerText,17,true,Modifier.weight(1f))
+        if(mealMenu!=null) {
+            mealMenu()
+            Spacer(Modifier.width(8.dp))
+        }
         Label(day.label("d MMMM"),Role.dim,13)
     }
     if(switch==null) return
@@ -147,7 +174,9 @@ import com.journeyapps.barcodescanner.ScanOptions
     val group = d.meal ?: 4
     fun select(item: Item) = change(d.copy(items=d.items+item.copy(meal=group.takeIf { it<4 })))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AddHeader(LocalDate.parse(d.day),false,workouts,back)
+        AddHeader(LocalDate.parse(d.day),false,workouts,back=back,mealMenu=if(settings.grouping==2) null else ({
+            MealMenu(settings,d.meal) { change(d.copy(meal=it)) }
+        }))
         val big=LocalDensity.current.fontScale>1.45f
         Row(if(big) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth(),
             horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -170,7 +199,7 @@ import com.journeyapps.barcodescanner.ScanOptions
         LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if(search!=null && found.isNotEmpty()) item { Label(tr(R.string.local_food),Role.active) }
             if (tab==2 && previous.isNotEmpty() && query.isBlank()) item {
-                Action(tr(R.string.copy_all)+" · "+tr(R.string.yesterday)+" · "+ctx.localized(previous.total(0))+" kcal",Modifier.fillMaxWidth()) { change(d.copy(items=d.items+previous)) }
+                Action(tr(R.string.copy_all)+" · "+tr(R.string.yesterday)+" · "+ctx.localized(previous.total(0))+" kcal",Modifier.fillMaxWidth()) { change(d.copy(items=d.items+previous.map { it.copy(meal=d.meal) })) }
             }
             if (query.isNotBlank() && query.all(Char::isDigit) && found.size>1) item { Label(tr(R.string.choose_match),Role.warning) }
             if(!showCatalog) item { Label(tr(R.string.search_start),Role.hint,13) }
@@ -183,7 +212,7 @@ import com.journeyapps.barcodescanner.ScanOptions
             }
             itemsIndexed(found) { _,(_,item) ->
                 Row(Modifier.fillMaxWidth().clip(rounded).background(colors[Role.foodBg])
-                    .clickable { if(tab==3) select(item) else if(tab==0 && openMyFood!=null && catalog.any { it.id==item.snapshot.id && it.saved }) openMyFood(item) else edit(item,-1) }.padding(7.dp),
+                    .clickable { if(tab==3) select(item) else if(tab==0 && openMyFood!=null && catalog.any { it.id==item.snapshot.id && it.saved }) openMyFood(item) else edit(item.copy(meal=d.meal),-1) }.padding(7.dp),
                     verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PhotoView(item.snapshot.photoId,store)
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
@@ -243,7 +272,7 @@ import com.journeyapps.barcodescanner.ScanOptions
     }
     var codes by rememberSaveable { mutableStateOf(p?.codes?.joinToString(", ") ?: seed.takeIf { it.all(Char::isDigit) }.orEmpty()) }
     var pinned by rememberSaveable { mutableStateOf(p?.pinned ?: false) }
-    var group by rememberSaveable { mutableIntStateOf(original?.meal ?: defaultMeal ?: 4) }
+    var group by rememberSaveable { mutableIntStateOf((if(editing) original?.meal else defaultMeal) ?: 4) }
     var draft by rememberAmount {
         if(original==null) AmountDraft(unit,unit,"100")
         else AmountDraft.open(original.snapshot,original.portion,!editing)
@@ -266,7 +295,8 @@ import com.journeyapps.barcodescanner.ScanOptions
         Row(verticalAlignment = Alignment.CenterVertically) {
             Action("‹",click = back)
             Spacer(Modifier.width(8.dp))
-            Label(if (p == null) ctx.getString(R.string.create_food) else ctx.getString(R.string.composition),Role.headerText,18,true)
+            Label(if (p == null) ctx.getString(R.string.create_food) else ctx.getString(R.string.composition),Role.headerText,18,true,Modifier.weight(1f))
+            if(settings.grouping!=2) MealMenu(settings,group.takeIf { it<4 }) { group=it ?: 4 }
         }
         if(p!=null) SourceBadge(p.saved)
         Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
