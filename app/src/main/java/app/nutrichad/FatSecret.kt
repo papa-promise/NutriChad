@@ -154,7 +154,7 @@ internal class FatSecret(
             "fs_market_locale" to market.country.ifEmpty { if (market.language == "ru") "RU" else "US" })
     }
     fun detail(session:JsonObject,id:Long,query:String,locale:Locale,
-               observeIron:((Map<String,IronFieldEvidence>)->Unit)?=null): FoodHit {
+               observeIron:((IronDetailEvidence)->Unit)?=null): FoodHit {
         require(id>0)
         val xml=recipeXml(details(id,headers(session,query,locale)),observeIron)
         val options=xml["options"]!!.jsonArray.mapNotNull {
@@ -278,6 +278,22 @@ private fun org.w3c.dom.Node.unambiguousScalar():Boolean {
 // Deliberately closed vocabulary. Never surface node values, unexpected tag names,
 // attributes, another serving's values, transport fields, or raw XML to the audit.
 internal data class IronFieldEvidence(val kind:String,val unit:String)
+internal data class IronDetailEvidence(val oneTablet:Boolean,val fields:Map<String,IronFieldEvidence>)
+private val explicitServingFields=setOf("defaultportiondescription","servingdescription","portion")
+private val oneTabletDeclaration=Regex("""(?iu)1[\s\p{Z}]+(?:tablet|таблетка|таблетку|табл\.?)""")
+private fun explicitlyOneTablet(root:org.w3c.dom.Node):Boolean {
+    var found=false
+    val children=root.childNodes
+    for(i in 0 until children.length) {
+        val node=children.item(i)
+        if(node.nodeName.lowercase().replace("_","") !in explicitServingFields) continue
+        if(node.childNodes.length!=1 || node.firstChild.nodeType !in
+            listOf(org.w3c.dom.Node.TEXT_NODE,org.w3c.dom.Node.CDATA_SECTION_NODE) ||
+            !oneTabletDeclaration.matches(node.firstChild.nodeValue.orEmpty().trim())) return false
+        found=true
+    }
+    return found
+}
 private val ironAuditAliases=mapOf(
     "ironperportion" to "iron_per_portion",
     "ironmgperportion" to "iron_mg_per_portion",
@@ -330,13 +346,16 @@ private fun observeDetailIron(root:org.w3c.dom.Node):Map<String,IronFieldEvidenc
 }
 
 // Parse only direct children. Nested allergen names are not product names.
-private fun recipeXml(xml: String,observeIron:((Map<String,IronFieldEvidence>)->Unit)?=null): JsonObject {
+private fun recipeXml(xml: String,observeIron:((IronDetailEvidence)->Unit)?=null): JsonObject {
     require(!xml.contains("<!DOCTYPE",ignoreCase=true))
     val parser = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
     parser.setEntityResolver { _,_ -> error("External references are disabled") }
     val root = parser.parse(org.xml.sax.InputSource(xml.reader())).documentElement
     require(root.tagName == "recipe")
-    if(observeIron!=null) observeIron(observeDetailIron(root))
+    if(observeIron!=null) {
+        val oneTablet=explicitlyOneTablet(root)
+        observeIron(IronDetailEvidence(oneTablet,if(oneTablet) observeDetailIron(root) else emptyMap()))
+    }
     return buildJsonObject {
         val options=mutableListOf<JsonObject>()
         val children = root.childNodes
