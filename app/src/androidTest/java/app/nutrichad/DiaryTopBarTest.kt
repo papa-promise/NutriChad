@@ -73,7 +73,7 @@ class DiaryTopBarTest {
                 val c=next.assertIsDisplayed().getUnclippedBoundsInRoot()
                 val d=menu.assertIsDisplayed().getUnclippedBoundsInRoot()
                 val centerX=(header.left+header.right).value/2
-                val centerY=(header.top+header.bottom).value/2
+                val centerY=(d.top+d.bottom).value/2
                 assertEquals(centerX,(a.left+c.right).value/2,1f)
                 assertEquals(centerX,(b.left+b.right).value/2,1f)
                 assertTrue(a.right<=b.left && b.right<=c.left && c.right<=d.left)
