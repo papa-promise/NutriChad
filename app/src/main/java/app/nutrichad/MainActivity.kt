@@ -565,8 +565,8 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
         text=AnnotatedString(if(next) "›" else "‹")
     }.clickable(role=androidx.compose.ui.semantics.Role.Button,onClick=click),contentAlignment=Alignment.Center) {
         // A drawn chevron centers its ink, unlike the descent of the font glyph.
-        Canvas(Modifier.size(7.dp,11.dp)) {
-            val stroke=2.dp.toPx()
+        Canvas(Modifier.size(5.dp,8.5.dp)) {
+            val stroke=1.8.dp.toPx()
             val outer=if(next) stroke/2 else size.width-stroke/2
             val inner=size.width-outer
             val tip=Offset(inner,center.y)
