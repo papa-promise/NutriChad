@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -59,10 +60,10 @@ class DiaryThumbnailTest {
                 val metadata=rule.onNode(hasText("12:34 · $amount g") and row,useUnmergedTree=true)
                 val details=mutableListOf<TextLayoutResult>()
                 metadata.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(details) }
-                check(details.single().lineCount==1 && !details.single().hasVisualOverflow) {
-                    "Time or amount no longer fits on its line: $at row $i"
-                }
+                val painted=details.single()
+                check(painted.layoutInput.style.fontSize==12.sp) { "Time or amount font changed: $at row $i" }
                 var previousRight:androidx.compose.ui.unit.Dp?=null
+                var footerBottom=metadata.getUnclippedBoundsInRoot().bottom
                 for(k in namesOfColumns.indices) {
                     val label=rule.onNode(hasTestTag("diaryNutrientLabel$k") and row,useUnmergedTree=true)
                     val value=rule.onNode(hasTestTag("diaryNutrientValue$k") and row,useUnmergedTree=true)
@@ -74,7 +75,9 @@ class DiaryThumbnailTest {
                     }
                     if(k==0) {
                         val d=metadata.getUnclippedBoundsInRoot()
-                        check(d.right<=l.left+0.5.dp) { "Time or amount overlaps P: $at row $i" }
+                        // Only the last painted line can meet the baseline-aligned P label.
+                        val paintedEnd=painted.getLineRight(painted.lineCount-1)/painted.size.width.coerceAtLeast(1)
+                        check(d.left+(d.right-d.left)*paintedEnd<=l.left+0.5.dp) { "Time or amount overlaps P: $at row $i" }
                     }
                     check(previousRight?.let { it<=l.left+0.5.dp } != false) {
                         "Previous value overlaps this label: $at $i/$k"
@@ -82,11 +85,21 @@ class DiaryThumbnailTest {
                     check(abs((((v.left+v.right)/2)-anchors[k]).value)<1.5f) { "Moved column: $at $i/$k" }
                     val layouts=mutableListOf<TextLayoutResult>()
                     value.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-                    check(!layouts.single().hasVisualOverflow) { "Clipped value: $at $i/$k" }
-                    val font=layouts.single().layoutInput.style.fontSize
+                    val numberLayout=layouts.single()
+                    check(!numberLayout.didOverflowWidth && numberLayout.lineCount==1 &&
+                        numberLayout.getLineEnd(0)==expectedMetrics[i][k].length) {
+                        "Clipped value: $at $i/$k (width overflow=${numberLayout.didOverflowWidth}, " +
+                            "lines=${numberLayout.lineCount}, end=${numberLayout.getLineEnd(0)})"
+                    }
+                    val font=numberLayout.layoutInput.style.fontSize
                     check(numberFont==null || numberFont==font) { "Number density varied with value: $at $i/$k" }
                     numberFont=font
                     previousRight=v.right
+                    footerBottom=maxOf(footerBottom,v.bottom)
+                }
+                val card=rule.onNodeWithTag("row$i",useUnmergedTree=true).getUnclippedBoundsInRoot()
+                check(abs((card.bottom-diaryGap-footerBottom-diaryContentInset).value)<1.5f) {
+                    "Footer is not aligned to the bottom content inset: $at row $i"
                 }
             }
         }

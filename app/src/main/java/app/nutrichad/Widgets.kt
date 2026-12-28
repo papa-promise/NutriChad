@@ -194,6 +194,7 @@ internal val diaryGap=3.dp
 internal val diaryRadius=10.dp
 internal val diaryContentInset=6.dp
 private val diaryMenuWidth=36.dp
+private val diaryMenuTargetHeight=40.dp
 private val diaryLabelGap=2.dp
 private val diaryTightLabelGap=1.dp
 private const val diaryDetailWeight=3.45f
@@ -218,6 +219,10 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
         .then(if(selected) Modifier.border(1.dp,colors[Role.active],shape) else Modifier)
         .clickable(onClick=open)
     val thumb=if(tall) 48.dp else 40.dp
+    // Only the existing side controls establish a minimum for the center content.
+    // Longer text determines its own natural card height.
+    val bodyMin=if(isFood) maxOf(if(photoColumn) thumb else 0.dp,
+        if(actions!=null) diaryMenuTargetHeight else 0.dp) else 0.dp
     val meal=when {
         !isFood && items!=null -> Modifier.clip(RoundedCornerShape(6.dp))
             .background(colors[Role.card]).background(colors[Role.protein].copy(alpha=.17f))
@@ -238,8 +243,9 @@ private fun diaryValueStyle(weight:FontWeight)=TextStyle(fontSize=13.sp,lineHeig
                 }
             }
             Column(Modifier.weight(1f).then(if(isFood) Modifier.align(Alignment.Top) else Modifier)
-                .padding(start=if(photoColumn) diaryContentInset else 10.dp)) {
-                if(name!=null) {
+                .heightIn(min=bodyMin).padding(start=if(photoColumn) diaryContentInset else 10.dp),
+                verticalArrangement=if(isFood) Arrangement.SpaceBetween else Arrangement.Top) {
+                if(name!=null) Column {
                     Text(name,color=colors[Role.itemName],fontSize=17.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold,
                         maxLines=if(limitTitle) 2 else Int.MAX_VALUE,
                         overflow=if(limitTitle) TextOverflow.Ellipsis else TextOverflow.Clip)
@@ -365,7 +371,7 @@ private data class DiaryInlineFit(val gap:Dp,val labelStyle:TextStyle,val leadin
         val menuTint=colors[if(menu) Role.active else Role.dim]
         // Compose expands the clickable region to the system minimum touch target.
         // Leave the painted glyph anchored to the padded content edge.
-        Box(Modifier.size(diaryMenuWidth,40.dp).semantics { contentDescription=description }
+        Box(Modifier.size(diaryMenuWidth,diaryMenuTargetHeight).semantics { contentDescription=description }
             .clickable(role=UiRole.Button,onClickLabel=description) { menu=true },
             contentAlignment=Alignment.TopEnd) {
             Canvas(Modifier.size(width=4.dp,height=15.dp).testTag("diaryOverflowGlyph")) {
