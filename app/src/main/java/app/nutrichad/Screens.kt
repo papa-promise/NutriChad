@@ -170,7 +170,7 @@ fun Context.meals(s: Settings): List<String> {
     var time by rememberSaveable { mutableStateOf(row.time().toLocalTime().toString().take(5)) }
     var group by rememberSaveable { mutableIntStateOf(item.meal ?: 4) }
     var ask by remember { mutableStateOf(false) }
-    val minute=parseMinute(time)
+    val minute=parseFoodEditorMinute(time)
     val next=runCatching {
         requireNotNull(amount.portion()).also { item.copy(portion=it).validate() }
     }.getOrNull()

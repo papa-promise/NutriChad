@@ -26,6 +26,13 @@ fun DiaryRow.group(s: Settings): Int = when (s.grouping) {
     2 -> second.item.meal ?: 4
     else -> 0
 }
+fun parseFoodEditorMinute(value: String): Int? {
+    if (value.length in 1..2 && value.all { it in '0'..'9' }) {
+        return value.toInt().takeIf { it in 0..23 }?.times(60)
+    }
+    return parseMinute(value)
+}
+
 fun parseMinute(value: String): Int? = runCatching { LocalTime.parse(value).toSecondOfDay()/60 }.getOrNull()
 fun minuteText(minutes: Int) = LocalTime.ofSecondOfDay(minutes*60L).toString()
 
