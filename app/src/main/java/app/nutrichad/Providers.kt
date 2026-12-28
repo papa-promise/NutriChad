@@ -1,4 +1,6 @@
 package app.nutrichad
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -67,6 +69,7 @@ private fun request(url: String,auth: String,body: JsonObject? = null,method: St
 }
 
 interface FoodLookup {
+    val accountVersion:Int get()=0
     fun connected(name: String): Boolean
     fun search(query: String,page:Int=0): List<FoodHit>
     fun detail(query:String,id:Long):FoodHit
@@ -80,6 +83,8 @@ class Providers(context: Context,namespace:String="connections",
     private val intervalRequest:(String,String,JsonObject?,String)->String = { url,auth,body,method ->
         request(url,auth,body,method)
     }) : FoodLookup, WorkoutSource {
+    override var accountVersion by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
     private val vault = Vault(context,namespace)
     private val status=context.getSharedPreferences("$namespace.status",Context.MODE_PRIVATE)
     val statusChanges=kotlinx.coroutines.flow.MutableStateFlow(0)
@@ -95,10 +100,11 @@ class Providers(context: Context,namespace:String="connections",
     }
     @Synchronized fun connectMobile(user: String,password: String,deviceId: String) {
         vault.save("food",mobile.login(user,password,deviceId).toString())
+        accountVersion++
     }
     private val root = "https://intervals.icu/api/v1/athlete/0"
     override fun connected(name: String) = vault.has(name)
-    @Synchronized fun disconnect(name: String) { vault.remove(name); if(name=="icu") clearStatus() }
+    @Synchronized fun disconnect(name: String) { vault.remove(name); if(name=="food") accountVersion++; if(name=="icu") clearStatus() }
     private fun auth(key: String) = "Basic "+Base64.encodeToString("API_KEY:$key".toByteArray(),Base64.NO_WRAP)
     @Synchronized fun connect(key: String) {
         require(key.isNotBlank())
@@ -175,6 +181,7 @@ class Providers(context: Context,namespace:String="connections",
             uri.path.isNullOrEmpty() && uri.query == null && uri.fragment == null && token.isNotBlank())
         check(Json.parseToJsonElement(request("$origin/health","Bearer $token")).jsonObject["ok"] == JsonPrimitive(true))
         vault.save("food","$origin\n$token")
+        accountVersion++
     }
 
     override fun detail(query:String,id:Long):FoodHit {

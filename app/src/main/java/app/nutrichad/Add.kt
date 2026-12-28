@@ -80,9 +80,9 @@ import com.journeyapps.barcodescanner.ScanOptions
     }
 }
 
-@Composable fun Add(d: Draft, catalog: List<Product>, history: List<Pair<String,Item>>, store: Store,
+@Composable internal fun Add(d: Draft, catalog: List<Product>, history: List<Pair<String,Item>>, store: Store,
                     change: (Draft) -> Unit, edit: (Item?,Int) -> Unit, done: () -> Unit, back: () -> Unit, api: FoodLookup? = null,
-                    initialTab: Int = 0, settings: Settings = Settings(), workouts:(()->Unit)?=null, saveRemote:((Product)->Unit)?=null, openMyFood:((Item)->Unit)?=null, prefill: (String) -> Unit = {}) {
+                    initialTab: Int = 0, settings: Settings = Settings(), workouts:(()->Unit)?=null, saveRemote:((Product)->Unit)?=null, openMyFood:((Item)->Unit)?=null, draftSearch:DraftSearch=remember(d.id) { DraftSearch() }, prefill: (String) -> Unit = {}) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -118,8 +118,8 @@ import com.journeyapps.barcodescanner.ScanOptions
     val loading=choices==null || (hasQuery && matches==null)
     val filtered=if (hasQuery) matches.orEmpty() else choices.orEmpty()
     val found=if(tab==3) filtered.take(12) else filtered
-    val search = rememberSearch(if(tab==1) api else null,query.trim())
-    var selected by remember(query,tab) { mutableStateOf<FoodHit?>(null) }
+    val search = rememberSearch(if(tab==1) api else null,query.trim(),draftSearch)
+    var selected by remember(query,tab,search) { mutableStateOf<FoodHit?>(null) }
     val lookupScope=rememberCoroutineScope()
     selected?.let { hit ->
         FoodDetail(requireNotNull(api),query.trim(),hit,{ selected=null },catalog,saveRemote) { result,portion ->
@@ -167,7 +167,7 @@ import com.journeyapps.barcodescanner.ScanOptions
             if (api!=null) CodeScanner { tab=1; query=it }
         }
         if (settings.grouping==2) Chips(ctx.meals(settings)+tr(R.string.free),group) { change(d.copy(meal=it.takeIf { index -> index<4 })) }
-        LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f),state=search?.list ?: rememberLazyListState(),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if(search!=null && found.isNotEmpty()) item { Label(tr(R.string.local_food),Role.active) }
             if (tab==2 && previous.isNotEmpty() && query.isBlank()) item {
                 Action(tr(R.string.copy_all)+" · "+tr(R.string.yesterday)+" · "+ctx.localized(previous.total(0))+" kcal",Modifier.fillMaxWidth()) { change(d.copy(items=d.items+previous)) }
