@@ -35,3 +35,7 @@ NutriChad is an offline-first Android food diary. AI coding agents and developer
 4. Verify the actual implementation against the approved design using the same
    state, viewport and theme. Report real before/after captures, what was
    tested, any remaining deviations and any unavailable checks.
+
+## FatSecret live audit
+
+The owner configured the protected `fatsecret-audit` environment for bounded tests on `main`. Use only the guarded workflow in [FATSECRET_LIVE_AUDIT.md](FATSECRET_LIVE_AUDIT.md). Never read, log, copy, or duplicate its secrets; use synthetic fixtures for normal development and CI.
