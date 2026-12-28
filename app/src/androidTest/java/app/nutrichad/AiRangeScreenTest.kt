@@ -1,5 +1,6 @@
 package app.nutrichad
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
@@ -16,6 +17,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.room.Room
 import kotlinx.serialization.json.*
 import kotlin.math.abs
 import org.junit.Assert.*
@@ -39,7 +41,7 @@ class AiRangeScreenTest {
         rule.onNodeWithText(tr(R.string.ai_continue)).performClick()
         val range=ctx.getString(R.string.ai_range_display,day.toString(),day.toString())
         rule.onNodeWithText(range).assertIsDisplayed()
-        rule.onAllNodes(hasAnyAncestor(hasTestTag("ai-range-body")) and hasText("nutrichad.ai-range",substring=true))
+        rule.onAllNodes(hasAnyAncestor(hasTestTag("ai-range-body")) and hasText("\"basis\":\"consumed\"",substring=true))
             .assertCountEquals(0)
         rule.onNodeWithTag("ai-action-copy").performClick()
         rule.waitUntil(10000) { rule.onAllNodesWithText(tr(R.string.day_copied)).fetchSemanticsNodes().isNotEmpty() }
@@ -47,9 +49,11 @@ class AiRangeScreenTest {
         val copied=rule.runOnIdle {
             Json.parseToJsonElement(requireNotNull(clipboard.primaryClip).getItemAt(0).text.toString()).jsonObject
         }
-        assertEquals(day.toString(),copied.getValue("start_date").jsonPrimitive.content)
-        assertEquals(day.toString(),copied.getValue("end_date").jsonPrimitive.content)
-        assertEquals("nutrichad.ai-range",copied.getValue("format").jsonPrimitive.content)
+        assertEquals(setOf(day.toString()),copied.getValue("days").jsonObject.keys)
+        assertEquals(1,copied.getValue("v").jsonPrimitive.int)
+        assertEquals("consumed",copied.getValue("basis").jsonPrimitive.content)
+        assertFalse("part" in copied)
+        assertFalse("id" in copied)
 
         // Enter the real OS document picker, then back out without modifying the diary/range.
         rule.onNodeWithTag("ai-action-save").performClick()
@@ -62,6 +66,45 @@ class AiRangeScreenTest {
         rule.onNodeWithText(range).assertIsDisplayed()
         rule.onNodeWithTag("ai-action-save").assertIsEnabled()
         rule.onNodeWithTag("ai-action-copy").assertIsEnabled()
+    }
+
+    @Test fun oversizedCompactCopyKeepsPreviousClipboardAndFileActions() {
+        val ctx=rule.activity
+        val db=Room.inMemoryDatabaseBuilder(ctx,Local::class.java).build()
+        val store=Store(db,ctx.cacheDir)
+        try {
+            val day=store.diary.today()
+            val foods=List(56) { i ->
+                Product("synthetic-$i","Synthetic " + "文字".repeat(49) + i,Portion(SCALE,"г"),Nutrients(SCALE,0,0,0))
+            }
+            store.confirm(store.diary.open(day).copy(changes=foods,items=foods.map { Item(it) }))
+            fun asset(name:String)=ctx.assets.open("$name.json").bufferedReader().use { it.readText() }
+            val themes=Themes(asset("AMOLED"),asset("Gruvbox"))
+            val palette=themes.resolve(themes.gruvbox)
+            rule.runOnIdle {
+                ctx.setContent {
+                    CompositionLocalProvider(LocalPalette provides palette) {
+                        MaterialTheme(colorScheme=palette.asMaterialScheme()) { AiRangeShare(day,store) {} }
+                    }
+                }
+            }
+            rule.onNodeWithText(ctx.getString(R.string.ai_continue)).performClick()
+            rule.onNodeWithTag("ai-action-copy").assertIsDisplayed()
+            val clip=requireNotNull(ctx.getSystemService(ClipboardManager::class.java))
+            val sentinel="test clipboard before oversized Copy"
+            rule.runOnIdle { clip.setPrimaryClip(ClipData.newPlainText("fixture",sentinel)) }
+            rule.onNodeWithTag("ai-action-copy").performClick()
+            val warning=ctx.getString(R.string.ai_copy_limit)
+            rule.waitUntil(10000) { rule.onAllNodesWithText(warning).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithTag("ai-action-copy").assertIsNotEnabled()
+            rule.onNodeWithTag("ai-action-share").assertIsEnabled()
+            rule.onNodeWithTag("ai-action-save").assertIsEnabled()
+            rule.onNodeWithText(warning).assertIsDisplayed()
+            assertEquals(sentinel,rule.runOnIdle { clip.primaryClip?.getItemAt(0)?.text?.toString() })
+        } finally {
+            rule.runOnIdle { ctx.setContent {} }
+            db.close()
+        }
     }
 
     @Test fun actionGroupsStayCenteredAndReadableAtNarrowWidthAndLargeText() {

@@ -104,15 +104,14 @@ class AiRangeDeliveryTest {
             assertEquals(copied,ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() })
             assertThrows(AiCopyLimit::class.java) { aiClipboardText { store.writeAiRange(range,it) } }
             val compact=store.prepareCompactAiCopy(tiny)
-            val packet=compact.packets.single()
-            assertTrue(packet.chars<=AI_COPY_TARGET_CHARS)
-            assertTrue(packet.bytes<=AI_COPY_MAX_BYTES)
-            val compactDay=Json.parseToJsonElement(packet.text).jsonObject.getValue("days").jsonObject
+            assertTrue(compact.chars<=AI_COPY_TARGET_CHARS)
+            assertTrue(compact.bytes<=AI_COPY_MAX_BYTES)
+            val compactDay=Json.parseToJsonElement(compact.text).jsonObject.getValue("days").jsonObject
                 .getValue(start.toString()).jsonObject
             assertEquals(servings,compactDay.getValue("rows").jsonArray.size)
             assertEquals(2059,compactDay.getValue("daySum").jsonArray[0].jsonPrimitive.int)
-            assertFalse(packet.text.contains("EXCLUDE_PROVIDER"))
-            assertThrows(CompactAiLimit::class.java) { store.prepareCompactAiCopy(range) }
+            assertFalse(compact.text.contains("EXCLUDE_PROVIDER"))
+            assertThrows(AiCopyLimit::class.java) { store.prepareCompactAiCopy(range) }
             assertEquals(copied,aiClipboardText { store.writeAiRange(tiny,it) })
 
             val legacyDay=store.load(start.toString())

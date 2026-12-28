@@ -102,7 +102,7 @@ import kotlinx.coroutines.*
                             copy={
                                 deliver({
                                     val job=currentCoroutineContext()
-                                    aiClipboardText { store.writeAiRange(range,it) { job.ensureActive() } }
+                                    store.prepareCompactAiCopy(range) { job.ensureActive() }.text
                                 }) { text ->
                                     val clip=ClipData.newPlainText(range.fileName,text)
                                     clip.description.extras=PersistableBundle().apply {
