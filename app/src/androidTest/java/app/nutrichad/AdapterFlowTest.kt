@@ -93,7 +93,7 @@ class AdapterFlowTest {
         }
         val options=listOf(ServingOption("small bar",40*SCALE))
         val product=Product("provider-fixture","Test bar",Portion(100*SCALE,"г"),
-            Nutrients(400*SCALE,10*SCALE,null,null)).withOptions(options)
+            Nutrients(400*SCALE,10*SCALE,null,null,mapOf(14 to number("2.5"),18 to 0L))).withOptions(options)
         var chosen by mutableStateOf<Item?>(null)
         var saved:Item?=null
         show {
@@ -125,6 +125,9 @@ class AdapterFlowTest {
         rule.runOnIdle {
             assertEquals("named:small bar",saved?.portion?.unit)
             assertEquals(320.0,saved!!.value(0)!!.toDouble(),0.0)
+            assertEquals(2.0,saved!!.value(14)!!.toDouble(),0.0)
+            assertEquals(0.0,saved!!.value(18)!!.toDouble(),0.0)
+            assertNull(saved!!.value(13))
             assertFalse(saved!!.snapshot.saved)
             assertEquals(100*SCALE,saved!!.snapshot.last.amount)
         }
@@ -209,6 +212,27 @@ class AdapterFlowTest {
         rule.onNode(hasText("FatSecret") and hasAnyAncestor(isDialog()),useUnmergedTree=true).assertExists()
     }
 
+    @Test fun waitForDetailBeforeUseServing() {
+        val gate=CountDownLatch(1)
+        val p=Product("","Fixture",Portion(100*SCALE,"г"),Nutrients(SCALE,null,null,null))
+        val hit=FoodHit("Fixture",p,19L)
+        val api=object:FoodLookup {
+            override fun connected(name:String)=true
+            override fun search(query:String,page:Int)=emptyList<FoodHit>()
+            override fun detail(query:String,id:Long):FoodHit {
+                check(gate.await(20,TimeUnit.SECONDS))
+                return hit.copy(product=p.copy(nutrients=p.nutrients.copy(extras=mapOf(14 to number("0.02")))),detailed=true)
+            }
+        }
+        var result:Product?=null
+        show { FoodDetail(api,"fixture",hit,{}) { product,_ -> result=product } }
+        val use=rule.onNodeWithText(label(R.string.use_serving))
+        try { use.assertIsNotEnabled() } finally { gate.countDown() }
+        rule.waitUntil(5000) { rule.onAllNodes(hasText(label(R.string.use_serving)) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        use.performClick()
+        rule.runOnIdle { assertEquals(number("0.02"),result?.nutrients?.extras?.get(14)) }
+    }
+
     @Test fun lookupDebouncesAndRejectsLateResponses() {
         val calls=CopyOnWriteArrayList<String>()
         val pending=CountDownLatch(1)
@@ -269,7 +293,7 @@ class AdapterFlowTest {
         val store=Store(db,ctx.cacheDir)
         val date=LocalDate.parse("2026-03-07")
         val key=date.toString()
-        store.apply(Settings(goal=2000,workoutPercent=100))
+        store.apply(Settings(goal=2000)) // default manual-workout share is zero
         var state by mutableStateOf(store.load(key))
         val api=object:WorkoutSource {
             override fun connected(name:String)=true
@@ -295,6 +319,10 @@ class AdapterFlowTest {
             rule.onNodeWithText(label(R.string.allowance)).performTextReplacement("75")
             tap(R.string.confirm_extra)
             rule.waitUntil(5000) { state.settings.target(key)==2075L }
+            rule.onNodeWithText(label(R.string.allowance)).performTextReplacement("0")
+            tap(R.string.confirm_extra)
+            rule.waitUntil(5000) { state.settings.target(key)==2000L }
+            assertEquals(0,store.load(key).settings.workouts.single().suggested(0))
             tap(R.string.delete)
             rule.onNode(hasText(label(R.string.confirm_extra)) and hasAnyAncestor(isDialog())).performClick()
             rule.waitUntil(5000) { state.settings.workouts.isEmpty() }

@@ -40,9 +40,13 @@ val rounded = RoundedCornerShape(14.dp)
 }
 @Composable fun Action(s: String, modifier: Modifier = Modifier, primary: Boolean = false, tone:Role?=null,
                        click: () -> Unit) {
+    Action(s,modifier,primary,tone,enabled=true,click=click)
+}
+@Composable fun Action(s:String,modifier:Modifier=Modifier,primary:Boolean=false,tone:Role?=null,
+                       enabled:Boolean,click:()->Unit) {
     val border = if (primary) Modifier else Modifier.border(1.dp,colors[Role.line],rounded)
     Box(modifier.clip(rounded).background(colors[if (primary) Role.button else Role.card]).then(border)
-        .clickable(role = UiRole.Button, onClick = click).sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+        .clickable(enabled=enabled,role = UiRole.Button, onClick = click).sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         .padding(horizontal = 10.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
         Text(s, color = colors[tone ?: if (primary) Role.buttonText else Role.text], fontWeight = FontWeight.Bold,
             fontSize = 14.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)

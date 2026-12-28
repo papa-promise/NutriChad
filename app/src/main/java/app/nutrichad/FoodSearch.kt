@@ -124,7 +124,7 @@ internal fun LazyListScope.remoteResults(state:SearchState,choose:(FoodHit)->Uni
                 Label(tr(state.error),Role.warning)
                 BrandAction(tr(R.string.retry_food)) { state.error=0; state.attempt++ }
             }
-            state.more -> Action(tr(R.string.more_food)) { if(!state.busy) { state.busy=true; state.page++ } }
+            state.more -> Action(tr(R.string.more_food),enabled=!state.busy) { if(!state.busy) { state.busy=true; state.page++ } }
             state.rows.isEmpty() -> Label(tr(R.string.no_results),Role.hint)
         }
     }
@@ -154,7 +154,6 @@ private fun thumbnail(url:String):android.graphics.Bitmap? {
 
 @Composable fun FoodDetail(api:FoodLookup,query:String,hit:FoodHit,close:()->Unit,catalog:List<Product> = emptyList(),saveRemote:((Product)->Unit)?=null,choose:(Product,Portion)->Unit) {
     val ctx=LocalContext.current
-    val original=requireNotNull(hit.product)
     var detail by remember(hit) { mutableStateOf(hit) }
     var busy by remember(hit) { mutableStateOf(!hit.detailed && hit.remoteId!=null) }
     var failed by remember(hit) { mutableStateOf(false) }
@@ -165,7 +164,7 @@ private fun thumbnail(url:String):android.graphics.Bitmap? {
         catch(_:Exception) { failed=true }
         finally { busy=false }
     }
-    val raw=detail.product?.copy(name=original.name,codes=original.codes) ?: original
+    val raw=hit.resolvedWith(detail)
     val key=remember(hit,raw) {
         hit.remoteId?.let { "fs/$it" } ?: ("fs/"+listOf(raw.name,raw.base,raw.nutrients).toString().toByteArray().digest())
     }
@@ -205,7 +204,7 @@ private fun thumbnail(url:String):android.graphics.Bitmap? {
         }
     },confirmButton={
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Action(tr(R.string.use_serving),Modifier.fillMaxWidth(),primary=true) { choose(p,p.last) }
+            Action(tr(R.string.use_serving),Modifier.fillMaxWidth(),primary=true,enabled=!busy) { choose(p,p.last) }
             if(!busy && local==null && saveRemote!=null) {
                 Action(tr(R.string.save_locally),Modifier.fillMaxWidth()) {
                     saveRemote(p.copy(id=java.util.UUID.randomUUID().toString(),saved=true))
