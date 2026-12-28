@@ -16,7 +16,7 @@ class Alpha34DiaryCapture {
         Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("screen")=="true")
         val app=rule.activity.application as NutriApp
         val store=app.store
-        app.prefs.edit().putBoolean("auto",false).commit()
+        app.getSharedPreferences("wellness",android.content.Context.MODE_PRIVATE).edit().putBoolean("auto",false).commit()
         val synthetic=Providers(app) { _,_,_,_ -> """{"id":"synthetic"}""" }
         synthetic.connect("fixture-only")
         check(app.providers.connected("icu"))
