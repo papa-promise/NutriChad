@@ -27,6 +27,7 @@ class ShareDayPrecisionTest {
             val data=ViewData(rows=rows,settings=s)
             val label=if(ws.isEmpty()) "Goal: 2,920 kcal" else "Goal: 2,920 kcal (757 workout)"
             assertEquals(label,ctx.shareGoal(s,day.toString()))
+            assertTrue(dayContent(ctx,day,data.copy(rows=emptyList()),false).contains("0 kcal"))
             val txt=dayContent(ctx,day,data,false)
             assertTrue(txt.lines().contains(label))
             assertTrue(txt.contains("3 kcal"))

@@ -56,7 +56,7 @@ fun dayContent(ctx: Context,day: LocalDate,data: ViewData,json: Boolean):String 
         } }
     }.toString() else buildString {
         val locale=ctx.resources.configuration.locales[0]
-        fun List<Item>.valueAt(i:Int)=visibleWhole(i)
+        fun List<Item>.valueAt(i:Int)=if(isEmpty()) "0" else visibleWhole(i)
         fun List<Item>.energy()=ctx.getString(R.string.energy_value,valueAt(0))
         fun List<Item>.macros(units:Boolean=false)=listOf(R.string.short_p,R.string.short_f,R.string.short_c)
             .mapIndexed { i,label -> ctx.getString(label)+" "+valueAt(i+1)+(if(units) " "+ctx.unitName("г") else "") }
