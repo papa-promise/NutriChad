@@ -85,3 +85,11 @@ See [architecture decisions](../ADR.md).
 ## Supporters
 
 I'll credit contributors here for useful issues and pull requests. Thanks for helping make NutriChad better!
+
+## Publish an Android alpha
+
+After merging the intended changes, make a **standalone commit to `main`** that changes only the `versionName` and `versionCode` literals in `app/build.gradle.kts`. Increase `versionCode`, and use the exact commit subject `Release Android vX.Y.Z-alpha.N (code C)` with the matching version and code. That commit is the explicit request. A normal push or pull request never publishes an APK.
+
+The `Android` push CI must succeed for that exact commit. The release workflow then builds without secrets, signs on a separate runner in the existing main-only `apk-signing` environment, and publishes a prerelease with the checked APK using the repository-scoped Actions token. The publish job has no signing secrets. If `main` moved, the request does not match the two version literals, CI failed, or the tag or release already exists, publication stops. Keep `main` unchanged until publication finishes; inspect workflow output before retrying or cleaning an incomplete draft. Never overwrite an existing published asset.
+
+For a signing-only check, the existing manual `Sign Android release APK` workflow still creates a verified artifact but does not publish. No personal token, browser session, or Mac is needed for the explicit-request path.
