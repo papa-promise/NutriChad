@@ -86,6 +86,8 @@ See [architecture decisions](../ADR.md).
 
 I'll credit contributors here for useful issues and pull requests. Thanks for helping make NutriChad better!
 
+- [@vermilionjack](https://github.com/vermilionjack) suggested preserving FatSecret search results when returning from the food editor ([issue #61](https://github.com/papa-promise/NutriChad/issues/61), [implemented in PR #64](https://github.com/papa-promise/NutriChad/pull/64)).
+
 ## Publish an Android alpha
 
 After merging the intended changes, make a **standalone commit to `main`** that changes only the `versionName` and `versionCode` literals in `app/build.gradle.kts`. Increase `versionCode`, and use the exact commit subject `Release Android vX.Y.Z-alpha.N (code C)` with the matching version and code. That commit is the explicit request. A normal push or pull request never publishes an APK.
