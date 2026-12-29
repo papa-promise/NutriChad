@@ -84,7 +84,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val store = (application as NutriApp).store
-        (application as NutriApp).scheduleToday()
+        (application as NutriApp).apply {
+            scheduleToday()
+            scheduleEditedNutrition()
+        }
         val files = Files(contentResolver,store)
         fun asset(name: String) = assets.open("$name.json").bufferedReader().use { it.readText() }
         val themes = Themes(asset("AMOLED"),asset("Gruvbox"))
@@ -368,7 +371,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                         if (row==null) Action(tr(R.string.back),click=::back)
                         else EditLine(row,data.settings,::back,{ portion,minute,meal,date,caffeine ->
                             reload { store.edit(row.second,portion,minute,meal,date,caffeine) }
-                        },{ val id=s.id; reload { store.update("delete") { it.discard("entry",setOf(id)) } } },
+                        },{ val id=s.id; reload { store.deleteEntry(id) } },
                             { repeat=it })
                     }
                     s.page == "integrations" -> Integrations(day,data,api,store,{ data = it },::back)
@@ -480,7 +483,7 @@ private val sessionSaver = Saver<Session,String>({ Json.encodeToString(it) },{ J
                             val updated=data.settings.copy(grouping=mode)
                             work({ store.apply(updated) }) { data=data.copy(settings=updated) }
                         },{ entry -> s=s.copy(page="entry",id=entry.id) },sync=api.connected("icu"),animateChad=sharing==null,limitFoodTitles=limitFoodTitles,delete={ entry ->
-                            reload { store.update("delete") { it.discard("entry",setOf(entry.id)) } }
+                            reload { store.deleteEntry(entry.id) }
                         }) { item -> commit(diary.open(day).copy(items=listOf(item))) }
                 }
             }

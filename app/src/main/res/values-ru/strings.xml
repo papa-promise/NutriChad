@@ -133,8 +133,8 @@
     <string name="synced_day">Intervals.icu: %1$s синхронизировано</string>
     <string name="sync_selected_day">Синхронизировать %1$s · Intervals.icu</string>
     <string name="sync_today">Синхронизировать сегодня · Intervals.icu</string>
-    <string name="auto_today">Автоматически отправлять КБЖУ за сегодня</string>
-    <string name="sync_hint">Только сегодня по времени телефона. Отправляются известные суммы, включая неполные. Пропуски не считаются нулями. Очистить можно только прежние значения NutriChad.</string>
+    <string name="auto_today">Автоматически синхронизировать изменения КБЖУ</string>
+    <string name="sync_hint">Кнопка «Синхронизировать сегодня» использует дату телефона. Автосинхронизация учитывает и изменения КБЖУ после добавления, редактирования или удаления записей за прошлые дни. Отправляются известные суммы, включая неполные. Пропуски не считаются нулями. Очистить можно только прежние значения NutriChad.</string>
     <string name="more_food">Показать ещё</string>
     <string name="retry_food">Повторить</string>
     <string name="expired_food">Сессия истекла. Подключитесь снова в интеграциях.</string>

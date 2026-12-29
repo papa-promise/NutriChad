@@ -133,8 +133,8 @@
     <string name="synced_day">Intervals.icu: %1$s synced</string>
     <string name="sync_selected_day">Sync %1$s · Intervals.icu</string>
     <string name="sync_today">Sync today · Intervals.icu</string>
-    <string name="auto_today">Automatically send today’s nutrition</string>
-    <string name="sync_hint">Today only, in phone time. Sends known totals including partial sums. Missing values are never counted as zero. Only previous NutriChad values can be cleared.</string>
+    <string name="auto_today">Sync nutrition updates automatically</string>
+    <string name="sync_hint">Sync today uses the phone’s date. Auto also follows nutrition changes after adding, editing, or deleting logged food on earlier dates. Sends known totals including partial sums. Missing values are never counted as zero. Only previous NutriChad values can be cleared.</string>
     <string name="more_food">Show more</string>
     <string name="retry_food">Retry</string>
     <string name="expired_food">Session expired. Reconnect in Integrations.</string>

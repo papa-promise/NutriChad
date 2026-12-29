@@ -37,6 +37,7 @@ data class PhotoInfo(val id: String, val size: Int)
     @Query("SELECT body FROM GroupRow WHERE id=:id") fun batchById(id: String): String?
     @Query("UPDATE Line SET body=:body WHERE id=:id") fun updateLine(id: String,body: String): Int
     @Query("SELECT body FROM Preference WHERE id=3") fun revisions(): String?
+    @Query("SELECT body FROM Preference WHERE id=4") fun nutritionEdits(): String?
     @Query("SELECT body FROM Preference WHERE id=2") fun logs(): String?
     @Query("SELECT body FROM Preference WHERE id=1") fun settings(): String?
     @Query("SELECT bytes FROM Media WHERE id=:id") fun image(id: String): ByteArray?
@@ -68,7 +69,8 @@ data class ViewData(val products: List<Product> = emptyList(), val rows: List<Pa
 @Serializable data class Event(val ms: Long,val action: String,val duration: Long=0,val error: String?=null,val id: String="")
 data class Plan(val file: File,val fingerprint:String,val before: Archive,val added: Int,val overlaps: Int,val products: Int,
     val missing: Int,val blocked: Int,val deleted: Int)
-class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), private val changed:()->Unit = {}) {
+class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), private val autoNutritionAccount:()->String? = { null },
+            private val nutritionEdited:(()->Unit)? = null, private val changed:()->Unit = {}) {
     private val q = db.queries()
     // Local only. Update in the same Room transaction as the affected lines.
     private fun revisions() = q.revisions()?.let { Json.decodeFromString<Map<String,String>>(it) }.orEmpty()
@@ -174,7 +176,10 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
         val (batch,lines) = diary.confirm(d)
         val catalog = products().associateBy { it.id }.toMutableMap()
         var updated:List<Product>?=null
+        val account=runCatching { autoNutritionAccount() }.getOrNull()
+        var queued=false
         db.runInTransaction {
+            val before=nutritionBefore(account,batch.diaryDay)
             val last = d.items.associateBy { it.snapshot.id }
             d.changes.filter { it.id in last }.forEach { catalog[it.id] = it }
             val cards = last.keys.map { catalog.getValue(it) }
@@ -191,22 +196,28 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
             lines.forEach { put(it) }
             cards.forEach { catalog[it.id]=it }
             updated=q.cardOrder().map { catalog.getValue(it) }
+            queued=enqueueChangedNutrition(account,before)
             log("add",started)
         }
         catalogCache=updated
-        changed()
+        notifyDiaryMutation(queued)
     }
     @Synchronized fun undo(id: String) {
         val started = System.nanoTime()
+        val account=runCatching { autoNutritionAccount() }.getOrNull()
+        var queued=false
         db.runInTransaction {
+            val day=Json.decodeFromString<Batch>(requireNotNull(q.batchById(id))).diaryDay
+            val before=nutritionBefore(account,day)
             val removed = q.members(id)
-            touch(setOf(Json.decodeFromString<Batch>(requireNotNull(q.batchById(id))).diaryDay))
+            touch(setOf(day))
             catalogCache=null
             check(q.undo(id) == 1)
             apply(settings().let { it.copy(removed = it.removed + removed.map { key -> "entry/$key" }) })
+            queued=enqueueChangedNutrition(account,before)
             log("undo",started)
         }
-        changed()
+        notifyDiaryMutation(queued)
     }
     @Synchronized fun apply(s: Settings) = q.pref(Preference(1,Json.encodeToString(s)))
     @Synchronized fun displayMode(percent: Boolean) = settings().copy(showPercent = percent).also { apply(it) }
@@ -282,13 +293,62 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
     @Synchronized fun changeSettings(transform: (Settings) -> Settings) {
         db.runInTransaction { apply(transform(settings())) }
     }
+    @Synchronized fun deleteEntry(id:String) {
+        val started=System.nanoTime()
+        val account=runCatching { autoNutritionAccount() }.getOrNull()
+        var queued=false
+        db.runInTransaction {
+            val current=snapshot()
+            val entry=current.entries.firstOrNull { it.id==id }
+            if(entry!=null) {
+                val batch=current.batches.first { it.id==entry.batchId }
+                val before=nutritionBefore(account,batch.diaryDay)
+                replace(current,current.discard("entry",setOf(id)))
+                queued=enqueueChangedNutrition(account,before)
+            }
+            log("delete",started)
+        }
+        notifyDiaryMutation(queued)
+    }
+
+    private fun nutritionBefore(account:String?,vararg days:String?):Map<String,kotlinx.serialization.json.JsonObject> =
+        if(account==null) emptyMap() else days.filterNotNull().distinct()
+            .filter { java.time.LocalDate.parse(it)<=diary.today() }
+            .associateWith { totals(java.time.LocalDate.parse(it)).values }
+
+    private fun enqueueChangedNutrition(account:String?,before:Map<String,kotlinx.serialization.json.JsonObject>):Boolean {
+        if(account==null) return false
+        val changedDays=before.keys.filter { before[it]!=totals(java.time.LocalDate.parse(it)).values }
+        if(changedDays.isEmpty()) return false
+        writeNutritionEdits(pendingNutritionEdits()+changedDays.associateWith { account })
+        return true
+    }
+
+    private fun notifyDiaryMutation(queued:Boolean) {
+        if(nutritionEdited==null) changed() else if(queued) nutritionEdited.invoke()
+    }
+
+    @Synchronized fun pendingNutritionEdits():Map<String,String> =
+        q.nutritionEdits()?.let { Json.decodeFromString<Map<String,String>>(it) }.orEmpty()
+    private fun writeNutritionEdits(pending:Map<String,String>) {
+        q.pref(Preference(4,Json.encodeToString(pending)))
+    }
+    @Synchronized fun finishNutritionEdit(day:String,account:String,revision:String):Boolean {
+        val pending=pendingNutritionEdits()
+        if(pending[day]!=account || this.revision(day)!=revision) return false
+        writeNutritionEdits(pending-day)
+        return true
+    }
     @Synchronized fun edit(entry: Entry,portion: Portion,minute: Int,meal: Int?,day:String?=null,caffeine:Long?=entry.item.caffeineMg) {
         val started = System.nanoTime()
         val today = diary.clock.millis()
+        val account=runCatching { autoNutritionAccount() }.getOrNull()
+        var queued=false
         db.runInTransaction {
             val old = q.lineById(entry.id)?.let { Json.decodeFromString<Entry>(it) }
             check(old == entry)
             val batch = Json.decodeFromString<Batch>(requireNotNull(q.batchById(entry.batchId)))
+            val before=nutritionBefore(account,batch.diaryDay,day)
             val time = (batch to entry).time()
             val updated = if (time.toLocalTime().toSecondOfDay()/60 == minute) entry.editedIso
                 else time.withHour(minute/60).withMinute(minute%60).withSecond(0).withNano(0).toString()
@@ -315,9 +375,10 @@ class Store(private val db: Local, val cache: File, val diary: Diary = Diary(), 
                 check(q.updateLine(entry.id,Json.encodeToString(next)) == 1)
                 touch(setOf(batch.diaryDay))
             }
+            queued=enqueueChangedNutrition(account,before)
             log("edit",started)
         }
-        changed()
+        notifyDiaryMutation(queued)
     }
     @Synchronized fun events(): List<Event> {
         val cutoff = diary.clock.millis()-settings().retention*86400000L
@@ -399,5 +460,9 @@ class NutriApp : android.app.Application() {
         }.start()
     }
     val providers by lazy { Providers(this) }
-    val store by lazy { Store(Room.databaseBuilder(this,Local::class.java,"diary.db").build(),cacheDir) { scheduleToday() } }
+    val store by lazy {
+        Store(Room.databaseBuilder(this,Local::class.java,"diary.db").build(),cacheDir,
+            autoNutritionAccount={ if(automaticNutrition) providers.nutritionAccount() else null },
+            nutritionEdited={ scheduleEditedNutrition() }) { scheduleToday() }
+    }
 }
