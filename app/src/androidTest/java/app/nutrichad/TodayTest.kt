@@ -67,7 +67,7 @@ class TodayTest {
             val reopened=Store(db,ctx.cacheDir,diary)
             assertFalse(api.syncPendingNutrition(reopened))
             assertEquals(2,writes)
-            assertEquals(10,remote.getValue("protein").jsonPrimitive.int)
+            assertTrue(sameNumber(JsonPrimitive(10),remote.getValue("protein")))
             assertTrue(reopened.pendingNutritionEdits().isEmpty())
             assertTrue(api.synced(day,reopened.revision(day)))
             // Deleting the last owned value sends explicit clears for this same date.
