@@ -15,6 +15,24 @@ NutriChad is an offline-first Android food diary. AI coding agents and developer
 - Discuss changes to data migrations, backup formats or external integration behavior in an issue before coding.
 - In the PR, link the issue, summarize the change, list tests actually run and mention anything not verified. Do not tag, publish, or merge a release as part of a contribution.
 
+## Credit issue reporters and idea authors
+
+- Check the original issue author before starting work. If someone other than
+  the owner filed the issue, or the owner explicitly attributes an
+  owner-created issue to another person, credit that person for the applicable
+  contribution. Verify the public GitHub handle and check for existing credit;
+  do not guess a handle or publish a private identity.
+- In the issue description or a short comment, link the original issue where
+  available and name the person as the reporter or idea author. Carry that
+  credit into the implementing PR. Use precise wording such as
+  “Reported by @handle” or “Idea proposed by @handle.”
+- Once the change actually ships, add or update one entry in
+  [README → Supporters](.github/README.md#supporters), linking the issue or PR.
+  Carry the same credit into manually maintained release notes when relevant.
+  If only part shipped, credit that part without marking the whole issue done.
+- Do not use `Co-authored-by` for issue reporting or ideas alone. If the person
+  asks for a different public handle or no credit, respect that preference.
+
 ## Visual changes: baseline, prototype, approval
 
 1. Capture the **current NutriChad build** on the exact screen and in the state
