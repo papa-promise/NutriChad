@@ -1,14 +1,11 @@
 package app.nutrichad
 
 import androidx.room.Room
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.time.LocalDate
 import org.junit.Assert.*
 import org.junit.Test
-import org.junit.runner.RunWith
 
-@RunWith(AndroidJUnit4::class)
 class DiaryNutritionEditTest {
     @Test fun queuesOnlyChangedNutritionDaysAndAcknowledgesOnlyTheSentRevision() {
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
@@ -16,7 +13,8 @@ class DiaryNutritionEditTest {
         try {
             var notifications=0
             val account="isolated-test-account"
-            val store=Store(room,ctx.cacheDir,autoNutritionAccount={ account },
+            var track=false
+            val store=Store(room,ctx.cacheDir,autoNutritionAccount={ if(track) account else null },
                 nutritionEdited={ notifications++ })
             val today=store.diary.today()
             val old=today.minusDays(1)
@@ -47,7 +45,8 @@ class DiaryNutritionEditTest {
             add(old,food("old-unknown",null))
             add(other,food("other-unknown",null))
             add(today,food("zero","0"))
-            // An ordinary diary add is not the committed edit path.
+            track=true
+            // Seed records were added before automatic sync was enabled.
             pending()
             assertEquals(0,notifications)
             val todayRevision=store.revision(today.toString())
@@ -95,6 +94,19 @@ class DiaryNutritionEditTest {
             pending(other)
             assertFalse("protein" in store.totals(other).values)
             assertTrue("protein" in store.totals(future).values)
+            ack(other)
+            pending()
+            val extra=food("other-add","4")
+            add(other,extra)
+            pending(other)
+            ack(other)
+            store.deleteEntry(row(other,"other-add").second.id)
+            pending(other)
+            ack(other)
+            add(old,extra)
+            ack(old)
+            store.undo(row(old,"other-add").first.id)
+            pending(old)
         } finally {
             room.close()
         }

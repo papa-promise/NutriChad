@@ -76,9 +76,16 @@ class TodayJob: JobService() {
         val app=application as NutriApp
         running[params.jobId]=CoroutineScope(Dispatchers.Main).launch {
             if(params.jobId==EDITED_NUTRITION_JOB) {
-                val retry=withContext(Dispatchers.IO) {
-                    val task=currentCoroutineContext()
-                    app.providers.syncPendingNutrition(app.store) { task.isActive && app.automaticNutrition }
+                val retry=try {
+                    withContext(Dispatchers.IO) {
+                        val task=currentCoroutineContext()
+                        app.providers.syncPendingNutrition(app.store) { task.isActive && app.automaticNutrition }
+                    }
+                } catch(e:CancellationException) {
+                    throw e
+                } catch(e:Exception) {
+                    e is java.io.IOException || e.message=="day_changed" ||
+                        e.message?.matches(Regex("HTTP (429|5[0-9]{2})"))==true
                 }
                 running.remove(params.jobId)
                 jobFinished(params,retry)

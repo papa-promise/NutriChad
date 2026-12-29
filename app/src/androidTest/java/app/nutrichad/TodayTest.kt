@@ -32,7 +32,8 @@ class TodayTest {
             }
         }
         var scheduled=0
-        val store=Store(db,ctx.cacheDir,diary,autoNutritionAccount=api::nutritionAccount,
+        var track=false
+        val store=Store(db,ctx.cacheDir,diary,autoNutritionAccount={ if(track) api.nutritionAccount() else null },
             nutritionEdited={ scheduled++ })
         try {
             api.disconnect("icu")
@@ -41,6 +42,7 @@ class TodayTest {
             store.confirm(diary.open(date).copy(items=listOf(Item(food)),changes=listOf(food)))
             api.syncDate(store,date,store.revision(day))
             val initialRequests=requests
+            track=true
             fun edit(grams:Long,time:Int=540) {
                 val row=store.load(day).rows.single().second
                 store.edit(row,Portion(grams*SCALE,"г"),time,null)
@@ -68,6 +70,13 @@ class TodayTest {
             assertEquals(10,remote.getValue("protein").jsonPrimitive.int)
             assertTrue(reopened.pendingNutritionEdits().isEmpty())
             assertTrue(api.synced(day,reopened.revision(day)))
+            // Deleting the last owned value sends explicit clears for this same date.
+            store.deleteEntry(store.load(day).rows.single().second.id)
+            assertEquals(setOf(day),store.pendingNutritionEdits().keys)
+            assertFalse(api.syncPendingNutrition(store))
+            assertEquals(3,writes)
+            assertEquals(JsonNull,remote.getValue("protein"))
+            assertTrue(store.pendingNutritionEdits().isEmpty())
         } finally {
             api.disconnect("icu")
             ctx.deleteSharedPreferences("test.queued-food-edits")
