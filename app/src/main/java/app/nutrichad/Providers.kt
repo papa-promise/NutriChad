@@ -131,6 +131,35 @@ class Providers(context: Context,namespace:String="connections",
                                active:()->Boolean = { true }):Update =
         syncNutrition(store,date,expectedRevision,active,todayOnly=false)
 
+    internal fun nutritionAccount():String? = vault.get("icu")?.toByteArray()?.digest()
+
+    @Synchronized internal fun syncPendingNutrition(store:Store,active:()->Boolean = { true }):Boolean {
+        val account=nutritionAccount() ?: return false
+        var retry=false
+        store.pendingNutritionEdits().toSortedMap().forEach { (key,owner) ->
+            if(!active()) return retry
+            val date=LocalDate.parse(key)
+            val revision=store.revision(key)
+            if(owner!=account || date>store.diary.today()) {
+                store.finishNutritionEdit(key,owner,revision)
+                return@forEach
+            }
+            try {
+                val last=vault.get("icu/$account/$key/snapshot")?.let { Json.parseToJsonElement(it).jsonObject }
+                // Compare exact outbound values, not the UI revision or partial-field markers.
+                if(last!=store.totals(date).values)
+                    syncNutrition(store,date,revision,active,todayOnly=false)
+                if(active() && !store.finishNutritionEdit(key,owner,revision)) retry=true
+            } catch(e:Exception) {
+                if(!active()) return retry
+                // Keep the durable entry; only retry transient failures on JobScheduler backoff.
+                retry=retry || e is java.io.IOException || e.message=="day_changed" ||
+                    e.message?.matches(Regex("HTTP (429|5[0-9]{2})"))==true
+            }
+        }
+        return retry
+    }
+
     private fun syncNutrition(store:Store,date:LocalDate,revision:String,
                               active:()->Boolean,todayOnly:Boolean):Update {
         check(active() && connected("icu"))
@@ -154,6 +183,8 @@ class Providers(context: Context,namespace:String="connections",
         }.copy(totals=totals)
         verifyDateAndRevision()
         if(result.conflicts.isEmpty()) {
+            val account=checkNotNull(nutritionAccount())
+            vault.save("icu/$account/$day/snapshot",totals.values.toString())
             check(status.edit().putString(day,revision).commit())
             statusChanges.value++
         }

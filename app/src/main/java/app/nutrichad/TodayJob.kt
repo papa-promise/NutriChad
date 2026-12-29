@@ -21,6 +21,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import androidx.compose.ui.unit.dp
 
 private const val JOB=4140
+private const val EDITED_NUTRITION_JOB=4141
 private val lastSync=kotlinx.coroutines.flow.MutableStateFlow<String>("")
 
 private fun NutriApp.describe(update:Update):String {
@@ -38,13 +39,13 @@ private fun NutriApp.describe(update:Update):String {
     }
 }
 private val NutriApp.prefs get()=getSharedPreferences("wellness",Context.MODE_PRIVATE)
-private val NutriApp.automatic get()=prefs.getBoolean("auto",true)
+internal val NutriApp.automaticNutrition get()=prefs.getBoolean("auto",true)
 
 fun NutriApp.scheduleToday() {
     // A scheduler error must never make a committed diary edit appear to have failed.
     runCatching {
         val scheduler=getSystemService(JobScheduler::class.java)
-        if (!automatic || !providers.connected("icu")) {
+        if (!automaticNutrition || !providers.connected("icu")) {
             scheduler.cancel(JOB)
             lastSync.value=""
         }
@@ -56,17 +57,39 @@ fun NutriApp.scheduleToday() {
     }
 }
 
+// A separate persisted job never substitutes today's date for an edited date.
+internal fun NutriApp.scheduleEditedNutrition() {
+    runCatching {
+        val scheduler=getSystemService(JobScheduler::class.java)
+        if (!automaticNutrition || !providers.connected("icu")) scheduler.cancel(EDITED_NUTRITION_JOB)
+        else scheduler.schedule(JobInfo.Builder(EDITED_NUTRITION_JOB,ComponentName(this,TodayJob::class.java))
+            .setMinimumLatency(2500)
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+            .setPersisted(true)
+            .setBackoffCriteria(30000,JobInfo.BACKOFF_POLICY_EXPONENTIAL).build())
+    }
+}
+
 class TodayJob: JobService() {
-    private var running:Job?=null
+    private val running=mutableMapOf<Int,Job>()
     override fun onStartJob(params:JobParameters):Boolean {
         val app=application as NutriApp
-        running=CoroutineScope(Dispatchers.Main).launch {
+        running[params.jobId]=CoroutineScope(Dispatchers.Main).launch {
+            if(params.jobId==EDITED_NUTRITION_JOB) {
+                val retry=withContext(Dispatchers.IO) {
+                    val task=currentCoroutineContext()
+                    app.providers.syncPendingNutrition(app.store) { task.isActive && app.automaticNutrition }
+                }
+                running.remove(params.jobId)
+                jobFinished(params,retry)
+                return@launch
+            }
             val retry=withContext(Dispatchers.IO) {
                 try {
-                    if (app.automatic && app.providers.connected("icu")) {
+                    if (app.automaticNutrition && app.providers.connected("icu")) {
                         val task=currentCoroutineContext()
-                        val sent=app.providers.sync(app.store) { task.isActive && app.automatic }
-                        if(task.isActive && app.automatic) lastSync.value=app.describe(sent)
+                        val sent=app.providers.sync(app.store) { task.isActive && app.automaticNutrition }
+                        if(task.isActive && app.automaticNutrition) lastSync.value=app.describe(sent)
                     }
                     false
                 } catch(e:Exception) {
@@ -75,12 +98,13 @@ class TodayJob: JobService() {
                         e.message?.matches(Regex("HTTP (429|5[0-9]{2})"))==true
                 }
             }
+            running.remove(params.jobId)
             jobFinished(params,retry)
         }
         return true
     }
     override fun onStopJob(params:JobParameters):Boolean {
-        running?.cancel()
+        running.remove(params.jobId)?.cancel()
         return true
     }
 }
@@ -88,7 +112,7 @@ class TodayJob: JobService() {
 @Composable fun TodaySync(settings:Boolean=false) {
     val app=LocalContext.current.applicationContext as NutriApp
     if (!app.providers.connected("icu")) return
-    var auto by remember { mutableStateOf(app.automatic) }
+    var auto by remember { mutableStateOf(app.automaticNutrition) }
     var sending by remember { mutableStateOf(false) }
     val result by lastSync.collectAsState()
     val scope=rememberCoroutineScope()
@@ -100,6 +124,7 @@ class TodayJob: JobService() {
                 auto=enabled
                 app.prefs.edit().putBoolean("auto",enabled).apply()
                 app.scheduleToday()
+                app.scheduleEditedNutrition()
             })
         }
         Label(stringResource(R.string.sync_hint),Role.hint,12)

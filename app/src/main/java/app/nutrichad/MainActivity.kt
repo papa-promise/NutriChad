@@ -84,7 +84,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val store = (application as NutriApp).store
-        (application as NutriApp).scheduleToday()
+        (application as NutriApp).apply {
+            scheduleToday()
+            scheduleEditedNutrition()
+        }
         val files = Files(contentResolver,store)
         fun asset(name: String) = assets.open("$name.json").bufferedReader().use { it.readText() }
         val themes = Themes(asset("AMOLED"),asset("Gruvbox"))

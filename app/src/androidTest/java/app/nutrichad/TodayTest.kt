@@ -8,6 +8,73 @@ import org.junit.*
 import org.junit.Assert.*
 
 class TodayTest {
+    @Test fun queuedFoodEditsSendOnlyChangedHistoricalTotalsAndSkipAReturnToBaseline() {
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val diary=Diary(Clock.fixed(Instant.parse("2026-03-02T10:00:00Z"),ZoneOffset.UTC),{ZoneOffset.UTC})
+        val db=Room.inMemoryDatabaseBuilder(ctx,Local::class.java).build()
+        val date=diary.today().minusDays(1)
+        val day=date.toString()
+        var remote=buildJsonObject { put("id",day) }
+        var requests=0
+        var writes=0
+        var offline=false
+        val api=Providers(ctx,"test.queued-food-edits") { url,_,patch,method ->
+            if(url.endsWith("/athlete/0")) """{"id":"test"}"""
+            else {
+                assertTrue(url.endsWith("/wellness/$day"))
+                requests++
+                if(offline) throw java.io.IOException("fixture offline")
+                if(method=="PUT") {
+                    writes++
+                    remote=JsonObject(remote+requireNotNull(patch))
+                }
+                remote.toString()
+            }
+        }
+        var scheduled=0
+        val store=Store(db,ctx.cacheDir,diary,autoNutritionAccount=api::nutritionAccount,
+            nutritionEdited={ scheduled++ })
+        try {
+            api.disconnect("icu")
+            api.connect("fixture")
+            val food=Product("food","Example",Portion(100*SCALE,"г"),Nutrients(0,20*SCALE,0,0))
+            store.confirm(diary.open(date).copy(items=listOf(Item(food)),changes=listOf(food)))
+            api.syncDate(store,date,store.revision(day))
+            val initialRequests=requests
+            fun edit(grams:Long,time:Int=540) {
+                val row=store.load(day).rows.single().second
+                store.edit(row,Portion(grams*SCALE,"г"),time,null)
+            }
+            edit(100,545)
+            assertFalse(api.synced(day,store.revision(day)))
+            assertTrue(store.pendingNutritionEdits().isEmpty())
+            assertEquals(0,scheduled)
+            edit(50)
+            edit(100)
+            assertEquals(2,scheduled)
+            assertEquals(setOf(day),store.pendingNutritionEdits().keys)
+            assertFalse(api.syncPendingNutrition(store))
+            assertEquals(initialRequests,requests)
+            assertTrue(store.pendingNutritionEdits().isEmpty())
+            assertFalse(api.synced(day,store.revision(day)))
+            edit(50)
+            offline=true
+            assertTrue(api.syncPendingNutrition(store))
+            assertEquals(setOf(day),store.pendingNutritionEdits().keys)
+            offline=false
+            val reopened=Store(db,ctx.cacheDir,diary)
+            assertFalse(api.syncPendingNutrition(reopened))
+            assertEquals(2,writes)
+            assertEquals(10,remote.getValue("protein").jsonPrimitive.int)
+            assertTrue(reopened.pendingNutritionEdits().isEmpty())
+            assertTrue(api.synced(day,reopened.revision(day)))
+        } finally {
+            api.disconnect("icu")
+            ctx.deleteSharedPreferences("test.queued-food-edits")
+            db.close()
+        }
+    }
+
     @Test fun selectedDateKeepsHistoricalOwnershipAndRevisionSeparate() {
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val diary=Diary(Clock.fixed(Instant.parse("2026-03-01T22:30:00Z"),ZoneOffset.UTC),{ZoneId.of("Europe/Moscow")})
