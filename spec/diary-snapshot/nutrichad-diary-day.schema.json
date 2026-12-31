@@ -1,0 +1,642 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:nutrichad:diary-day:1.0",
+  "title": "NutriChad per-day diary snapshot, schema 1.0",
+  "description": "Canonical JSON storage format for one complete local diary day in a dedicated Intervals.icu Wellness TEXT field. Draft 2020-12. Semantic invariants beyond JSON Schema are normative in SPEC.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "schema_version",
+    "mirror",
+    "date",
+    "revision",
+    "parent_revision",
+    "meals",
+    "entries",
+    "tombstones",
+    "totals"
+  ],
+  "properties": {
+    "format": {
+      "const": "nutrichad.diary-day"
+    },
+    "schema_version": {
+      "const": "1.0"
+    },
+    "mirror": {
+      "$ref": "#/$defs/mirror"
+    },
+    "date": {
+      "$ref": "#/$defs/date"
+    },
+    "revision": {
+      "$ref": "#/$defs/revision"
+    },
+    "parent_revision": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/revision"
+        }
+      ]
+    },
+    "meals": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "$ref": "#/$defs/meal"
+      }
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    },
+    "tombstones": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/tombstone"
+      }
+    },
+    "totals": {
+      "$ref": "#/$defs/totals"
+    },
+    "extensions": {
+      "$ref": "#/$defs/extensions"
+    }
+  },
+  "$defs": {
+    "mirror": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "account_id",
+        "field_code"
+      ],
+      "properties": {
+        "provider": {
+          "const": "intervals.icu"
+        },
+        "account_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
+        },
+        "field_code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z0-9]{0,63}$"
+        }
+      }
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "maxLength": 10
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$",
+      "maxLength": 100
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$",
+      "maxLength": 100
+    },
+    "decimal": {
+      "type": "string",
+      "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9]{0,35}[1-9])?$",
+      "maxLength": 100
+    },
+    "baseQuantity": {
+      "type": "string",
+      "pattern": "^(?:0|[1-9][0-9]{0,17})(?:\\.[0-9]{0,41}[1-9])?$",
+      "maxLength": 61
+    },
+    "unit": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 106,
+      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]+$",
+      "anyOf": [
+        {
+          "enum": [
+            "г",
+            "мл",
+            "шт",
+            "порц.",
+            "уп.",
+            "ст. л. (15 мл)",
+            "kg",
+            "mg",
+            "oz",
+            "lb",
+            "l",
+            "cl",
+            "dl",
+            "tsp",
+            "cup",
+            "glass",
+            "usCup",
+            "flOz",
+            "slice",
+            "scoop",
+            "bottle",
+            "can",
+            "bar",
+            "bowl",
+            "handful",
+            "drop",
+            "impFlOz",
+            "usTsp",
+            "usTbsp",
+            "auTbsp",
+            "impCup"
+          ]
+        },
+        {
+          "pattern": "^named:[^\\u0000-\\u001F\\u007F-\\u009F]+$"
+        }
+      ]
+    },
+    "zone": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z][A-Za-z0-9_+\\-]*(?:\\/[A-Za-z0-9_+\\-]+)*$|^(?:Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "timestamp": {
+      "type": "string",
+      "maxLength": 40,
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "mealId": {
+      "enum": [
+        "breakfast",
+        "lunch",
+        "dinner",
+        "snack"
+      ]
+    },
+    "meal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "name",
+        "order"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/mealId"
+        },
+        "type": {
+          "$ref": "#/$defs/mealId"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        }
+      }
+    },
+    "nutrientKey": {
+      "enum": [
+        "kcal",
+        "protein_g",
+        "fat_g",
+        "carbs_g",
+        "alcohol_g",
+        "fiber_g",
+        "sugars_g",
+        "salt_g",
+        "sodium_mg",
+        "saturated_fat_g",
+        "polyols_g",
+        "potassium_mg",
+        "calcium_mg",
+        "magnesium_mg",
+        "iron_mg",
+        "vitamin_d_ug",
+        "vitamin_c_mg",
+        "vitamin_b12_ug",
+        "caffeine_mg"
+      ]
+    },
+    "nutrientValue": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "const": "n/a"
+        },
+        {
+          "$ref": "#/$defs/decimal"
+        }
+      ]
+    },
+    "nutrients": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kcal": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "protein_g": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "fat_g": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "carbs_g": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "alcohol_g": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "fiber_g": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "sugars_g": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "salt_g": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "sodium_mg": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "saturated_fat_g": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "polyols_g": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "potassium_mg": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "calcium_mg": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "magnesium_mg": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "iron_mg": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "vitamin_d_ug": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "vitamin_c_mg": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "vitamin_b12_ug": {
+          "$ref": "#/$defs/nutrientValue"
+        },
+        "caffeine_mg": {
+          "$ref": "#/$defs/nutrientValue"
+        }
+      }
+    },
+    "partialList": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/nutrientKey"
+      },
+      "uniqueItems": true,
+      "maxItems": 19
+    },
+    "overrides": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kcal": {
+          "$ref": "#/$defs/decimal"
+        },
+        "protein_g": {
+          "$ref": "#/$defs/decimal"
+        },
+        "fat_g": {
+          "$ref": "#/$defs/decimal"
+        },
+        "carbs_g": {
+          "$ref": "#/$defs/decimal"
+        },
+        "alcohol_g": {
+          "$ref": "#/$defs/decimal"
+        },
+        "fiber_g": {
+          "$ref": "#/$defs/decimal"
+        },
+        "sugars_g": {
+          "$ref": "#/$defs/decimal"
+        },
+        "salt_g": {
+          "$ref": "#/$defs/decimal"
+        },
+        "sodium_mg": {
+          "$ref": "#/$defs/decimal"
+        },
+        "saturated_fat_g": {
+          "$ref": "#/$defs/decimal"
+        },
+        "polyols_g": {
+          "$ref": "#/$defs/decimal"
+        },
+        "potassium_mg": {
+          "$ref": "#/$defs/decimal"
+        },
+        "calcium_mg": {
+          "$ref": "#/$defs/decimal"
+        },
+        "magnesium_mg": {
+          "$ref": "#/$defs/decimal"
+        },
+        "iron_mg": {
+          "$ref": "#/$defs/decimal"
+        },
+        "vitamin_d_ug": {
+          "$ref": "#/$defs/decimal"
+        },
+        "vitamin_c_mg": {
+          "$ref": "#/$defs/decimal"
+        },
+        "vitamin_b12_ug": {
+          "$ref": "#/$defs/decimal"
+        },
+        "caffeine_mg": {
+          "$ref": "#/$defs/decimal"
+        }
+      }
+    },
+    "portion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "amount",
+        "unit"
+      ],
+      "properties": {
+        "amount": {
+          "$ref": "#/$defs/decimal"
+        },
+        "unit": {
+          "$ref": "#/$defs/unit"
+        }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "meal",
+        "order",
+        "quantity",
+        "reference",
+        "conversion_factor",
+        "logged_at",
+        "consumed_at",
+        "zone",
+        "reference_nutrients"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "meal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/mealId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "enum": [
+            "food",
+            "compacted"
+          ]
+        },
+        "moved_from": {
+          "$ref": "#/$defs/date"
+        },
+        "quantity": {
+          "$ref": "#/$defs/portion"
+        },
+        "reference": {
+          "$ref": "#/$defs/portion"
+        },
+        "conversion_factor": {
+          "$ref": "#/$defs/decimal"
+        },
+        "base_quantity": {
+          "$ref": "#/$defs/baseQuantity"
+        },
+        "logged_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "consumed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "zone": {
+          "$ref": "#/$defs/zone"
+        },
+        "reference_nutrients": {
+          "$ref": "#/$defs/nutrients"
+        },
+        "partial": {
+          "$ref": "#/$defs/partialList"
+        },
+        "nutrient_overrides": {
+          "$ref": "#/$defs/overrides"
+        }
+      }
+    },
+    "tombstone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "reason"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "reason": {
+          "enum": [
+            "deleted",
+            "moved"
+          ]
+        },
+        "moved_to": {
+          "$ref": "#/$defs/date"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "const": "moved"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "moved_to"
+            ],
+            "properties": {
+              "moved_to": {
+                "$ref": "#/$defs/date"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "const": "deleted"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "moved_to"
+              ],
+              "properties": {
+                "moved_to": {}
+              }
+            }
+          }
+        }
+      ]
+    },
+    "totalsGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nutrients"
+      ],
+      "properties": {
+        "nutrients": {
+          "$ref": "#/$defs/nutrients"
+        },
+        "partial": {
+          "$ref": "#/$defs/partialList"
+        }
+      }
+    },
+    "totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "day",
+        "meals"
+      ],
+      "properties": {
+        "day": {
+          "$ref": "#/$defs/totalsGroup"
+        },
+        "meals": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "breakfast",
+            "lunch",
+            "dinner",
+            "snack",
+            "unassigned"
+          ],
+          "properties": {
+            "breakfast": {
+              "$ref": "#/$defs/totalsGroup"
+            },
+            "lunch": {
+              "$ref": "#/$defs/totalsGroup"
+            },
+            "dinner": {
+              "$ref": "#/$defs/totalsGroup"
+            },
+            "snack": {
+              "$ref": "#/$defs/totalsGroup"
+            },
+            "unassigned": {
+              "$ref": "#/$defs/totalsGroup"
+            }
+          }
+        }
+      }
+    },
+    "extensionValue": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "maxLength": 4096
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/extensionValue"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/extensionValue"
+          }
+        }
+      ]
+    },
+    "extensions": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/extensionValue"
+      }
+    }
+  }
+}
