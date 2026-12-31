@@ -1,0 +1,327 @@
+{
+  "description": "Fixture manifest for the NutriChad per-day diary snapshot validator.",
+  "valid": [
+    {
+      "path": "examples/01-normal-day.json"
+    },
+    {
+      "path": "examples/02-custom-meals.json"
+    },
+    {
+      "path": "examples/03-unknown-nutrients.json"
+    },
+    {
+      "path": "examples/04-timezone-cross-midnight.json"
+    },
+    {
+      "path": "examples/05-deletion-and-move-source.json"
+    },
+    {
+      "path": "examples/06-deletion-and-move-destination.json"
+    },
+    {
+      "path": "examples/07-empty-intentional-day.json"
+    },
+    {
+      "path": "fixtures/valid/precision-boundary.json"
+    },
+    {
+      "path": "fixtures/valid/unicode.json"
+    },
+    {
+      "path": "fixtures/valid/compacted-and-extensions.json"
+    },
+    {
+      "path": "fixtures/valid/near-limit.json"
+    },
+    {
+      "path": "fixtures/conflicts/base.json"
+    },
+    {
+      "path": "fixtures/conflicts/local.json"
+    },
+    {
+      "path": "fixtures/conflicts/remote.json"
+    },
+    {
+      "path": "fixtures/valid/room-exact-boundary.json",
+      "description": "42-place exact Room base quantity and compacted source above normal fixed-point range"
+    },
+    {
+      "path": "fixtures/conflicts/metadata-local.json",
+      "description": "individually valid cross-snapshot comparison input"
+    },
+    {
+      "path": "fixtures/conflicts/metadata-remote.json",
+      "description": "individually valid cross-snapshot comparison input"
+    },
+    {
+      "path": "fixtures/conflicts/missing-deletion-marker.json",
+      "description": "individually valid cross-snapshot comparison input"
+    },
+    {
+      "path": "fixtures/conflicts/same-revision-content.json",
+      "description": "individually valid cross-snapshot comparison input"
+    },
+    {
+      "path": "fixtures/conflicts/wrong-mirror.json",
+      "description": "individually valid cross-snapshot comparison input"
+    }
+  ],
+  "invalid": [
+    {
+      "path": "fixtures/invalid/malformed-syntax.json",
+      "code": "parse_invalid",
+      "description": "truncated JSON"
+    },
+    {
+      "path": "fixtures/invalid/duplicate-json-key.json",
+      "code": "duplicate_json_key",
+      "description": "duplicate JSON object key"
+    },
+    {
+      "path": "fixtures/invalid/unpaired-surrogate.json",
+      "code": "unpaired_surrogate",
+      "description": "unpaired UTF-16 surrogate escape"
+    },
+    {
+      "path": "fixtures/invalid/numeric-json-number.json",
+      "code": "schema_type",
+      "description": "decimal encoded as JSON number"
+    },
+    {
+      "path": "fixtures/invalid/noncanonical-decimal.json",
+      "code": "schema_anyOf",
+      "description": "trailing zero in decimal string rejected by nutrientValue schema"
+    },
+    {
+      "path": "fixtures/invalid/duplicate-entry-id.json",
+      "code": "duplicate_entry_id",
+      "description": "duplicate active entry ID"
+    },
+    {
+      "path": "fixtures/invalid/entry-tombstone-overlap.json",
+      "code": "entry_tombstone_id_overlap",
+      "description": "same ID active and tombstoned"
+    },
+    {
+      "path": "fixtures/invalid/inconsistent-totals.json",
+      "code": "totals_mismatch",
+      "description": "day total does not derive from entries"
+    },
+    {
+      "path": "fixtures/invalid/inconsistent-meal-total.json",
+      "code": "totals_mismatch",
+      "description": "meal total does not derive from entries"
+    },
+    {
+      "path": "fixtures/invalid/partial-without-known.json",
+      "code": "partial_without_known_value",
+      "description": "partial flag on unknown nutrient"
+    },
+    {
+      "path": "fixtures/invalid/unsupported-version-2.0.json",
+      "code": "unsupported_newer_schema",
+      "description": "unsupported newer major schema"
+    },
+    {
+      "path": "fixtures/invalid/malformed-version.json",
+      "code": "malformed_version",
+      "description": "malformed schema version string"
+    },
+    {
+      "path": "fixtures/invalid/wrong-format.json",
+      "code": "unsupported_format",
+      "description": "wrong format identifier"
+    },
+    {
+      "path": "fixtures/invalid/unknown-property.json",
+      "code": "schema_additionalProperties",
+      "description": "forbidden photos field"
+    },
+    {
+      "path": "fixtures/invalid/forbidden-field-api-key.json",
+      "code": "schema_additionalProperties",
+      "description": "credential-like property rejected"
+    },
+    {
+      "path": "fixtures/invalid/missing-field.json",
+      "code": "schema_required",
+      "description": "missing required field"
+    },
+    {
+      "path": "fixtures/invalid/order-not-dense.json",
+      "code": "order_not_dense",
+      "description": "entry order has a gap"
+    },
+    {
+      "path": "fixtures/invalid/entries-not-sorted.json",
+      "code": "entries_not_sorted",
+      "description": "entries not sorted by order"
+    },
+    {
+      "path": "fixtures/invalid/tombstones-not-sorted.json",
+      "code": "tombstones_not_sorted",
+      "description": "tombstones not sorted by id"
+    },
+    {
+      "path": "fixtures/invalid/same-unit-factor.json",
+      "code": "same_unit_factor_not_one",
+      "description": "same unit must use factor 1"
+    },
+    {
+      "path": "fixtures/invalid/bad-timestamp.json",
+      "code": "timestamp_invalid",
+      "description": "impossible calendar timestamp"
+    },
+    {
+      "path": "fixtures/invalid/noncanonical-timestamp.json",
+      "code": "timestamp_noncanonical",
+      "description": "zero offset must be Z"
+    },
+    {
+      "path": "fixtures/invalid/bad-zone.json",
+      "code": "zone_invalid",
+      "description": "invalid IANA zone"
+    },
+    {
+      "path": "fixtures/invalid/bad-date.json",
+      "code": "date_invalid",
+      "description": "impossible diary date"
+    },
+    {
+      "path": "fixtures/invalid/move-same-date.json",
+      "code": "moved_to_same_date",
+      "description": "move destination equals source date"
+    },
+    {
+      "path": "fixtures/invalid/revision-parent-same.json",
+      "code": "revision_parent_cycle",
+      "description": "parent revision equals current revision"
+    },
+    {
+      "path": "fixtures/invalid/noncanonical-property-order.json",
+      "code": "non_canonical_serialization",
+      "description": "object properties out of canonical order"
+    },
+    {
+      "path": "fixtures/invalid/oversize.json",
+      "code": "payload_too_large",
+      "description": "valid snapshot above 64 KiB UTF-8 budget"
+    },
+    {
+      "path": "fixtures/invalid/invalid-utf8.json",
+      "code": "invalid_utf8",
+      "description": "invalid UTF-8 byte"
+    },
+    {
+      "path": "fixtures/invalid/bom.json",
+      "code": "parse_invalid",
+      "description": "UTF-8 BOM is forbidden"
+    },
+    {
+      "path": "fixtures/invalid/base-quantity-43dp.json",
+      "code": "schema_pattern",
+      "description": "exact base quantity above native 42-place bound"
+    },
+    {
+      "path": "fixtures/invalid/non-native-unit.json",
+      "code": "schema_anyOf",
+      "description": "unsupported display alias cannot restore as native raw unit"
+    },
+    {
+      "path": "fixtures/invalid/forbidden-extension-key.json",
+      "code": "forbidden_extension_key",
+      "description": "explicit credential key nested inside extension"
+    }
+  ],
+  "conflicts": [
+    {
+      "name": "same-base divergent edits, delete-vs-edit, move-vs-edit, move-vs-move",
+      "base": "fixtures/conflicts/base.json",
+      "local": "fixtures/conflicts/local.json",
+      "remote": "fixtures/conflicts/remote.json",
+      "expected": [
+        {
+          "id": "entry-1",
+          "code": "entry_conflict"
+        },
+        {
+          "id": "entry-2",
+          "code": "delete_edit_conflict"
+        },
+        {
+          "id": "entry-3",
+          "code": "move_edit_conflict"
+        },
+        {
+          "id": "entry-5",
+          "code": "move_conflict"
+        }
+      ]
+    },
+    {
+      "name": "divergent meal labels, relative reorder and extension",
+      "base": "examples/01-normal-day.json",
+      "local": "fixtures/conflicts/metadata-local.json",
+      "remote": "fixtures/conflicts/metadata-remote.json",
+      "expected": [
+        {
+          "id": "meal:breakfast",
+          "code": "meal_name_conflict"
+        },
+        {
+          "id": "$order",
+          "code": "entry_order_conflict"
+        },
+        {
+          "id": "extension:example.meta",
+          "code": "extension_conflict"
+        }
+      ]
+    },
+    {
+      "name": "one-sided meal label, order and extension edit is not a conflict",
+      "base": "examples/01-normal-day.json",
+      "local": "fixtures/conflicts/metadata-local.json",
+      "remote": "examples/01-normal-day.json",
+      "expected": []
+    },
+    {
+      "name": "active entry disappearance without explicit tombstone",
+      "base": "examples/01-normal-day.json",
+      "local": "fixtures/conflicts/missing-deletion-marker.json",
+      "remote": "examples/01-normal-day.json",
+      "expected": [
+        {
+          "id": "entry-0002",
+          "code": "missing_deletion_marker"
+        }
+      ]
+    },
+    {
+      "name": "same revision cannot identify different content",
+      "base": "examples/01-normal-day.json",
+      "local": "fixtures/conflicts/same-revision-content.json",
+      "remote": "examples/01-normal-day.json",
+      "expected": [
+        {
+          "id": "$snapshot",
+          "code": "revision_content_mismatch"
+        }
+      ]
+    },
+    {
+      "name": "foreign mirror cannot enter three-way merge",
+      "base": "examples/01-normal-day.json",
+      "local": "fixtures/conflicts/wrong-mirror.json",
+      "remote": "examples/01-normal-day.json",
+      "expected": [
+        {
+          "id": "$snapshot",
+          "code": "scope_conflict"
+        }
+      ]
+    }
+  ]
+}
